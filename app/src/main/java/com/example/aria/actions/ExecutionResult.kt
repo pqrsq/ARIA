@@ -11,7 +11,7 @@ package com.example.aria.actions
  * ViewModel to handle every case explicitly — adding a new outcome later breaks
  * the build instead of silently falling through to "success".
  *
- * ── THE FIVE OUTCOMES, AND WHY THEY ARE NOT MERELY "OK / NOT OK" ─────────────
+ * ── THE SIX OUTCOMES, AND WHY THEY ARE NOT MERELY "OK / NOT OK" ─────────────
  *  - [Success]           the action was performed (verified where Android lets
  *                        us verify it) and [message] says what changed.
  *  - [Failure]           we tried, and it did not work.
@@ -26,8 +26,11 @@ package com.example.aria.actions
  *                        action to offer — it is carried, never launched
  *                        automatically (see the Phase 6 security rules).
  *  - [NotSupported]      this device cannot do it at all (fixed volume, no map
- *                        app, missing settings screen). Not an error either: it
- *                        is a fact about the hardware, not about the attempt.
+ *                        app, missing settings screen). This is a capability
+ *                        limitation, not an exception or claim that the device
+ *                        malfunctioned; V1.1 still maps it to
+ *                        `AssistantStatus.ERROR` because the request did not
+ *                        complete.
  *  - [Rejected]          the words were understood, and ARIA declined on purpose
  *                        ("I can only handle one command at a time."). Phase 6.5.
  *
@@ -84,7 +87,11 @@ sealed interface ExecutionResult {
         val settingsIntentAction: String?
     ) : ExecutionResult
 
-    /** This device cannot perform the action. */
+    /**
+     * The requested action is unavailable on this device. In V1.1 the ViewModel
+     * maps this to `AssistantStatus.ERROR`: the request did not complete, not
+     * that the device necessarily malfunctioned.
+     */
     data class NotSupported(override val message: String) : ExecutionResult
 }
 
