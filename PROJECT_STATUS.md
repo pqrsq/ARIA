@@ -206,3 +206,18 @@ date confirms 2026-11-16 is the right one.)*
 - **Known limitation:** speech recognition uses the device's own recogniser.
   Accuracy is currently poor on the test device. Guaranteed on-device
   recognition is planned for v1.1.
+
+
+## V1.1 — IN PROGRESS (branch: develop/v1.1)
+
+Baseline: tag v1.0.0, master frozen at e39353f. Phase 0 = audit + backlog.
+No behavior changes until the audit is reviewed.
+
+### Device-specific STT finding (owner-verified)
+On the author's Galaxy A56 (SM-A566B, Android 17), ARIA speech recognition is
+unreliable while Google "Hey Google" / Voice Match hotword detection is enabled;
+disabling it restores reliable recognition, and re-enabling reproduces the failure.
+The Galaxy A51 (Android 13) is unaffected in either state. Recorded as a device/OS
+interaction, not an established ARIA-wide defect. ARIA does not depend on this
+workaround. The untested audio-focus mitigation (027fe1e, reverted in 82ff55d)
+is preserved in history for a controlled V1.1 experiment.
