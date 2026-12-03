@@ -287,7 +287,7 @@ class AssistantViewModelPhase5ContractTest {
                 assertEquals("$context row source", source, row.source)
                 assertEquals("$context persisted row matches UI", row, fixture.history.stored.single())
 
-                assertDeviceEffects(case, fixture, context)
+                assertDeviceEffects(case.deviceEffect, fixture, context)
             }
         }
     }
@@ -355,7 +355,7 @@ class AssistantViewModelPhase5ContractTest {
             assertEquals(context, firstCard.inputSource, restored.inputSource)
             assertEquals(context, firstCard.history, restored.history)
             assertEquals(context, firstTts, fixture.tts.spoken)
-            assertDeviceEffects(case, fixture, context)
+            assertDeviceEffects(case.deviceEffect, fixture, context)
         }
     }
 
@@ -406,7 +406,7 @@ class AssistantViewModelPhase5ContractTest {
             assertEquals(context, 1, state.history.size)
             assertEquals(context, AssistantStatus.SUCCESS, state.history.single().status)
             assertEquals(context, state.history, fixture.history.stored)
-            assertDeviceEffects(case, fixture, context)
+            assertDeviceEffects(case.deviceEffect, fixture, context)
         }
     }
 
@@ -475,8 +475,8 @@ class AssistantViewModelPhase5ContractTest {
         }
     }
 
-    private fun assertDeviceEffects(case: MatrixCase, fixture: Fixture, context: String) {
-        when (case.deviceEffect) {
+    private fun assertDeviceEffects(effect: ExpectedDeviceEffect, fixture: Fixture, context: String) {
+        when (effect) {
             ExpectedDeviceEffect.NONE -> {
                 assertTrue("$context volume port", fixture.volume.calls.isEmpty())
                 assertNoOtherActionEffects(fixture, context)
