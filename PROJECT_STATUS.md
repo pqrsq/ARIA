@@ -262,3 +262,12 @@ is preserved in history for a controlled V1.1 experiment.
   bounded grammar ("set my volume to thirty") and word-number compound tails return
   Unknown instead of the digit-equivalent result; no wrong action executes.
 - Next: Phase 5 contract-test matrix; Phase 2 on-device measurement owner-run.
+
+## V1.1 Phase 5 — Execution & History contract tests (owner-verified)
+- Date: 2026-12-04 · Merged: PR #30 (cbe23be) + compile fix-forward (3eada1e)
+- Unit: 418 passing · Instrumented: 30/30 on SM-A566B · Release: clean
+- Pre-LLM contract gate CLOSED: transcript→command→ExecutionResult→card/history→TTS
+  pinned for voice+typed parity; Unknown/Rejected invoke executor with zero device
+  effect; history = interaction/outcome log; TTS faults = presentation warnings.
+- Accepted V1.1: NotUnderstood→SUCCESS(green). Neutral "not understood" status = V1.2 candidate.
+- Separate finding (unfixed): stale SpeakStarted utterance-ID risk.
