@@ -30,21 +30,48 @@ import com.example.aria.voice.TextToSpeechManager
 fun stateViewModelFactory(): ViewModelProvider.Factory = viewModelFactory {
     initializer {
         val application = this[APPLICATION_KEY] as AriaApplication
-        AssistantViewModel(
-            speechRecognizerManager = application.speechRecognizerManager,
-            permissionChecker = AndroidPermissionChecker(application),
-            textToSpeechManager = application.textToSpeechManager,
-            commandParser = application.commandParser,
-            actionExecutor = application.actionExecutor,
-            policyAccessChecker = application.policyAccessChecker,
-            // PHASE 12: the real file-backed store. Not defaulted in the
-            // ViewModel on purpose — production must wire this explicitly, or a
-            // no-op default would make persistence quietly false everywhere while
-            // the tests stayed green with a fake.
-            historyStore = application.historyStore
-        )
+        // Production and JVM lifecycle tests share the same factory implementation;
+        // the Application supplies one process-scoped manager to every ViewModel.
+        application.assistantViewModelFactory().create(AssistantViewModel::class.java)
     }
 }
+
+private fun AriaApplication.assistantViewModelFactory() = createAssistantViewModelFactory(
+    speechRecognizerManager = speechRecognizerManager,
+    permissionChecker = AndroidPermissionChecker(this),
+    textToSpeechManager = textToSpeechManager,
+    commandParser = commandParser,
+    actionExecutor = actionExecutor,
+    policyAccessChecker = policyAccessChecker,
+    // PHASE 12: the real file-backed store. Not defaulted in the ViewModel on
+    // purpose — production must wire this explicitly, or a no-op default would
+    // make persistence quietly false everywhere while tests stayed green with a fake.
+    historyStore = historyStore
+)
+
+/**
+ * The dependency-to-factory path used by [stateViewModelFactory]. Kept pure over
+ * the platform contracts so lifecycle tests can exercise the same production
+ * factory wiring with Application-owned test doubles, without constructing Android
+ * framework services on the JVM.
+ */
+internal fun createAssistantViewModelFactory(
+    speechRecognizerManager: SpeechRecognizerManager,
+    permissionChecker: MicrophonePermissionChecker,
+    textToSpeechManager: TextToSpeechManager,
+    commandParser: CommandParser,
+    actionExecutor: ActionExecutor,
+    policyAccessChecker: PolicyAccessChecker = PolicyAccessChecker { false },
+    historyStore: HistoryStore
+): AssistantViewModelFactory = AssistantViewModelFactory(
+    speechRecognizerManager = speechRecognizerManager,
+    permissionChecker = permissionChecker,
+    textToSpeechManager = textToSpeechManager,
+    commandParser = commandParser,
+    actionExecutor = actionExecutor,
+    policyAccessChecker = policyAccessChecker,
+    historyStore = historyStore
+)
 
 /**
  * Explicit factory used by tests and by any code that needs to inject fakes for

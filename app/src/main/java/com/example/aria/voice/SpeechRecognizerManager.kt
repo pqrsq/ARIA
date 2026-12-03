@@ -14,10 +14,7 @@ import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
-import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import java.util.Locale
 
 /**
@@ -45,6 +42,9 @@ import java.util.Locale
  * so the whole trace can be found (or removed) by one grep.
  */
 private const val TAG_STT = "ARIA_STT"
+
+/** V1.1 keeps the production recognizer and parser vocabulary pinned to English (US). */
+internal const val V1_1_RECOGNITION_LANGUAGE_TAG = "en-US"
 
 /** Why recognition failed, expressed without Android's integer error codes. */
 enum class SpeechError {
@@ -119,7 +119,7 @@ interface SpeechRecognizerManager {
     /** Abandons the session; no results will be delivered afterwards. */
     fun cancel()
 
-    /** Releases the platform recogniser. The manager is unusable afterwards. */
+    /** Terminal release for the Application owner; a ViewModel must call [cancel], not this. */
     fun release()
 }
 
@@ -130,19 +130,19 @@ interface SpeechRecognizerManager {
  * so every public method marshals itself there. Callbacks are already main
  * thread, so events are emitted from there too.
  *
- * LIFECYCLE: one instance per ViewModel is enough. [release] destroys the
- * platform object; `cancel` (called when the app leaves the foreground) only
- * ends the current session so the mic is never left open.
+ * LIFECYCLE: this manager is Application-scoped and shared by successive
+ * ViewModels. A ViewModel may [cancel] its active session but must never [release]
+ * this process-wide instance. [release] belongs to the Application at teardown.
  *
  * @param preferOfflineRecognition when true, hints the platform to use the
  *   on-device model. It is a *hint*: devices without a downloaded offline model
  *   answer with an error instead, which is why it defaults to false.
- * @param languageTag BCP-47 tag for recognition; device locale by default.
+ * @param languageTag BCP-47 tag for recognition; V1.1 defaults explicitly to en-US.
  */
 class AndroidSpeechRecognizerManager(
     context: Context,
     private val preferOfflineRecognition: Boolean = false,
-    private val languageTag: String = Locale.getDefault().toLanguageTag()
+    private val languageTag: String = V1_1_RECOGNITION_LANGUAGE_TAG
 ) : SpeechRecognizerManager {
 
     private val appContext: Context = context.applicationContext
@@ -159,9 +159,10 @@ class AndroidSpeechRecognizerManager(
     // is not really open yet, the first word is simply not in the audio. That is
     // a HYPOTHESIS — this instrumentation exists to observe it, not to assume it.
     //
-    // WHAT IT DOES NOT DO: nothing here feeds the pipeline, filters, merges,
-    // re-orders, delays or suppresses anything. Every callback is logged and then
-    // handled EXACTLY as before. No audio is captured, stored or transmitted, and
+    // WHAT IT DOES NOT DO: no acoustic processing, transcript merging, re-ordering
+    // or delay is introduced. The session boundary rejects only callbacks/events
+    // from a cancelled or superseded session; valid current-session events retain
+    // their existing meaning. No audio is captured, stored or transmitted, and
     // transcripts are never written anywhere except Logcat (see the gate below).
     //
     // WHY THE GATE: transcripts are the most sensitive data this app produces, and
@@ -177,17 +178,8 @@ class AndroidSpeechRecognizerManager(
     private val diagnosticsEnabled: Boolean =
         (appContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
-    /** Monotonic, never reused. 0 means "no session has started yet". */
-    private var sessionCounter = 0
-
-    /**
-     * The session the callbacks currently belong to.
-     *
-     * Stays 0 when [diagnosticsEnabled] is false — deliberately: a non-debuggable
-     * build does no session bookkeeping at all, so there is nothing for a release
-     * APK to log even by mistake.
-     */
-    private var currentSession = 0
+    /** Current diagnostic id; allocated on every start in every build type. */
+    private var currentSession = 0L
 
     /** [SystemClock.elapsedRealtime] captured immediately before startListening. */
     private var sessionStartElapsed = 0L
@@ -377,26 +369,21 @@ class AndroidSpeechRecognizerManager(
     /** Reused across sessions: one instance, reset at each START_LISTENING. */
     private val rmsTrace = RmsTrace()
 
-    // tryEmit from callbacks, buffered so a slow collector can never block the
-    // recogniser; dropping the oldest partial is harmless.
-    private val mutableEvents = MutableSharedFlow<SpeechEvent>(
-        extraBufferCapacity = 32,
-        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    private val recognizerSlot = ReusableRecognizerSlot(
+        create = ::createRecognizer,
+        destroy = { recognizer -> runCatching { recognizer.destroy() } }
     )
-    override val events: Flow<SpeechEvent> = mutableEvents.asSharedFlow()
+    private val sessionLifecycle = SpeechSessionLifecycle(
+        onRecognizerRecovery = { recognizerSlot.recreate() }
+    )
+    private val sessionEvents = SessionSpeechEventStream(
+        lifecycle = sessionLifecycle,
+        extraBufferCapacity = 32
+    )
+    override val events: Flow<SpeechEvent> = sessionEvents.events
 
-    private var speechRecognizer: SpeechRecognizer? = null
     private var isListening = false
     private var isReleased = false
-
-    /**
-     * True between [cancel] and the platform's follow-up error callback.
-     *
-     * WHY: `SpeechRecognizer.cancel()` *always* delivers `ERROR_CLIENT`
-     * afterwards. Reporting that as a failure would show the user an error card
-     * every time they backgrounded the app — so a cancelled session is silent.
-     */
-    private var isCancelling = false
 
     override fun isRecognitionAvailable(): Boolean =
         SpeechRecognizer.isRecognitionAvailable(appContext)
@@ -405,35 +392,21 @@ class AndroidSpeechRecognizerManager(
         runOnMain {
             if (isReleased || isListening) return@runOnMain
 
-            // PHASE 1D: remember whether this session reused the existing instance.
-            // Purely for the diagnostic line below - the recogniser is obtained
-            // exactly as before, and nothing about reuse is changed.
-            val reused = speechRecognizer != null
-            val recognizer = speechRecognizer ?: createRecognizer().also {
-                speechRecognizer = it
-            }
-
+            // Session identity advances in every build, not only when diagnostic
+            // logging is enabled. A pending recovery is consumed here, on this
+            // explicit user start; no callback schedules an automatic retry.
+            val session = sessionLifecycle.startSession()
+            currentSession = session.id
+            val reused = recognizerSlot.hasInstance && !session.recreatedRecognizer
+            val recognizer = recognizerSlot.getOrCreate()
+            recognizer.setRecognitionListener(platformListener(session.id))
             isListening = true
-            isCancelling = false
 
-            // PHASE 1A: a real session begins here, so it gets a new id and a new
-            // monotonic start point. Both are captured BEFORE startListening() is
-            // called, so every callback's elapsed time is measured from the
-            // actual call rather than from some later moment inside it.
+            // Timing/RMS are diagnostic-only. Session identity above is required
+            // correctness state and is deliberately not behind this gate.
             if (diagnosticsEnabled) {
-                sessionCounter++
-                currentSession = sessionCounter
                 sessionStartElapsed = SystemClock.elapsedRealtime()
-                // PHASE 1C: a new session gets a clean level accumulator. Done here,
-                // before startListening(), so no value from a previous session can
-                // bleed into this one's statistics.
                 rmsTrace.reset()
-                // PHASE 1D: the audio state IMMEDIATELY BEFORE startListening(), on
-                // every recogniser creation and every reuse, so the two Bluetooth
-                // conditions can be compared at the same moment in the lifecycle.
-                // PHASE 1D: reused or freshly created? A recogniser that is created
-                // once and reused binds to the audio state at its creation time,
-                // which is a different experiment from recreating it per session.
                 logLifecycle(
                     "START_LISTENING",
                     detail = "recognizer=" + (if (reused) "REUSED" else "CREATED")
@@ -444,39 +417,42 @@ class AndroidSpeechRecognizerManager(
             try {
                 recognizer.startListening(buildRecognizerIntent())
             } catch (illegalState: IllegalStateException) {
-                // Most often "recognition is busy": a previous session was not
-                // closed properly. Report it instead of crashing the app.
+                if (!sessionLifecycle.isCurrent(session.id)) return@runOnMain
                 isListening = false
                 logLifecycle("START_FAILED", detail = "IllegalStateException (recognition busy)")
-                mutableEvents.tryEmit(SpeechEvent.Failure(SpeechError.RECOGNIZER_BUSY))
+                emitForSession(session.id, SpeechEvent.Failure(SpeechError.RECOGNIZER_BUSY))
             }
         }
     }
 
     override fun stopListening() {
         runOnMain {
-            if (isReleased || !isListening) return@runOnMain
+            if (isReleased) return@runOnMain
+            val sessionId = sessionLifecycle.activeSessionId ?: return@runOnMain
+            if (!isListening || !sessionLifecycle.stop(sessionId)) return@runOnMain
             isListening = false
-            // PHASE 1A: logged because a stop explains a following
-            // END_OF_SPEECH/FINAL pair with no PARTIALs, which would otherwise
-            // look like the microphone never opened.
+            // Stop intentionally keeps this session current: the platform's final
+            // transcript belongs to the user's stop request and must be delivered.
             logLifecycle("STOP_REQUESTED")
-            // Result callbacks still arrive after stopListening(): that is the
-            // final transcript the user expects.
-            runCatching { speechRecognizer?.stopListening() }
+            runCatching { recognizerSlot.existing?.stopListening() }
         }
     }
 
     override fun cancel() {
         runOnMain {
-            if (isReleased || !isListening) return@runOnMain
+            if (isReleased) return@runOnMain
+            val sessionId = sessionLifecycle.activeSessionId
+            if (sessionId == null) {
+                // Also discard a terminal event still waiting in the shared-flow buffer.
+                sessionLifecycle.invalidateCurrent()
+                return@runOnMain
+            }
+            // Invalidate before SpeechRecognizer.cancel(), which posts ERROR_CLIENT.
+            // The per-start listener and collection-time filter reject this session.
+            if (!sessionLifecycle.cancel(sessionId)) return@runOnMain
             isListening = false
-            isCancelling = true
-            // PHASE 1A: every cancel() is followed by an ERROR_CLIENT from the
-            // platform. Logging the intent here stops that error looking like a
-            // real failure when the trace is read afterwards.
             logLifecycle("CANCEL_REQUESTED")
-            runCatching { speechRecognizer?.cancel() }
+            runCatching { recognizerSlot.existing?.cancel() }
         }
     }
 
@@ -485,20 +461,15 @@ class AndroidSpeechRecognizerManager(
             if (isReleased) return@runOnMain
             isReleased = true
             isListening = false
-            isCancelling = true
+            sessionLifecycle.invalidateCurrent()
             logLifecycle("RELEASED")
-            speechRecognizer?.let { recognizer ->
-                runCatching { recognizer.cancel() }
-                runCatching { recognizer.destroy() }
-            }
-            speechRecognizer = null
+            runCatching { recognizerSlot.existing?.cancel() }
+            recognizerSlot.release()
         }
     }
 
     private fun createRecognizer(): SpeechRecognizer =
-        SpeechRecognizer.createSpeechRecognizer(appContext).also { recognizer ->
-            recognizer.setRecognitionListener(platformListener)
-        }
+        SpeechRecognizer.createSpeechRecognizer(appContext)
 
     private fun buildRecognizerIntent(): Intent =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -506,7 +477,7 @@ class AndroidSpeechRecognizerManager(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+            putSpeechLanguageExtra(languageTag) { key, value -> putExtra(key, value) }
             // Live "you said …" feedback while the user is still speaking.
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
@@ -515,10 +486,11 @@ class AndroidSpeechRecognizerManager(
             }
         }
 
-    /** Platform callbacks → [SpeechEvent]. Always invoked on the main thread. */
-    private val platformListener = object : RecognitionListener {
+    /** A fresh listener per start captures the session id at the platform boundary. */
+    private fun platformListener(sessionId: Long): RecognitionListener = object : RecognitionListener {
 
         override fun onReadyForSpeech(params: Bundle?) {
+            if (!sessionLifecycle.isCurrent(sessionId)) return
             // PHASE 1A: the gap between START_LISTENING and this line is the
             // prime suspect. If the user starts talking during that gap, the
             // opening word is not in the audio the service ever receives.
@@ -527,10 +499,11 @@ class AndroidSpeechRecognizerManager(
             // the instant startListening() returns. This line is the one that should
             // name the capture device actually in use.
             logInputRoute("READY_FOR_SPEECH")
-            mutableEvents.tryEmit(SpeechEvent.ReadyForSpeech)
+            emitForSession(sessionId, SpeechEvent.ReadyForSpeech)
         }
 
         override fun onBeginningOfSpeech() {
+            if (!sessionLifecycle.isCurrent(sessionId)) return
             // Nothing to report: [SpeechEvent.ReadyForSpeech] already told the
             // UI that the microphone is open.
             //
@@ -543,6 +516,7 @@ class AndroidSpeechRecognizerManager(
         }
 
         override fun onRmsChanged(rmsdB: Float) {
+            if (!sessionLifecycle.isCurrent(sessionId)) return
             // VERSION 1 BEHAVIOUR IS UNCHANGED: no audio level meter, nothing shown
             // to the user, nothing emitted as a SpeechEvent. Adding a meter is a UI
             // decision for Phase 15, not a speech concern.
@@ -559,6 +533,7 @@ class AndroidSpeechRecognizerManager(
         }
 
         override fun onEndOfSpeech() {
+            if (!sessionLifecycle.isCurrent(sessionId)) return
             logLifecycle("END_OF_SPEECH")
             if (diagnosticsEnabled) rmsTrace.markEnd()
             // PHASE 1B — EXPERIMENT (b): ask the service what its endpointing was.
@@ -566,29 +541,22 @@ class AndroidSpeechRecognizerManager(
             // but services vary; reading them here as well costs one line and
             // catches the ones that only attach them at end-of-speech.
             logEndpointConfig("END_OF_SPEECH", null)
-            mutableEvents.tryEmit(SpeechEvent.EndOfSpeech)
+            emitForSession(sessionId, SpeechEvent.EndOfSpeech)
         }
 
         override fun onError(error: Int) {
+            if (!sessionLifecycle.isCurrent(sessionId)) return
             isListening = false
             // Mapped exactly once, by the SAME function the pipeline uses, so the
             // log can never disagree with what the user is told.
-            val mapped = error.toSpeechError()
-            if (isCancelling) {
-                // Expected: the session was cancelled by ARIA itself.
-                logLifecycle(
-                    "ERROR",
-                    detail = "code=$error | mapped=$mapped | swallowed (ARIA cancelled this session)"
-                )
-                isCancelling = false
-                return
-            }
+            val mapped = speechErrorFromPlatformCode(error)
             logLifecycle("ERROR", detail = "code=$error | mapped=$mapped")
             logRms("ERROR")
-            mutableEvents.tryEmit(SpeechEvent.Failure(mapped))
+            emitForSession(sessionId, SpeechEvent.Failure(mapped))
         }
 
         override fun onResults(results: Bundle?) {
+            if (!sessionLifecycle.isCurrent(sessionId)) return
             isListening = false
             // firstTranscript() is called ONCE and its result reused, so the log
             // shows literally the string that is about to be emitted. A blank
@@ -617,10 +585,11 @@ class AndroidSpeechRecognizerManager(
                 detail = if (text.isBlank()) "BLANK_RESULT" else null
             )
             logRms("FINAL")
-            mutableEvents.tryEmit(SpeechEvent.FinalResult(text))
+            emitForSession(sessionId, SpeechEvent.FinalResult(text))
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
+            if (!sessionLifecycle.isCurrent(sessionId)) return
             // PHASE 1A: partialResults.firstTranscript() — first (best) only, as
             // before. The log is per-callback: no merging, no longest-wins, and
             // the final result is never substituted with a partial. The sequence
@@ -629,13 +598,18 @@ class AndroidSpeechRecognizerManager(
             val text = partialResults.firstTranscript()
             logLifecycle("PARTIAL", transcript = text ?: "")
             if (!text.isNullOrBlank()) {
-                mutableEvents.tryEmit(SpeechEvent.PartialResult(text))
+                emitForSession(sessionId, SpeechEvent.PartialResult(text))
             }
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) {
             // Reserved by the platform; ARIA does not use it.
         }
+    }
+
+    /** Routes only events that still belong to the current recognition generation. */
+    private fun emitForSession(sessionId: Long, event: SpeechEvent) {
+        sessionEvents.dispatch(sessionId, event)
     }
 
     /**
@@ -658,7 +632,7 @@ class AndroidSpeechRecognizerManager(
         // callback can arrive before any session began (a stale one from a
         // session that started in a previous manager instance), which would
         // otherwise print a meaningless huge number.
-        val elapsed = if (currentSession == 0) {
+        val elapsed = if (currentSession == 0L) {
             "?"
         } else {
             val delta = SystemClock.elapsedRealtime() - sessionStartElapsed
@@ -885,14 +859,19 @@ private fun Bundle?.firstTranscript(): String? =
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
 
+/** Writes the recognition-language extra through a captureable Android-free seam. */
+internal fun putSpeechLanguageExtra(
+    languageTag: String = V1_1_RECOGNITION_LANGUAGE_TAG,
+    putExtra: (String, String) -> Unit
+) {
+    putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+}
+
 /**
- * Android's integer error codes → [SpeechError].
- *
- * Kept private to this file: the rest of the app must never branch on Android
- * constants. Several codes are grouped because the user-facing distinction is
- * the same ("that did not work, try again").
+ * Android's integer error codes → [SpeechError]. Other layers branch only on
+ * the Android-free error vocabulary, never on platform constants.
  */
-private fun Int.toSpeechError(): SpeechError = when (this) {
+internal fun speechErrorFromPlatformCode(errorCode: Int): SpeechError = when (errorCode) {
     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> SpeechError.PERMISSION_DENIED
     SpeechRecognizer.ERROR_NO_MATCH -> SpeechError.NO_MATCH
     SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> SpeechError.SPEECH_TIMEOUT
@@ -900,6 +879,8 @@ private fun Int.toSpeechError(): SpeechError = when (this) {
     SpeechRecognizer.ERROR_NETWORK,
     SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> SpeechError.NETWORK
     SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> SpeechError.RECOGNIZER_BUSY
-    SpeechRecognizer.ERROR_CLIENT -> SpeechError.SERVICE_UNAVAILABLE
+    // ERROR_CLIENT covers multiple client-side conditions; it does not prove
+    // that the device has no recognition service. Use the generic recovery copy.
+    SpeechRecognizer.ERROR_CLIENT -> SpeechError.UNKNOWN
     else -> SpeechError.UNKNOWN
 }
