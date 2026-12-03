@@ -95,6 +95,27 @@ class AndroidActionExecutorTest {
     }
 
     @Test
+    fun `a rejected command is classified and touches no device-action ports`() = runTest {
+        val dispatcher = executor()
+        val rejected = listOf(
+            AssistantCommand.Rejected(com.example.aria.command.RejectionReason.COMPOUND_SENTENCE) to
+                ActionMessages.ONE_COMMAND_AT_A_TIME,
+            AssistantCommand.Rejected(com.example.aria.command.RejectionReason.VOLUME_OUT_OF_RANGE) to
+                ActionMessages.VOLUME_OUT_OF_RANGE
+        )
+
+        rejected.forEach { (command, message) ->
+            assertEquals(ExecutionResult.Rejected(message), dispatcher.execute(command))
+        }
+
+        assertTrue("No volume port call", volume.calls.isEmpty())
+        assertTrue("No ringer request", ringer.requestedModes.isEmpty())
+        assertTrue("No media-key dispatch", keys.presses.isEmpty())
+        assertTrue("No launcher request", launcher.launched.isEmpty())
+        assertEquals("No installed-app lookup", 0, apps.queryCount)
+    }
+
+    @Test
     fun `the routing table covers every command without throwing`() = runTest {
         // The whole sealed hierarchy, one at a time. Any command that fell through
         // to a default would surface here as an Unexpected NotSupported.
