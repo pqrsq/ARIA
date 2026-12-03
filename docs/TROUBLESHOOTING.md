@@ -109,6 +109,7 @@ owner still needs to compare builds with and without the request while leaving
 Hey Google enabled, and check whether music pauses or ducks. Do not assume the
 request resolves this issue until that device test is reported. Until then, the
 workaround above is the only confirmed resolution.
+The untested audio-focus experiment was reverted from the current source but is preserved as commit `027fe1e` in branch `arena/6f201f7a-aria` for a later version, so the work is not lost.
 
 ---
 

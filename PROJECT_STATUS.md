@@ -55,7 +55,7 @@ note in `docs/PHASE*.md` refers to **B**. It does **not** mean the phase is unve
 4. **Barge-in.** TTS unmuted → a command, then immediately another → the card is not
    repainted by the previous utterance's late callback.
 
-### Phase 1-Resolution — Samsung hotword / ARIA STT finding (2026-11-11)
+### Phase 1-Resolution — Samsung hotword / ARIA STT finding (2026-11-19)
 
 Owner-confirmed, reproducible setting test:
 
