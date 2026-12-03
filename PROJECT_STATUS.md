@@ -271,3 +271,12 @@ is preserved in history for a controlled V1.1 experiment.
   effect; history = interaction/outcome log; TTS faults = presentation warnings.
 - Accepted V1.1: NotUnderstood→SUCCESS(green). Neutral "not understood" status = V1.2 candidate.
 - Separate finding (unfixed): stale SpeakStarted utterance-ID risk.
+
+## V1.1 Phase 6 — stale TTS start guard + docs truth (owner-verified)
+- Date: 2026-12-04 · Merged: PR #32 (659192c guard + 4f80d1e KDoc)
+- Unit: 419 passing · Instrumented: 30/30 on SM-A566B · Release: clean
+- SpeakStarted now rejects a stale ID-bearing start after an id-less stop; id-less
+  starts and finish/failure permissive matching unchanged (R1 C2b barge-in preserved).
+- KDoc truth: 7 statuses, 6 ExecutionResults, NotSupported→ERROR rationale,
+  CommandRecord = interaction/outcome log, normalizedText = text.lowercase().trim().
+- Device barge-in check: [بعد از اجرا پر شود]
