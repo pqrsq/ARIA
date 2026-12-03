@@ -252,3 +252,13 @@ is preserved in history for a controlled V1.1 experiment.
 - Release: assembleRelease clean; src/debug probe/diagnostics absent from release APK
 - Audit: docs/PHASE-V11-AUDIT.md — 16 items (1 High, 9 Medium, 6 Low)
 - Next: V1.1 Phase 1 — STT correctness
+
+## V1.1 Phase 3 — parser contract hardening (owner-verified)
+- Date: 2026-12-04 · Merged: PR #29 (d678d13) on develop/v1.1
+- Unit: 413 passing · Instrumented: 30/30 on SM-A566B (Android 17) · Release: clean
+- D1–D5 implemented; word/digit parity 0..199; 100 valid, 101–199 refused, never clamped.
+- Manual spot-check (typed+spoken): [بعد از اجرا اینجا نتیجه رو بنویس]
+- Recorded limitations (safe, recall-only): word numbers with prefixes outside the
+  bounded grammar ("set my volume to thirty") and word-number compound tails return
+  Unknown instead of the digit-equivalent result; no wrong action executes.
+- Next: Phase 5 contract-test matrix; Phase 2 on-device measurement owner-run.
