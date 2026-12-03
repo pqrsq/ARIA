@@ -41,6 +41,30 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            PHASE 1-DIAGNOSIS — the two-device comparison screen.
+
+            ITS OWN PROCESS, and deliberately not the probe's: if both debug screens
+            shared a process, leaving one open while testing with the other would
+            mean the recogniser under test shared a process with a second Activity
+            holding a SpeechRecognizer — a confound in a measurement whose entire
+            purpose is comparing two devices under identical conditions.
+
+            It reads only public API values and writes nothing to disk, so it needs
+            no provider and no permission of its own.
+        -->
+        <activity
+            android:name=".probe.DiagnosticActivity"
+            android:exported="true"
+            android:label="ARIA Diagnosis"
+            android:process=":sttdiagnosis"
+            android:theme="@style/Theme.ARIA">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>
