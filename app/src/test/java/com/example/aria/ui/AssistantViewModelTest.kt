@@ -1,5 +1,6 @@
 package com.example.aria.ui
 
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import com.example.aria.MainDispatcherRule
 import com.example.aria.actions.ExecutionResult
@@ -245,6 +246,47 @@ class AssistantViewModelTest {
     }
 
     @Test
+    fun `generic client-error failure uses exact copy on the card and history row`() {
+        val vm = viewModel()
+        vm.onMicrophoneTapped()
+
+        // ERROR_CLIENT is pinned to UNKNOWN in SpeechRecognizerManagerPolicyTest.
+        speech.emit(SpeechEvent.Failure(SpeechError.UNKNOWN))
+
+        val state = vm.uiState.value
+        val expectedCopy = "Speech recognition stopped unexpectedly. Please try again."
+        assertEquals(expectedCopy, state.message)
+        assertEquals(1, state.history.size)
+        assertEquals(expectedCopy, state.history.single().message)
+        assertTrue(executor.executed.isEmpty())
+    }
+
+    @Test
+    fun `late final from cancelled session never reaches command execution or history`() {
+        val vm = viewModel()
+        vm.onMicrophoneTapped()
+        val cancelledSession = requireNotNull(speech.currentSessionId)
+
+        vm.onAppBackgrounded()
+        vm.onMicrophoneTapped()
+        val currentSession = requireNotNull(speech.currentSessionId)
+        assertNotEquals(cancelledSession, currentSession)
+
+        assertFalse(
+            speech.emitForSession(
+                cancelledSession,
+                SpeechEvent.FinalResult("volume up")
+            )
+        )
+        assertTrue(executor.executed.isEmpty())
+        assertTrue(vm.uiState.value.history.isEmpty())
+
+        assertTrue(speech.emitForSession(currentSession, SpeechEvent.FinalResult("volume up")))
+        assertEquals(1, executor.executed.size)
+        assertEquals(1, vm.uiState.value.history.size)
+    }
+
+    @Test
     fun `a blank final result is treated as no match rather than an empty success`() {
         val vm = viewModel()
         vm.onMicrophoneTapped()
@@ -279,7 +321,7 @@ class AssistantViewModelTest {
     }
 
     @Test
-    fun `the recogniser is released when the ViewModel is cleared`() {
+    fun `clearing a ViewModel cancels but does not release the Application manager`() {
         val vm = viewModel()
         // onCleared() is protected, so drive it through the public lifecycle API
         // the framework itself uses.
@@ -288,7 +330,43 @@ class AssistantViewModelTest {
 
         store.clear()
 
-        assertEquals(1, speech.releaseCount)
+        assertEquals(1, speech.cancelCount)
+        assertEquals(0, speech.releaseCount)
+    }
+
+    @Test
+    fun `factory-created ViewModel B can start after ViewModel A is cleared`() {
+        // This is the same dependency-to-factory path stateViewModelFactory uses
+        // after resolving the Application-scoped collaborators. Reuse the very
+        // same manager instance across both ViewModelStore lifetimes.
+        fun productionFactory() = createAssistantViewModelFactory(
+            speechRecognizerManager = speech,
+            permissionChecker = MicrophonePermissionChecker { true },
+            textToSpeechManager = tts,
+            commandParser = parser,
+            actionExecutor = executor,
+            historyStore = FakeHistoryStore()
+        )
+        val storeA = ViewModelStore()
+        val viewModelA = ViewModelProvider(storeA, productionFactory())[AssistantViewModel::class.java]
+
+        viewModelA.onMicrophoneTapped()
+        val sessionA = requireNotNull(speech.currentSessionId)
+        storeA.clear()
+
+        assertEquals(1, speech.cancelCount)
+        assertNull(speech.currentSessionId)
+        assertEquals(0, speech.releaseCount)
+
+        val storeB = ViewModelStore()
+        val viewModelB = ViewModelProvider(storeB, productionFactory())[AssistantViewModel::class.java]
+        viewModelB.onMicrophoneTapped()
+        val sessionB = requireNotNull(speech.currentSessionId)
+
+        assertNotEquals(sessionA, sessionB)
+        assertEquals(2, speech.startCount)
+        assertEquals(0, speech.releaseCount)
+        storeB.clear()
     }
 
     @Test
@@ -534,7 +612,8 @@ class AssistantViewModelTest {
 
         assertEquals(1, tts.stopCount)
         assertEquals("The engine is Application-scoped, not ViewModel-scoped", 0, tts.shutdownCount)
-        assertEquals(1, speech.releaseCount)
+        assertEquals(1, speech.cancelCount)
+        assertEquals(0, speech.releaseCount)
     }
 
     /** Reply the fake executor returns unless a test overrides it. */
