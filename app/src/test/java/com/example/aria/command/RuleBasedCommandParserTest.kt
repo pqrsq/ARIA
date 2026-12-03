@@ -369,9 +369,14 @@ class RuleBasedCommandParserTest {
     }
 
     @Test
-    fun `word-based numbers are Out of scope and give Unknown`() {
-        // Phase 5 is digits only; "thirty" must NOT become 30.
-        listOf("volume thirty", "set volume to fifty", "volume one hundred").forEach {
+    fun `approved word-based volume numbers parse completely and malformed tails stay Unknown`() {
+        // Phase 3 D1 replaces the former digits-only policy with a bounded grammar.
+        assertParses("volume thirty", AssistantCommand.SetVolume(30, AudioStream.MEDIA))
+        assertParses("set volume to fifty", AssistantCommand.SetVolume(50, AudioStream.MEDIA))
+        assertParses("volume one hundred", AssistantCommand.SetVolume(100, AudioStream.MEDIA))
+
+        // The new grammar must still refuse partial or unsupported word-number input.
+        listOf("volume 2 five", "volume thirty five extra", "volume two hundred").forEach {
             assertUnknown(it)
         }
     }

@@ -348,6 +348,10 @@ class RuleBasedCommandParser : CommandParser {
         // so the ring-restoring rules must be tested first or the negation would
         // be read as an affirmation.
         return when {
+            // Phase 3 D3: the bare phrase is a whole-utterance rule, never a
+            // substring trigger inside an unrelated sentence.
+            phrase == "normal mode" -> AssistantCommand.NormalRingMode
+
             NORMAL_RING_PATTERNS.any { it.containsMatchIn(phrase) } ->
                 AssistantCommand.NormalRingMode
 
@@ -458,10 +462,8 @@ class RuleBasedCommandParser : CommandParser {
     }
 
     /**
-     * Extracts an absolute volume level.
-     *
-     * NUMERIC RULES (Phase 5): digits only, no word numbers ("thirty" is not a
-     * number here — that stays [AssistantCommand.Unknown]).
+     * Extracts an absolute volume level. Spoken numbers use a deliberately bounded,
+     * whole-phrase grammar; an incomplete or mixed number is never partially read.
      *
      * PHASE 6.5 (D11): out-of-range values are **refused, never clamped**. A
      * misheard "-20" used to become a mute and a shouted "150" silently became
@@ -472,33 +474,89 @@ class RuleBasedCommandParser : CommandParser {
     private fun parseSetVolume(phrase: String): AssistantCommand? {
         if (!phrase.contains("volume")) return null
 
-        // Reject word numbers explicitly: "volume thirty" must be Unknown rather
-        // than silently matching some other rule.
-        if (WORD_NUMBER.containsMatchIn(phrase)) return null
-
         // PHASE 6.5 (D6): an EXPLICIT but unsupported stream is refused, not
         // silently redirected to media. "set the notification volume to 50"
         // applied to the media stream would be a silent wrong action.
         if (UNSUPPORTED_STREAMS.any { phrase.containsWord(it) }) return null
 
+        // Phase 3 D2: the reversed order is a separate, complete-utterance rule.
+        // If the prefix is present but the whole pattern is not, do not fall
+        // through to a substring-based digit rule and discard its trailing text.
+        if (PERCENT_VOLUME_LEVEL_PREFIX.containsMatchIn(phrase)) {
+            val match = PERCENT_VOLUME_LEVEL.matchEntire(phrase) ?: return null
+            return volumeCommandForAmount(match.groupValues[1], AudioStream.MEDIA)
+        }
+
+        // Phase 3 D1: capture the entire amount after the volume phrase, then
+        // accept only a number the bounded English grammar can consume in full.
+        val wordLevel = VOLUME_WORD_LEVEL.matchEntire(phrase)
+        if (wordLevel != null) {
+            val amountText = wordLevel.groupValues[1].removeSuffix(" percent")
+            val amount = parseSpokenNumber(amountText)
+            if (amount != null) return volumeCommand(amount, volumeStream(phrase))
+        }
+
+        // A number word anywhere in an otherwise malformed/mixed request blocks
+        // digit substring fallback (for example, "volume 2 five").
+        if (WORD_NUMBER.containsMatchIn(phrase)) return null
+
+        // Retain existing digit-form parsing and its compound-sentence handling.
         val match = VOLUME_LEVEL.find(phrase) ?: return null
         val digits = match.groupValues[1].toIntOrNull()
             ?: return AssistantCommand.Rejected(RejectionReason.VOLUME_OUT_OF_RANGE)
+        return volumeCommand(digits, volumeStream(phrase))
+    }
 
-        // PHASE 6.5 (D11): NO CLAMPING. A value outside 0..100 is refused with an
-        // explanation. Clamping -20 to 0 would mute the phone from a typo, and
-        // clamping 120 to 100 would hide that the request was impossible.
-        if (digits !in 0..100) {
+    /** Parses one complete digit or word number for the reversed percent-volume form. */
+    private fun volumeCommandForAmount(amount: String, stream: AudioStream): AssistantCommand? {
+        if (SIGNED_INTEGER.matches(amount)) {
+            val digits = amount.toIntOrNull()
+                ?: return AssistantCommand.Rejected(RejectionReason.VOLUME_OUT_OF_RANGE)
+            return volumeCommand(digits, stream)
+        }
+        val spoken = parseSpokenNumber(amount) ?: return null
+        return volumeCommand(spoken, stream)
+    }
+
+    /** Converts only the explicit Phase 3 grammar: 0–19, tens with optional units, 100–199. */
+    private fun parseSpokenNumber(amount: String): Int? {
+        val words = amount.split(WHITESPACE).filter { it.isNotBlank() }
+        if (words == listOf("one", "hundred")) return 100
+
+        if (words.size in 4..5 && words.take(3) == listOf("one", "hundred", "and")) {
+            val remainder = parseBelowHundred(words.drop(3), allowZero = false) ?: return null
+            return 100 + remainder
+        }
+
+        return parseBelowHundred(words, allowZero = true)
+    }
+
+    private fun parseBelowHundred(words: List<String>, allowZero: Boolean): Int? {
+        if (words.size == 1) {
+            val small = NUMBER_WORDS_BELOW_TWENTY[words[0]]
+            if (small != null) return small.takeIf { it != 0 || allowZero }
+            return NUMBER_WORDS_TENS[words[0]]
+        }
+        if (words.size == 2) {
+            val tens = NUMBER_WORDS_TENS[words[0]] ?: return null
+            val unit = NUMBER_WORDS_UNITS[words[1]] ?: return null
+            return tens + unit
+        }
+        return null
+    }
+
+    /** PHASE 6.5 (D11): reject out-of-range levels rather than clamping them. */
+    private fun volumeCommand(level: Int, stream: AudioStream): AssistantCommand {
+        if (level !in 0..100) {
             return AssistantCommand.Rejected(RejectionReason.VOLUME_OUT_OF_RANGE)
         }
+        return AssistantCommand.SetVolume(level, stream)
+    }
 
-        val stream = when {
-            phrase.containsWord("ring") || phrase.containsWord("ringer") -> AudioStream.RING
-            phrase.containsWord("alarm") -> AudioStream.ALARM
-            else -> AudioStream.MEDIA
-        }
-
-        return AssistantCommand.SetVolume(digits, stream)
+    private fun volumeStream(phrase: String): AudioStream = when {
+        phrase.containsWord("ring") || phrase.containsWord("ringer") -> AudioStream.RING
+        phrase.containsWord("alarm") -> AudioStream.ALARM
+        else -> AudioStream.MEDIA
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -633,11 +691,27 @@ class RuleBasedCommandParser : CommandParser {
             "up", "down", "app", "apps", "settings"
         )
 
-        /** Digits-only word forms rejected on purpose (word numbers are Phase 5+). */
+        /** Number-word tokens used to block malformed or mixed substring fallback. */
         val WORD_NUMBER = Regex(
-            "\\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|" +
+            "\\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|" +
                 "thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|" +
                 "twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred)\\b"
+        )
+
+        val NUMBER_WORDS_BELOW_TWENTY = mapOf(
+            "zero" to 0, "one" to 1, "two" to 2, "three" to 3, "four" to 4,
+            "five" to 5, "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9,
+            "ten" to 10, "eleven" to 11, "twelve" to 12, "thirteen" to 13,
+            "fourteen" to 14, "fifteen" to 15, "sixteen" to 16, "seventeen" to 17,
+            "eighteen" to 18, "nineteen" to 19
+        )
+        val NUMBER_WORDS_UNITS = mapOf(
+            "one" to 1, "two" to 2, "three" to 3, "four" to 4, "five" to 5,
+            "six" to 6, "seven" to 7, "eight" to 8, "nine" to 9
+        )
+        val NUMBER_WORDS_TENS = mapOf(
+            "twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50,
+            "sixty" to 60, "seventy" to 70, "eighty" to 80, "ninety" to 90
         )
 
         val OPEN_VERBS = listOf("open", "launch", "start", "go to", "show")
@@ -807,6 +881,18 @@ class RuleBasedCommandParser : CommandParser {
         val VOLUME_LEVEL = Regex(
             "\\bvolume\\b(?:\\s+(?:of|to|at))?\\s*(-?\\d{1,4})\\b"
         )
+
+        val SIGNED_INTEGER = Regex("-?\\d+")
+
+        /** Captures an entire conventional phrase so a word-number tail cannot be dropped. */
+        val VOLUME_WORD_LEVEL = Regex(
+            "(?:set\\s+)?(?:the\\s+)?(?:(?:media|ring|ringer|alarm)\\s+)?" +
+                "volume(?:\\s+(?:of|to|at))?\\s+(.+)"
+        )
+
+        /** Whole-utterance D2 grammar: "50 percent volume" or "set 50 percent volume". */
+        val PERCENT_VOLUME_LEVEL = Regex("(?:set\\s+)?(.+?)\\s+percent\\s+volume")
+        val PERCENT_VOLUME_LEVEL_PREFIX = Regex("^(?:set\\s+)?(.+?)\\s+percent\\s+volume(?:\\s|$)")
 
         val PAUSE_PATTERNS = listOf(
             Regex("pause"),
