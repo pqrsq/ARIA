@@ -55,6 +55,27 @@ note in `docs/PHASE*.md` refers to **B**. It does **not** mean the phase is unve
 4. **Barge-in.** TTS unmuted → a command, then immediately another → the card is not
    repainted by the previous utterance's late callback.
 
+### Phase 1-Resolution — Samsung hotword / ARIA STT finding (2026-11-19)
+
+Owner-confirmed, reproducible setting test:
+
+- **Samsung Galaxy A56 (SM-A566B), Android 17:** ARIA recognition fails with
+  Google's Hey Google / Voice Match hotword detection enabled, works when it is
+  disabled, and fails again when re-enabled.
+- **Samsung Galaxy A51, Android 13:** recognition is unaffected with the hotword
+  setting either on or off.
+- Voice Recorder captures good audio on both phones. ARIA's recognizer-reported
+  RMS max is about **10.0** in successful sessions and **2.4–4.6** in failures;
+  `BUILTIN_MIC` is active in both. The evidence points to always-on hotword
+  capture degrading the audio delivered to ARIA on the A56 / Android 17, not to
+  a defective microphone.
+
+The Hey Google toggle is the confirmed workaround; see
+[`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md#speech-recognition-is-unreliable-on-some-samsung-devices)
+for the settings path and evidence. Phase 1-Resolution's audio-focus request is
+still an experiment awaiting the owner's A56 A/B and music-impact test. **No
+in-app fix is claimed yet.**
+
 ### A note for anyone cloning this repo
 
 `settings.gradle.kts` lists **regional Maven mirrors** (Iranian and Chinese) *before*
