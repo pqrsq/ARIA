@@ -149,7 +149,7 @@ class DiagnosticActivity : Activity() {
             setTextColor(Color.WHITE)
             textSize = 10f
             typeface = android.graphics.Typeface.MONOSPACE
-            textIsSelectable = true
+            setTextIsSelectable(true)
             text = "no comparison yet"
         }
         root.addView(scroll(compareView, 1f))
@@ -197,7 +197,7 @@ class DiagnosticActivity : Activity() {
             textSize = 10f
             typeface = android.graphics.Typeface.MONOSPACE
             // Selectable so the report can be copied without any export plumbing.
-            textIsSelectable = true
+            setTextIsSelectable(true)
         }
         root.addView(scroll(reportView, 1.6f))
 
