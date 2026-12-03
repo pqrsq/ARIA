@@ -819,12 +819,17 @@ class AssistantViewModel(
                 )
             }
 
-            // PHASE 6.5 (D7): every utterance event is matched against the one
-            // being awaited. A late callback from a superseded reply is dropped
-            // instead of repainting the current card.
-            is TtsEvent.SpeakStarted -> _uiState.update {
-                if (it.lastSpokenText == null || isSettled(it.status)) it
-                else it.copy(status = AssistantStatus.SPEAKING)
+            // PHASE 6.5 (D7) / V1.1 Phase 6: a start from a superseded
+            // utterance must not repaint the current card. A non-null ID needs an
+            // exact, non-null awaited-ID match; id-less starts stay permissive.
+            // Synchronous starts emitted before speak() returns are harmless: the
+            // call sites set SPEAKING after they receive the ID.
+            is TtsEvent.SpeakStarted -> {
+                val isOurs = isCurrentUtteranceStart(event.utteranceId)
+                _uiState.update { state ->
+                    if (!isOurs || state.lastSpokenText == null || isSettled(state.status)) state
+                    else state.copy(status = AssistantStatus.SPEAKING)
+                }
             }
 
             is TtsEvent.SpeakFinished -> {
@@ -873,8 +878,8 @@ class AssistantViewModel(
     }
 
     /**
-     * PHASE 6.5 (D7) / R1 (C2b) — true when [utteranceId] is the utterance being
-     * awaited.
+     * PHASE 6.5 (D7) / R1 (C2b) — true when a finish/failure event belongs to
+     * the utterance being awaited.
      *
      * A null id (the engine stopped everything, or a fake without ids) is
      * accepted: those events are about "audio stopped", not about one utterance,
@@ -899,18 +904,29 @@ class AssistantViewModel(
      * currently does — a behavioural change to barge-in, which this round is
      * explicitly forbidden from making.
      *
-     * WHAT WAS ACTUALLY FIXED INSTEAD (C2a): a *non-matching, id-bearing* event is
-     * now ignored by BOTH handlers. That was the real defect — an old utterance
-     * carrying an identifiable id was repainting the current card — and it is
-     * fixed without touching the id-less contract.
+     * WHAT WAS ACTUALLY FIXED INSTEAD (C2a): a *non-matching, id-bearing*
+     * finish/failure event is ignored by BOTH handlers. That was the real defect:
+     * an old utterance carrying an identifiable id repainted the current card.
+     * It is fixed without touching the id-less contract.
      *
-     * NOTE ON THE `awaitingUtteranceId == null` TERM: when nothing is awaited the
-     * ViewModel is not filtering anything, so an event is admitted. Tightening
-     * this term alone would strand the card whenever an id-less stop arrived
-     * after the ids had been cleared.
+     * NOTE ON THE `awaitingUtteranceId == null` TERM: finish/failure events keep
+     * their permissive behavior when nothing is awaited, so an id-less stop still
+     * settles the card after IDs have been cleared. `SpeakStarted` uses the
+     * separate [isCurrentUtteranceStart] predicate: a non-null start ID must match
+     * a non-null awaited ID, or a delayed callback could reopen that settled card.
      */
     private fun isCurrentUtterance(utteranceId: String?): Boolean =
         utteranceId == null || awaitingUtteranceId == null || utteranceId == awaitingUtteranceId
+
+    /**
+     * A non-null `SpeakStarted` is current only when its ID still matches an
+     * awaited utterance. Unlike finish events, an ID-bearing start after an
+     * id-less intentional stop must not reopen the card that the stop settled.
+     * Id-less starts remain accepted; `speak()` callers publish SPEAKING once
+     * they have the ID even if the engine reports start synchronously first.
+     */
+    private fun isCurrentUtteranceStart(utteranceId: String?): Boolean =
+        utteranceId == null || (awaitingUtteranceId != null && utteranceId == awaitingUtteranceId)
 
     /**
      * PHASE 6.5 (D7) — a status that must survive being spoken.

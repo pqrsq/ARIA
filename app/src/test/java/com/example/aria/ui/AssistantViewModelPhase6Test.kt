@@ -631,6 +631,34 @@ class AssistantViewModelPhase6Test {
     }
 
     @Test
+    fun `a stale start event does not repaint a settled card after a newer command`() = runTest(dispatcher) {
+        val vm = viewModel()
+
+        vm.say("volume up")
+        val oldUtteranceId = requireNotNull(tts.lastUtteranceId())
+
+        nowMillis = 2_000L
+        vm.say("turn the volume down")
+        val currentUtteranceId = requireNotNull(tts.lastUtteranceId())
+        assertNotEquals(oldUtteranceId, currentUtteranceId)
+
+        // An intentional stop remains id-less and must still settle the new card.
+        // Once that stop clears the awaited ID, an old ID-bearing start must not
+        // reopen the card as SPEAKING.
+        tts.emit(TtsEvent.SpeakFinished())
+        assertEquals(AssistantStatus.SUCCESS, vm.uiState.value.status)
+        val beforeStaleStart = vm.uiState.value
+
+        tts.emit(TtsEvent.SpeakStarted(oldUtteranceId))
+
+        assertEquals(
+            "A superseded start event must leave the entire current card unchanged",
+            beforeStaleStart,
+            vm.uiState.value
+        )
+    }
+
+    @Test
     fun `barge-in still settles the previous utterance whose id was cleared`() = runTest(dispatcher) {
         // R1 (C2b) — PINS THE ID-LESS CONTRACT THAT WAS DELIBERATELY NOT TIGHTENED.
         //
