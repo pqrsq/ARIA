@@ -67,7 +67,7 @@ Then press ▶ (Run).
 
 ## Speech recognition is unreliable on some Samsung devices
 
-### Confirmed finding (owner-tested, 2026-11-11)
+### Confirmed finding (owner-tested, 2026-11-19)
 
 On the **Samsung Galaxy A56 (Android 17)**, ARIA's speech recognition fails
 while Google's **Hey Google / Voice Match** hotword detection is enabled, works
