@@ -242,3 +242,13 @@ The Galaxy A51 (Android 13) is unaffected in either state. Recorded as a device/
 interaction, not an established ARIA-wide defect. ARIA does not depend on this
 workaround. The untested audio-focus mitigation (027fe1e, reverted in 82ff55d)
 is preserved in history for a controlled V1.1 experiment.
+
+
+## V1.1 Phase 0 — CLOSED (owner-verified)
+- Date: 2026-12-04
+- Branch: develop/v1.1 @ dd0ef46 (audit via PR #26 + debug compile fix)
+- Unit: 390 passing — :app:testDebugUnitTest --rerun-tasks
+- Instrumented: 30/30 on Samsung SM-A566B (Android 17) — :app:connectedDebugAndroidTest
+- Release: assembleRelease clean; src/debug probe/diagnostics absent from release APK
+- Audit: docs/PHASE-V11-AUDIT.md — 16 items (1 High, 9 Medium, 6 Low)
+- Next: V1.1 Phase 1 — STT correctness
