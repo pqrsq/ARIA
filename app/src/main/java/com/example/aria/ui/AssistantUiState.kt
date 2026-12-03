@@ -7,8 +7,9 @@ import com.example.aria.command.AssistantCommand
  *
  * WHY A SINGLE ENUM:
  * The screen must always be able to answer "what is happening right now?".
- * Four states are enough for Version 1 and map 1:1 to what the UI renders
- * (idle hint, listening animation, result card, error card).
+ * Seven states cover the full lifecycle: IDLE, LISTENING, PROCESSING, SUCCESS,
+ * ERROR, REJECTED, and SPEAKING. They distinguish progress, result outcomes,
+ * and speech playback without contradictory combinations of separate flags.
  */
 enum class AssistantStatus {
     /** Nothing has happened yet, or a result was dismissed. */
@@ -20,16 +21,19 @@ enum class AssistantStatus {
     /** Speech is recognised / command is being parsed and executed. */
     PROCESSING,
 
-    /** The command was understood and executed successfully. */
+    /** A verified action success, or a `NotUnderstood` result (mapped here in V1.1). */
     SUCCESS,
 
-    /** Something failed: no speech, unknown command, missing app, no permission… */
+    /**
+     * Something failed: speech recognition, missing app, permission denial, or
+     * another failed request.
+     */
     ERROR,
 
     /**
      * PHASE 6.5: the words were understood, and ARIA declined on purpose.
      *
-     * WHY A FOURTH OUTCOME: "I didn't understand that" (SUCCESS, green) and "that
+     * WHY A DISTINCT RESULT: "I didn't understand that" (SUCCESS, green) and "that
      * failed" (ERROR, red) are both wrong for a deliberate refusal like "I can
      * only handle one command at a time". A neutral colour is the honest one:
      * nothing malfunctioned and nothing succeeded.
@@ -65,15 +69,21 @@ enum class InputSource {
 }
 
 /**
- * One completed assistant interaction.
+ * One recorded assistant interaction or outcome.
  *
- * This is deliberately a *pure data* class with no Android dependencies so it
- * can be unit-tested and (from Phase 12) persisted as-is.
+ * History includes command results (including unknown, rejected, and failed
+ * actions) and speech-recognition failures, so a row does not imply that a
+ * command completed or executed successfully. This is deliberately a *pure
+ * data* class with no Android dependencies so it can be unit-tested and (from
+ * Phase 12) persisted as-is.
  *
- * [rawSpeech]  – exactly what the speech recogniser returned
- * [normalizedText] – the parser's cleaned-up version (Phase 5)
+ * [rawSpeech] – the original input (recognizer transcript for VOICE, typed text
+ *   for TEXT; speech-failure rows may use the no-speech sentinel)
+ * [normalizedText] – for command rows, the input `text.lowercase().trim()` value;
+ *   this is not `TextNormalizer` output
  * [commandType] – e.g. "VOLUME_DOWN" (stable string, used for history + debug)
- * [handler]     – which ActionHandler executed it, e.g. "VolumeActionHandler"
+ * [handler] – the ActionHandler that handled a routed command, or the no-handler
+ *   placeholder when no action handler was reached
  */
 data class CommandRecord(
     val id: Long,
