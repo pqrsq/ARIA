@@ -256,6 +256,10 @@ on a device without saying anything out loud.
 | [`docs/SPEECH-LIFECYCLE.md`](docs/SPEECH-LIFECYCLE.md) | Reading the `ARIA_STT` recognition trace (V1.1 Phase 1A diagnostics) |
 | [`FILE_MANIFEST.txt`](FILE_MANIFEST.txt) | Every tracked file with a checksum |
 
+## Known limitations
+
+Speech recognition is unreliable on Samsung A56 / Android 17 while Google’s Hey Google hotword detection is enabled; see [Troubleshooting](docs/TROUBLESHOOTING.md#speech-recognition-is-unreliable-on-some-samsung-devices) for the confirmed finding and workaround.
+
 ## Privacy
 
 **What ARIA itself does and does not do — all of it verifiable in this repo:**

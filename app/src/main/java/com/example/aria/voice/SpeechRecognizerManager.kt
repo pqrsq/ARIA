@@ -3,7 +3,9 @@ package com.example.aria.voice
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
@@ -398,6 +400,24 @@ class AndroidSpeechRecognizerManager(
      */
     private var isCancelling = false
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // PHASE 1-RESOLUTION — EXPERIMENT E1: request transient-exclusive audio focus.
+    // This block and its call sites are deliberately confined to this file so
+    // the experiment can be reverted without touching the speech pipeline.
+    // ─────────────────────────────────────────────────────────────────────────
+    private val recognitionAudioFocusRequest = AudioFocusRequest.Builder(
+        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
+    ).setAudioAttributes(
+        AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+    ).build()
+
+    /** True after a request attempt until its terminal cleanup abandons it. */
+    private var recognitionAudioFocusAttempted = false
+    private var recognitionAudioFocusGranted = false
+
     override fun isRecognitionAvailable(): Boolean =
         SpeechRecognizer.isRecognitionAvailable(appContext)
 
@@ -441,14 +461,26 @@ class AndroidSpeechRecognizerManager(
                 logInputRoute("PRE_START")
             }
 
+            var startListeningReturned = false
             try {
-                recognizer.startListening(buildRecognizerIntent())
+                val recognizerIntent = buildRecognizerIntent()
+                // PHASE 1-RESOLUTION E1: request focus immediately before capture.
+                // A failed request is logged but never blocks SpeechRecognizer.
+                requestRecognitionAudioFocus()
+                recognizer.startListening(recognizerIntent)
+                startListeningReturned = true
             } catch (illegalState: IllegalStateException) {
                 // Most often "recognition is busy": a previous session was not
                 // closed properly. Report it instead of crashing the app.
                 isListening = false
                 logLifecycle("START_FAILED", detail = "IllegalStateException (recognition busy)")
                 mutableEvents.tryEmit(SpeechEvent.Failure(SpeechError.RECOGNIZER_BUSY))
+            } finally {
+                // Also cover any synchronous start failure outside IllegalStateException.
+                if (!startListeningReturned) {
+                    isListening = false
+                    abandonRecognitionAudioFocus()
+                }
             }
         }
     }
@@ -462,8 +494,9 @@ class AndroidSpeechRecognizerManager(
             // look like the microphone never opened.
             logLifecycle("STOP_REQUESTED")
             // Result callbacks still arrive after stopListening(): that is the
-            // final transcript the user expects.
+            // final transcript the user expects. E1 releases focus at stop time.
             runCatching { speechRecognizer?.stopListening() }
+            abandonRecognitionAudioFocus()
         }
     }
 
@@ -477,6 +510,7 @@ class AndroidSpeechRecognizerManager(
             // real failure when the trace is read afterwards.
             logLifecycle("CANCEL_REQUESTED")
             runCatching { speechRecognizer?.cancel() }
+            abandonRecognitionAudioFocus()
         }
     }
 
@@ -491,7 +525,58 @@ class AndroidSpeechRecognizerManager(
                 runCatching { recognizer.cancel() }
                 runCatching { recognizer.destroy() }
             }
+            abandonRecognitionAudioFocus()
             speechRecognizer = null
+        }
+    }
+
+    private fun requestRecognitionAudioFocus() {
+        val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (audioManager == null) {
+            Log.w(TAG_STT, "PHASE 1-RESOLUTION | AUDIO_FOCUS_REQUEST_FAILED | no AudioManager")
+            return
+        }
+
+        recognitionAudioFocusAttempted = true
+        recognitionAudioFocusGranted = false
+        val result = try {
+            audioManager.requestAudioFocus(recognitionAudioFocusRequest)
+        } catch (failure: RuntimeException) {
+            Log.w(TAG_STT, "PHASE 1-RESOLUTION | AUDIO_FOCUS_REQUEST_EXCEPTION; proceeding", failure)
+            return
+        }
+
+        recognitionAudioFocusGranted = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        if (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED) {
+            // Recognition must continue even when focus cannot be obtained.
+            Log.w(TAG_STT, "PHASE 1-RESOLUTION | AUDIO_FOCUS_REQUEST_FAILED; proceeding without focus")
+        } else if (diagnosticsEnabled) {
+            Log.d(TAG_STT, "PHASE 1-RESOLUTION | AUDIO_FOCUS_REQUEST_RESULT=$result")
+        }
+    }
+
+    /** Called on every recognition terminal path; retries if the platform throws. */
+    private fun abandonRecognitionAudioFocus() {
+        if (!recognitionAudioFocusAttempted) return
+
+        val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (audioManager == null) {
+            Log.w(TAG_STT, "PHASE 1-RESOLUTION | AUDIO_FOCUS_ABANDON_FAILED | no AudioManager")
+            return
+        }
+
+        try {
+            val result = audioManager.abandonAudioFocusRequest(recognitionAudioFocusRequest)
+            if (result == AudioManager.AUDIOFOCUS_REQUEST_FAILED && recognitionAudioFocusGranted) {
+                Log.w(TAG_STT, "PHASE 1-RESOLUTION | AUDIO_FOCUS_ABANDON_FAILED after grant")
+                return // keep the attempt set so another terminal path can retry
+            }
+            recognitionAudioFocusAttempted = false
+            recognitionAudioFocusGranted = false
+            if (diagnosticsEnabled) Log.d(TAG_STT, "PHASE 1-RESOLUTION | AUDIO_FOCUS_ABANDONED")
+        } catch (failure: RuntimeException) {
+            // Keep the attempt set so a later terminal callback or release retries.
+            Log.w(TAG_STT, "PHASE 1-RESOLUTION | AUDIO_FOCUS_ABANDON_EXCEPTION", failure)
         }
     }
 
@@ -571,6 +656,7 @@ class AndroidSpeechRecognizerManager(
 
         override fun onError(error: Int) {
             isListening = false
+            abandonRecognitionAudioFocus()
             // Mapped exactly once, by the SAME function the pipeline uses, so the
             // log can never disagree with what the user is told.
             val mapped = error.toSpeechError()
@@ -590,6 +676,7 @@ class AndroidSpeechRecognizerManager(
 
         override fun onResults(results: Bundle?) {
             isListening = false
+            abandonRecognitionAudioFocus()
             // firstTranscript() is called ONCE and its result reused, so the log
             // shows literally the string that is about to be emitted. A blank
             // result is logged explicitly rather than passed over in silence:

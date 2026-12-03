@@ -65,6 +65,53 @@ Then press ▶ (Run).
 
 ---
 
+## Speech recognition is unreliable on some Samsung devices
+
+### Confirmed finding (owner-tested, 2026-11-11)
+
+On the **Samsung Galaxy A56 (Android 17)**, ARIA's speech recognition fails
+while Google's **Hey Google / Voice Match** hotword detection is enabled, works
+when it is disabled, and fails again when the feature is re-enabled. The owner
+reproduced both states. The **Samsung Galaxy A51 (Android 13)** is unaffected
+with the feature either on or off.
+
+Evidence from the two devices:
+
+- Voice Recorder captures good audio on both phones, a control showing that the
+  microphone and basic recording path are healthy.
+- ARIA's recognizer-reported RMS max was about **10.0** in successful sessions
+  and **2.4–4.6** in failing sessions.
+- The active input was logged as **BUILTIN_MIC** in both successful and failing
+  sessions; no Bluetooth microphone was needed for the failure split.
+- Toggling Hey Google off/on on the A56 reversibly changes the result.
+
+The confirmed trigger is the always-on hotword feature on this A56 / Android 17
+combination. The working explanation is that hotword capture degrades the audio
+that reaches ARIA's recognition session. The Voice Recorder control and the
+built-in-mic logs do **not** support a defective microphone diagnosis. This is a
+device/OS-specific finding, not a claim that every Samsung phone is affected.
+
+### Workaround
+
+On the A56, disable hotword detection in the Google app:
+
+**Google app → profile picture → Settings → Google Assistant → Hey Google &
+Voice Match → turn off “Hey Google”.**
+
+The settings labels can vary slightly with Google app versions; the setting to
+turn off is the **Hey Google** hotword toggle.
+
+### Audio-focus experiment status
+
+Phase 1-Resolution adds a public transient-exclusive audio-focus request just
+before ARIA starts recognition. It is an experiment, **not a verified fix**: the
+owner still needs to compare builds with and without the request while leaving
+Hey Google enabled, and check whether music pauses or ducks. Do not assume the
+request resolves this issue until that device test is reported. Until then, the
+workaround above is the only confirmed resolution.
+
+---
+
 ## "Just let me see it running"
 
 You don't need to build anything to try Phase 1. Copy
