@@ -24,9 +24,9 @@ class SpeechRecognizerManagerPolicyTest {
                 putSpeechLanguageExtra { key, value -> capturedExtras[key] = value }
 
                 assertEquals(
+                    "Recognition language under device locale $deviceLocale",
                     "en-US",
-                    capturedExtras[RecognizerIntent.EXTRA_LANGUAGE],
-                    "Recognition language under device locale $deviceLocale"
+                    capturedExtras[RecognizerIntent.EXTRA_LANGUAGE]
                 )
             }
         } finally {
