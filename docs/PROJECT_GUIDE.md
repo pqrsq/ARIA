@@ -249,9 +249,11 @@ need, through a small interface so the logic stays JVM-testable.
 21. **`NormalizedText` carries three views: `original`, `entitySource`,
     `normalized`.** Matching needs lowercase; entities need the user's
     capitalisation; `Unknown` needs the untouched input.
-22. **The parser clamps, the model validates.** `SetVolume` refuses values outside
-    0..100, so `"volume 150"` is clamped to 100 *before* construction. Shouting a
-    number should give maximum volume, not an exception.
+22.  **The parser refuses, the model validates.** Since Phase 6.5 (D11), out-of-range
+    values are refused, never clamped: "volume 150" returns
+    `AssistantCommand.Rejected(VOLUME_OUT_OF_RANGE)`. `SetVolume` still validates in
+    `init` as a second line of defense. (This decision used to describe clamping;
+    the code has refused since 6.5.)
 23. **Handlers take ports, not `Context`.** `AudioVolumeController`,
     `RingerController`, `MediaKeyController`, `InstalledAppsProvider` and
     `Launcher` are small interfaces; the Android classes behind them make one call
