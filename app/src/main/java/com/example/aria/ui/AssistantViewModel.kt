@@ -1013,9 +1013,9 @@ class AssistantViewModel(
     }
 
     private fun onFailure(error: SpeechError) {
-        // Cancellations never reach this point: the manager suppresses the
-        // platform's "client error" that always follows cancel(), so the card is
-        // only ever shown for a real problem.
+        // Cancellations never reach this point: the manager invalidates the
+        // cancelled session before platform cancel(), so any late callback from
+        // that session is filtered and cannot create an error card.
         _uiState.update {
             it.copy(
                 status = AssistantStatus.ERROR,
@@ -1222,10 +1222,11 @@ class AssistantViewModel(
     }
 
     override fun onCleared() {
-        // The recogniser is per-ViewModel; the TTS engine lives in the
-        // Application, so it is only silenced here and shut down there.
+        // Both audio engines are Application-scoped. Stop this ViewModel's active
+        // speech session and silence TTS, but leave their shared instances usable
+        // for the next ViewModel created in this process.
         executionJob?.cancel()
-        speechRecognizerManager.release()
+        speechRecognizerManager.cancel()
         textToSpeechManager.stop()
         super.onCleared()
     }
