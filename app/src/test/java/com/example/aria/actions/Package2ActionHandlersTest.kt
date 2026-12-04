@@ -136,8 +136,9 @@ class Package2ActionHandlersTest {
 
         assertEquals(102, settings.brightnessLevel)
         assertEquals(ExecutionResult.Success("Screen brightness is 40%."), result)
+        // Absolute set needs no pre-read; AdjustBrightness reads first.
         assertEquals(
-            listOf("readBrightness", "writeBrightness(102)", "readBrightness"),
+            listOf("writeBrightness(102)", "readBrightness"),
             settings.calls
         )
     }
@@ -181,7 +182,8 @@ class Package2ActionHandlersTest {
             result
         )
         assertEquals(128, settings.brightnessLevel)
-        assertEquals("readBrightness", settings.calls.first())
+        // Absolute set needs no pre-read; AdjustBrightness reads first.
+        assertEquals("writeBrightness(102)", settings.calls.first())
         assertEquals("readBrightness", settings.calls.last())
     }
 
