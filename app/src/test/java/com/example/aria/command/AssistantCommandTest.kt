@@ -69,7 +69,7 @@ class AssistantCommandTest {
     }
 
     @Test
-    fun `V1.2 Package 2 capability commands have concise display names`() {
+    fun `Package 2 capability commands have concise display names`() {
         assertEquals("Turn Flashlight On", AssistantCommand.SetTorch(true).displayName)
         assertEquals("Set Alarm for 7:00", AssistantCommand.SetAlarm(7, 0).displayName)
         assertEquals("Set Timer for 600 seconds", AssistantCommand.SetTimer(600).displayName)
