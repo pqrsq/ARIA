@@ -134,9 +134,9 @@ interface SpeechRecognizerManager {
  * ViewModels. A ViewModel may [cancel] its active session but must never [release]
  * this process-wide instance. [release] belongs to the Application at teardown.
  *
- * @param preferOfflineRecognition when true, hints the platform to use the
- *   on-device model. It is a *hint*: devices without a downloaded offline model
- *   answer with an error instead, which is why it defaults to false.
+ * @param preferOfflineRecognition when true, adds the platform's optional
+ *   `EXTRA_PREFER_OFFLINE` hint. It does not select the recognizer instance:
+ *   explicit on-device selection is based on API level and availability.
  * @param languageTag BCP-47 tag for recognition; V1.1 defaults explicitly to en-US.
  */
 class AndroidSpeechRecognizerManager(
@@ -369,6 +369,9 @@ class AndroidSpeechRecognizerManager(
     /** Reused across sessions: one instance, reset at each START_LISTENING. */
     private val rmsTrace = RmsTrace()
 
+    /** Path of the created recognizer, included in debuggable session diagnostics. */
+    private var recognizerPath: RecognizerChoice? = null
+
     private val recognizerSlot = ReusableRecognizerSlot(
         create = ::createRecognizer,
         destroy = { recognizer -> runCatching { recognizer.destroy() } }
@@ -409,7 +412,8 @@ class AndroidSpeechRecognizerManager(
                 rmsTrace.reset()
                 logLifecycle(
                     "START_LISTENING",
-                    detail = "recognizer=" + (if (reused) "REUSED" else "CREATED")
+                    detail = "recognizer=${if (reused) "REUSED" else "CREATED"} | " +
+                        "path=${recognizerPath?.diagnosticPath ?: "system"}"
                 )
                 logInputRoute("PRE_START")
             }
@@ -468,8 +472,43 @@ class AndroidSpeechRecognizerManager(
         }
     }
 
-    private fun createRecognizer(): SpeechRecognizer =
-        SpeechRecognizer.createSpeechRecognizer(appContext)
+    private fun createRecognizer(): SpeechRecognizer {
+        val onDeviceAvailable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)
+            } catch (_: RuntimeException) {
+                false
+            }
+        } else {
+            false
+        }
+
+        val choice = chooseRecognizer(Build.VERSION.SDK_INT, onDeviceAvailable)
+        if (
+            choice == RecognizerChoice.ON_DEVICE &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        ) {
+            try {
+                return SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext).also {
+                    recognizerPath = RecognizerChoice.ON_DEVICE
+                }
+            } catch (creationFailure: Exception) {
+                if (diagnosticsEnabled) {
+                    val reason = creationFailure.message
+                        ?.let { "${creationFailure.javaClass.simpleName}: $it" }
+                        ?: creationFailure.javaClass.simpleName
+                    Log.d(
+                        TAG_STT,
+                        "ON_DEVICE_CREATE_FAILED | fallback=system | reason=$reason"
+                    )
+                }
+            }
+        }
+
+        return SpeechRecognizer.createSpeechRecognizer(appContext).also {
+            recognizerPath = RecognizerChoice.SYSTEM
+        }
+    }
 
     private fun buildRecognizerIntent(): Intent =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
