@@ -13,7 +13,10 @@ import com.example.aria.actions.FakeLauncher
 import com.example.aria.actions.FakeMediaKeyController
 import com.example.aria.actions.FakePolicyAccessChecker
 import com.example.aria.actions.FakeRingerController
+import com.example.aria.actions.FakeSystemSettingsController
+import com.example.aria.actions.FakeTorchController
 import com.example.aria.actions.FakeVolumeController
+import com.example.aria.actions.FakeWriteSettingsChecker
 import com.example.aria.actions.FailureReason
 import com.example.aria.actions.LaunchOutcome
 import com.example.aria.actions.LaunchSpec
@@ -50,7 +53,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Contract matrix introduced in V1.1 Phase 5 and extended for V1.2 Package 1.
+ * Contract matrix introduced in V1.1 Phase 5 and extended for V1.2 Packages 1 and 2.
  * The parser and action ports are injected so it exercises the real ViewModel →
  * executor → handler → history/TTS path without Android system services.
  */
@@ -74,6 +77,19 @@ class AssistantViewModelPhase5ContractTest {
         MUSIC_SEARCH_REQUEST,
         MUSIC_SEARCH_FALLBACK,
         MAPS_NAVIGATION,
+        TORCH_ON,
+        TORCH_UNVERIFIED_REQUEST,
+        TORCH_NO_FLASH,
+        ALARM_HANDOFF,
+        TIMER_HANDOFF,
+        WIFI_SETTINGS_HANDOFF,
+        BLUETOOTH_SETTINGS_HANDOFF,
+        LOCATION_SETTINGS_HANDOFF,
+        BRIGHTNESS_WRITE,
+        AUTO_ROTATE_WRITE,
+        SCREEN_TIMEOUT_WRITE,
+        WRITE_SETTINGS_NOT_GRANTED,
+        WRITE_SETTINGS_REFUSED,
         FIXED_VOLUME_CHECK,
         REFUSED_VOLUME_UP
     }
@@ -91,6 +107,14 @@ class AssistantViewModelPhase5ContractTest {
         val volumeFixed: Boolean = false,
         val volumeHonoursChanges: Boolean = true,
         val policyGranted: Boolean = true,
+        val writeSettingsGranted: Boolean = true,
+        val writeAccepted: Boolean = true,
+        val honoursSettingsWrites: Boolean = true,
+        val initialBrightnessLevel: Int = 128,
+        val initialAutoRotateEnabled: Boolean = true,
+        val initialTimeoutMillis: Int = 300_000,
+        val flashAvailable: Boolean = true,
+        val torchCallbackAvailable: Boolean = true,
         val pendingSettingsAction: String? = null,
         val launchOutcomes: List<LaunchOutcome> = emptyList()
     )
@@ -106,7 +130,10 @@ class AssistantViewModelPhase5ContractTest {
         val ringer: FakeRingerController,
         val launcher: FakeLauncher,
         val keys: FakeMediaKeyController,
-        val apps: FakeInstalledAppsProvider
+        val apps: FakeInstalledAppsProvider,
+        val torch: FakeTorchController,
+        val systemSettings: FakeSystemSettingsController,
+        val writeSettings: FakeWriteSettingsChecker
     )
 
     private fun matrix(): List<MatrixCase> = listOf(
@@ -258,6 +285,165 @@ class AssistantViewModelPhase5ContractTest {
             deviceEffect = ExpectedDeviceEffect.NONE,
             policyGranted = false,
             pendingSettingsAction = SettingsActions.NOTIFICATION_POLICY_ACCESS
+        ),
+        MatrixCase(
+            name = "flashlight on is verified by torch read back",
+            input = "turn on the flashlight",
+            command = AssistantCommand.SetTorch(true),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Success("Flashlight is on."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SET_TORCH",
+            handler = "TorchActionHandler",
+            deviceEffect = ExpectedDeviceEffect.TORCH_ON
+        ),
+        MatrixCase(
+            name = "flashlight request without callback stays honestly unverified",
+            input = "turn off the torch",
+            command = AssistantCommand.SetTorch(false),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Success(ActionMessages.flashlightRequest(false)),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SET_TORCH",
+            handler = "TorchActionHandler",
+            deviceEffect = ExpectedDeviceEffect.TORCH_UNVERIFIED_REQUEST,
+            torchCallbackAvailable = false
+        ),
+        MatrixCase(
+            name = "a device without a flash unit is NotSupported",
+            input = "turn on the flashlight",
+            command = AssistantCommand.SetTorch(true),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.NotSupported(ActionMessages.NO_FLASH_UNIT),
+            status = AssistantStatus.ERROR,
+            commandType = "SET_TORCH",
+            handler = "TorchActionHandler",
+            deviceEffect = ExpectedDeviceEffect.TORCH_NO_FLASH,
+            flashAvailable = false
+        ),
+        MatrixCase(
+            name = "alarm handoff",
+            input = "set an alarm for 7 am",
+            command = AssistantCommand.SetAlarm(7, 0),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Success(ActionMessages.alarmHandoff(7, 0)),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SET_ALARM",
+            handler = "AlarmActionHandler",
+            deviceEffect = ExpectedDeviceEffect.ALARM_HANDOFF
+        ),
+        MatrixCase(
+            name = "timer handoff",
+            input = "set a timer for 10 minutes",
+            command = AssistantCommand.SetTimer(600),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Success(ActionMessages.timerHandoff(600)),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SET_TIMER",
+            handler = "AlarmActionHandler",
+            deviceEffect = ExpectedDeviceEffect.TIMER_HANDOFF
+        ),
+        MatrixCase(
+            name = "wifi toggle request hands off to connectivity settings",
+            input = "turn on Wi-Fi",
+            command = AssistantCommand.SetWifiEnabled(true),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Success(
+                ActionMessages.connectivityHandoff("internet connectivity settings", "Wi-Fi")
+            ),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SET_WIFI_ENABLED",
+            handler = "ConnectivityActionHandler",
+            deviceEffect = ExpectedDeviceEffect.WIFI_SETTINGS_HANDOFF
+        ),
+        MatrixCase(
+            name = "bluetooth toggle request hands off to settings",
+            input = "turn off Bluetooth",
+            command = AssistantCommand.SetBluetoothEnabled(false),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Success(
+                ActionMessages.connectivityHandoff("Bluetooth settings", "it")
+            ),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SET_BLUETOOTH_ENABLED",
+            handler = "ConnectivityActionHandler",
+            deviceEffect = ExpectedDeviceEffect.BLUETOOTH_SETTINGS_HANDOFF
+        ),
+        MatrixCase(
+            name = "location toggle request hands off to settings",
+            input = "turn on location",
+            command = AssistantCommand.SetLocationEnabled(true),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Success(
+                ActionMessages.connectivityHandoff("location settings", "it")
+            ),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SET_LOCATION_ENABLED",
+            handler = "ConnectivityActionHandler",
+            deviceEffect = ExpectedDeviceEffect.LOCATION_SETTINGS_HANDOFF
+        ),
+        MatrixCase(
+            name = "WRITE_SETTINGS granted and brightness is read back",
+            input = "set brightness to 40 percent",
+            command = AssistantCommand.SetBrightness(40),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Success(ActionMessages.brightnessValue(40)),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SET_BRIGHTNESS",
+            handler = "DeviceSettingsActionHandler",
+            deviceEffect = ExpectedDeviceEffect.BRIGHTNESS_WRITE
+        ),
+        MatrixCase(
+            name = "WRITE_SETTINGS missing carries the explicit settings action without writing",
+            input = "set brightness to 40 percent",
+            command = AssistantCommand.SetBrightness(40),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.RequiresPermission(
+                ActionMessages.WRITE_SETTINGS_REQUIRED,
+                SettingsActions.MANAGE_WRITE_SETTINGS
+            ),
+            status = AssistantStatus.ERROR,
+            commandType = "SET_BRIGHTNESS",
+            handler = "DeviceSettingsActionHandler",
+            deviceEffect = ExpectedDeviceEffect.WRITE_SETTINGS_NOT_GRANTED,
+            writeSettingsGranted = false,
+            pendingSettingsAction = SettingsActions.MANAGE_WRITE_SETTINGS
+        ),
+        MatrixCase(
+            name = "WRITE_SETTINGS write refused reports the actual read back value",
+            input = "set brightness to 40 percent",
+            command = AssistantCommand.SetBrightness(40),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Failure(
+                "${ActionMessages.WRITE_SETTINGS_WRITE_REFUSED} ${ActionMessages.brightnessValue(50)}"
+            ),
+            status = AssistantStatus.ERROR,
+            commandType = "SET_BRIGHTNESS",
+            handler = "DeviceSettingsActionHandler",
+            deviceEffect = ExpectedDeviceEffect.WRITE_SETTINGS_REFUSED,
+            writeAccepted = false
+        ),
+        MatrixCase(
+            name = "auto rotate is read back after the write",
+            input = "turn off auto-rotate",
+            command = AssistantCommand.SetAutoRotateEnabled(false),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Success(ActionMessages.autoRotateValue(false)),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SET_AUTO_ROTATE_ENABLED",
+            handler = "DeviceSettingsActionHandler",
+            deviceEffect = ExpectedDeviceEffect.AUTO_ROTATE_WRITE
+        ),
+        MatrixCase(
+            name = "screen timeout is read back after the write",
+            input = "set screen timeout to 5 minutes",
+            command = AssistantCommand.SetScreenTimeout(300_000),
+            parserMode = ParserMode.FIXED_COMMAND,
+            result = ExecutionResult.Success(ActionMessages.screenTimeoutValue(300_000)),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SET_SCREEN_TIMEOUT",
+            handler = "DeviceSettingsActionHandler",
+            deviceEffect = ExpectedDeviceEffect.SCREEN_TIMEOUT_WRITE
         ),
         MatrixCase(
             name = "fixed volume is not supported",
@@ -497,6 +683,18 @@ class AssistantViewModelPhase5ContractTest {
         val launcher = FakeLauncher(launchOutcomes = case.launchOutcomes.toMutableList())
         val keys = FakeMediaKeyController()
         val apps = FakeInstalledAppsProvider(listOf(AppEntry("com.example.maps", "Maps")))
+        val torch = FakeTorchController(
+            flashAvailable = case.flashAvailable,
+            callbackAvailable = case.torchCallbackAvailable
+        )
+        val systemSettings = FakeSystemSettingsController(
+            brightnessLevel = case.initialBrightnessLevel,
+            autoRotateEnabled = case.initialAutoRotateEnabled,
+            timeoutMillis = case.initialTimeoutMillis,
+            writeAccepted = case.writeAccepted,
+            honoursWrites = case.honoursSettingsWrites
+        )
+        val writeSettings = FakeWriteSettingsChecker(granted = case.writeSettingsGranted)
         val parserDelegate = when (case.parserMode) {
             ParserMode.FIXED_COMMAND -> FixedCommandParser(case.command)
             ParserMode.RULE_BASED -> RuleBasedCommandParser()
@@ -509,6 +707,10 @@ class AssistantViewModelPhase5ContractTest {
             mapsHandler = MapsActionHandler(launcher),
             appHandler = AppActionHandler(apps, launcher),
             settingsHandler = SettingsActionHandler(launcher),
+            torchHandler = TorchActionHandler(torch),
+            alarmHandler = AlarmActionHandler(launcher),
+            connectivityHandler = ConnectivityActionHandler(launcher),
+            deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
             unknownHandler = UnknownActionHandler()
         )
         val executor = RecordingActionExecutor(delegate)
@@ -522,6 +724,7 @@ class AssistantViewModelPhase5ContractTest {
             ioDispatcher = dispatcher,
             clockMillis = { 1_000L },
             policyAccessChecker = policy,
+            writeSettingsChecker = writeSettings,
             historyStore = history
         )
         return Fixture(
@@ -535,7 +738,10 @@ class AssistantViewModelPhase5ContractTest {
             ringer = ringer,
             launcher = launcher,
             keys = keys,
-            apps = apps
+            apps = apps,
+            torch = torch,
+            systemSettings = systemSettings,
+            writeSettings = writeSettings
         )
     }
 
@@ -632,6 +838,92 @@ class AssistantViewModelPhase5ContractTest {
                 assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
                 assertEquals("$context app lookup", 0, fixture.apps.queryCount)
             }
+            ExpectedDeviceEffect.TORCH_ON -> {
+                assertEquals("$context torch request", listOf(true), fixture.torch.requests)
+                assertEquals("$context torch read back", true, fixture.torch.enabled)
+                assertNoOtherActionEffects(fixture, context, allowTorch = true)
+            }
+            ExpectedDeviceEffect.TORCH_UNVERIFIED_REQUEST -> {
+                assertEquals("$context torch request", listOf(false), fixture.torch.requests)
+                assertNoOtherActionEffects(fixture, context, allowTorch = true)
+            }
+            ExpectedDeviceEffect.TORCH_NO_FLASH -> {
+                assertEquals("$context torch capability check", listOf(true), fixture.torch.requests)
+                assertNoOtherActionEffects(fixture, context, allowTorch = true)
+            }
+            ExpectedDeviceEffect.ALARM_HANDOFF -> {
+                assertEquals(
+                    "$context alarm payload",
+                    listOf(LaunchSpec.SetAlarm(7, 0)),
+                    fixture.launcher.launched
+                )
+                assertNoOtherActionEffects(fixture, context, allowLauncher = true)
+            }
+            ExpectedDeviceEffect.TIMER_HANDOFF -> {
+                assertEquals(
+                    "$context timer payload",
+                    listOf(LaunchSpec.SetTimer(600)),
+                    fixture.launcher.launched
+                )
+                assertNoOtherActionEffects(fixture, context, allowLauncher = true)
+            }
+            ExpectedDeviceEffect.WIFI_SETTINGS_HANDOFF -> {
+                assertEquals(
+                    "$context Wi-Fi settings hand-off",
+                    listOf(LaunchSpec.InternetConnectivityPanel),
+                    fixture.launcher.launched
+                )
+                assertNoOtherActionEffects(fixture, context, allowLauncher = true)
+            }
+            ExpectedDeviceEffect.BLUETOOTH_SETTINGS_HANDOFF -> {
+                assertEquals(
+                    "$context Bluetooth settings hand-off",
+                    listOf(LaunchSpec.SettingsScreen(SettingsActions.BLUETOOTH)),
+                    fixture.launcher.launched
+                )
+                assertNoOtherActionEffects(fixture, context, allowLauncher = true)
+            }
+            ExpectedDeviceEffect.LOCATION_SETTINGS_HANDOFF -> {
+                assertEquals(
+                    "$context location settings hand-off",
+                    listOf(LaunchSpec.SettingsScreen(SettingsActions.LOCATION)),
+                    fixture.launcher.launched
+                )
+                assertNoOtherActionEffects(fixture, context, allowLauncher = true)
+            }
+            ExpectedDeviceEffect.BRIGHTNESS_WRITE -> {
+                assertEquals("$context brightness read back", 102, fixture.systemSettings.brightnessLevel)
+                assertTrue("$context brightness write", fixture.systemSettings.calls.contains("writeBrightness(102)"))
+                assertNoOtherActionEffects(
+                    fixture, context, allowSystemSettings = true, allowWriteSettingsCheck = true
+                )
+            }
+            ExpectedDeviceEffect.WRITE_SETTINGS_NOT_GRANTED -> {
+                assertEquals("$context no Settings.System access", emptyList<String>(), fixture.systemSettings.calls)
+                assertEquals("$context permission check", 1, fixture.writeSettings.checkCount)
+                assertNoOtherActionEffects(fixture, context, allowWriteSettingsCheck = true)
+            }
+            ExpectedDeviceEffect.WRITE_SETTINGS_REFUSED -> {
+                assertEquals("$context refused write leaves brightness unchanged", 128, fixture.systemSettings.brightnessLevel)
+                assertEquals("$context write attempted", true, fixture.systemSettings.calls.contains("writeBrightness(102)"))
+                assertNoOtherActionEffects(
+                    fixture, context, allowSystemSettings = true, allowWriteSettingsCheck = true
+                )
+            }
+            ExpectedDeviceEffect.AUTO_ROTATE_WRITE -> {
+                assertEquals("$context auto-rotate read back", false, fixture.systemSettings.autoRotateEnabled)
+                assertTrue("$context auto-rotate write", fixture.systemSettings.calls.contains("writeAutoRotate(false)"))
+                assertNoOtherActionEffects(
+                    fixture, context, allowSystemSettings = true, allowWriteSettingsCheck = true
+                )
+            }
+            ExpectedDeviceEffect.SCREEN_TIMEOUT_WRITE -> {
+                assertEquals("$context timeout read back", 300_000, fixture.systemSettings.timeoutMillis)
+                assertTrue("$context timeout write", fixture.systemSettings.calls.contains("writeTimeout(300000)"))
+                assertNoOtherActionEffects(
+                    fixture, context, allowSystemSettings = true, allowWriteSettingsCheck = true
+                )
+            }
             ExpectedDeviceEffect.FIXED_VOLUME_CHECK -> {
                 assertEquals("$context fixed-volume check only", listOf("isVolumeFixed"), fixture.volume.calls)
                 assertNoVolumeMutation(fixture, context)
@@ -669,10 +961,20 @@ class AssistantViewModelPhase5ContractTest {
         )
     }
 
-    private fun assertNoOtherActionEffects(fixture: Fixture, context: String) {
+    private fun assertNoOtherActionEffects(
+        fixture: Fixture,
+        context: String,
+        allowLauncher: Boolean = false,
+        allowTorch: Boolean = false,
+        allowSystemSettings: Boolean = false,
+        allowWriteSettingsCheck: Boolean = false
+    ) {
         assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
         assertTrue("$context media port", fixture.keys.presses.isEmpty())
-        assertTrue("$context launcher port", fixture.launcher.launched.isEmpty())
+        if (!allowLauncher) assertTrue("$context launcher port", fixture.launcher.launched.isEmpty())
+        if (!allowTorch) assertTrue("$context torch port", fixture.torch.requests.isEmpty())
+        if (!allowSystemSettings) assertTrue("$context Settings.System port", fixture.systemSettings.calls.isEmpty())
+        if (!allowWriteSettingsCheck) assertEquals("$context WRITE_SETTINGS checker", 0, fixture.writeSettings.checkCount)
         assertEquals("$context app lookup", 0, fixture.apps.queryCount)
     }
 

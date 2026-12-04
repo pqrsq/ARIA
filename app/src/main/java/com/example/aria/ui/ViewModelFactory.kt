@@ -12,15 +12,16 @@ import com.example.aria.history.HistoryStore
 import com.example.aria.permissions.AndroidPermissionChecker
 import com.example.aria.permissions.MicrophonePermissionChecker
 import com.example.aria.permissions.PolicyAccessChecker
+import com.example.aria.permissions.WriteSettingsChecker
 import com.example.aria.voice.SpeechRecognizerManager
 import com.example.aria.voice.TextToSpeechManager
 
 /**
  * Dependency wiring for the assistant screen — still no DI framework.
  *
- * WHY A FACTORY (and not Hilt/Koin): the graph is six collaborators (speech
- * manager, microphone checker, speech engine, command parser, action executor).
- * Still small enough that a factory keeps the build fast and the wiring visible;
+ * WHY A FACTORY (and not Hilt/Koin): this explicit graph wires the speech
+ * managers, permission checkers, parser, action executor, and history store.
+ * It stays small enough that a factory keeps the build fast and the wiring visible;
  * if it grows further, swapping in a container is a local change because screens
  * only ever ask for a ViewModel.
  *
@@ -43,6 +44,7 @@ private fun AriaApplication.assistantViewModelFactory() = createAssistantViewMod
     commandParser = commandParser,
     actionExecutor = actionExecutor,
     policyAccessChecker = policyAccessChecker,
+    writeSettingsChecker = writeSettingsChecker,
     // PHASE 12: the real file-backed store. Not defaulted in the ViewModel on
     // purpose — production must wire this explicitly, or a no-op default would
     // make persistence quietly false everywhere while tests stayed green with a fake.
@@ -62,6 +64,7 @@ internal fun createAssistantViewModelFactory(
     commandParser: CommandParser,
     actionExecutor: ActionExecutor,
     policyAccessChecker: PolicyAccessChecker = PolicyAccessChecker { false },
+    writeSettingsChecker: WriteSettingsChecker = WriteSettingsChecker { false },
     historyStore: HistoryStore
 ): AssistantViewModelFactory = AssistantViewModelFactory(
     speechRecognizerManager = speechRecognizerManager,
@@ -70,6 +73,7 @@ internal fun createAssistantViewModelFactory(
     commandParser = commandParser,
     actionExecutor = actionExecutor,
     policyAccessChecker = policyAccessChecker,
+    writeSettingsChecker = writeSettingsChecker,
     historyStore = historyStore
 )
 
@@ -84,6 +88,7 @@ class AssistantViewModelFactory(
     private val commandParser: CommandParser,
     private val actionExecutor: ActionExecutor,
     private val policyAccessChecker: PolicyAccessChecker = PolicyAccessChecker { false },
+    private val writeSettingsChecker: WriteSettingsChecker = WriteSettingsChecker { false },
     /**
      * PHASE 12 — required, so there is no production default that could silently
      * no-op. Tests pass an in-memory fake.
@@ -102,6 +107,7 @@ class AssistantViewModelFactory(
             commandParser = commandParser,
             actionExecutor = actionExecutor,
             policyAccessChecker = policyAccessChecker,
+            writeSettingsChecker = writeSettingsChecker,
             historyStore = historyStore
         ) as T
     }

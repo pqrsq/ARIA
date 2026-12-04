@@ -2,6 +2,7 @@ package com.example.aria.actions
 
 import com.example.aria.command.AudioStream
 import com.example.aria.permissions.PolicyAccessChecker
+import com.example.aria.permissions.WriteSettingsChecker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -135,6 +136,82 @@ class FakeInstalledAppsProvider(
     override suspend fun launcherApps(): List<AppEntry> {
         queryCount++
         return apps
+    }
+}
+
+/** Answers whether the user granted WRITE_SETTINGS and records every check. */
+class FakeWriteSettingsChecker(var granted: Boolean = true) : WriteSettingsChecker {
+    var checkCount: Int = 0
+        private set
+
+    override fun canWriteSystemSettings(): Boolean {
+        checkCount++
+        return granted
+    }
+}
+
+/** Simulates CameraManager.setTorchMode plus an optional TorchCallback read-back. */
+class FakeTorchController(
+    var flashAvailable: Boolean = true,
+    var callbackAvailable: Boolean = true,
+    var honoursRequests: Boolean = true,
+    var enabled: Boolean = false
+) : TorchController {
+    val requests: MutableList<Boolean> = mutableListOf()
+
+    override suspend fun setTorchMode(enabled: Boolean): TorchOutcome {
+        requests += enabled
+        if (!flashAvailable) return TorchOutcome.NoFlashUnit
+        if (honoursRequests) this.enabled = enabled
+        return if (callbackAvailable) {
+            TorchOutcome.Verified(this.enabled)
+        } else {
+            TorchOutcome.RequestAcceptedUnverified
+        }
+    }
+}
+
+/** Records Settings.System reads/writes and can model a silent or explicit refusal. */
+class FakeSystemSettingsController(
+    var brightnessLevel: Int = 128,
+    var autoRotateEnabled: Boolean = true,
+    var timeoutMillis: Int = 300_000,
+    var writeAccepted: Boolean = true,
+    var honoursWrites: Boolean = true
+) : SystemSettingsController {
+    val calls: MutableList<String> = mutableListOf()
+
+    override fun readBrightnessLevel(): Int {
+        calls += "readBrightness"
+        return brightnessLevel
+    }
+
+    override fun writeBrightnessLevel(level: Int): Boolean {
+        calls += "writeBrightness($level)"
+        if (writeAccepted && honoursWrites) brightnessLevel = level
+        return writeAccepted
+    }
+
+    override fun readAutoRotateEnabled(): Boolean {
+        calls += "readAutoRotate"
+        return autoRotateEnabled
+    }
+
+    override fun writeAutoRotateEnabled(enabled: Boolean): Boolean {
+        calls += "writeAutoRotate($enabled)"
+        if (writeAccepted && honoursWrites) autoRotateEnabled = enabled
+        return writeAccepted
+    }
+
+    override fun readScreenTimeoutMillis(): Int {
+        calls += "readTimeout"
+        return timeoutMillis
+    }
+
+    override fun writeScreenTimeoutMillis(timeoutMillis: Int): Boolean {
+        calls += "writeTimeout($timeoutMillis)"
+        if (writeAccepted && honoursWrites) this.timeoutMillis = timeoutMillis
+        return writeAccepted
     }
 }
 

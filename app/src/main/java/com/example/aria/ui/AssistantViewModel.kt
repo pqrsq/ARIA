@@ -7,12 +7,14 @@ import com.example.aria.actions.CommandTypeNaming
 import com.example.aria.actions.ActionMessages
 import com.example.aria.actions.ExecutionResult
 import com.example.aria.actions.HandlerNames
+import com.example.aria.actions.SettingsActions
 import com.example.aria.command.AssistantCommand
 import com.example.aria.command.CommandParser
 import com.example.aria.history.HistoryStore
 import com.example.aria.history.capHistory
 import com.example.aria.permissions.MicrophonePermissionChecker
 import com.example.aria.permissions.PolicyAccessChecker
+import com.example.aria.permissions.WriteSettingsChecker
 import com.example.aria.voice.SpeechError
 import com.example.aria.voice.SpeechEvent
 import com.example.aria.voice.SpeechMessages
@@ -71,13 +73,13 @@ import java.util.concurrent.atomic.AtomicLong
  * updates from the IO hop are applied back on Main via [withContext].
  *
  * ── TEST SEAMS ──────────────────────────────────────────────────────────────
- * The last four constructor parameters exist only so a JVM test can be
- * deterministic, and all four have production defaults that callers never
- * override:
+ * Injectable execution and permission seams keep the ViewModel Android-free.
+ * The production factory supplies platform-backed permission checks; constructor
+ * defaults keep standalone JVM tests deterministic:
  *  - `computeDispatcher` — where the pure parser runs,
  *  - `ioDispatcher` — where the executor runs (system services, `startActivity`),
- *  - `policyAccessChecker` — the Android-free seam that answers "did the user
- *    grant Do Not Disturb access while they were away?" (Phase 6.5, D2),
+ *  - `policyAccessChecker` — whether Do Not Disturb access was granted while away,
+ *  - `writeSettingsChecker` — whether WRITE_SETTINGS was granted while away,
  *  - `clockMillis` — so the one-second duplicate window can be asserted exactly
  *    instead of by sleeping (a timing-dependent test is worse than no test).
  * ─────────────────────────────────────────────────────────────────────────────
@@ -88,8 +90,8 @@ class AssistantViewModel(
     private val textToSpeechManager: TextToSpeechManager,
     private val commandParser: CommandParser,
     private val actionExecutor: ActionExecutor,
-    // Injected execution seams; production always uses the defaults. See the
-    // "TEST SEAMS" note in the class KDoc for why these three exist.
+    // The production factory supplies real permission checkers; defaults here
+    // support deterministic JVM tests. See the class KDoc for the full seam list.
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /**
@@ -99,6 +101,9 @@ class AssistantViewModel(
      */
     private val policyAccessChecker: PolicyAccessChecker =
         PolicyAccessChecker { false },
+    /** Action-specific recheck for the user-granted WRITE_SETTINGS special access. */
+    private val writeSettingsChecker: WriteSettingsChecker =
+        WriteSettingsChecker { false },
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     /**
      * PHASE 12 — where the history rows live between sessions.
@@ -966,17 +971,29 @@ class AssistantViewModel(
      *  - if it is still missing, nothing changes: the hint and the pending command
      *    stay, so the button remains available.
      *
-     * WHY THE PORT AND NOT A DIRECT CHECK: the ViewModel must stay Android-free;
-     * [PolicyAccessChecker] is the seam that keeps this testable on the JVM.
+     * WHY THE PORTS AND NOT A DIRECT CHECK: the ViewModel must stay Android-free;
+     * [PolicyAccessChecker] and [WriteSettingsChecker] keep both special-access
+     * paths testable on the JVM and are selected by the exact pending action.
      *
      * WHY NOT CLEAR ON LAUNCH: ARIA must not assume a trip to Settings succeeded.
      * Returning from Settings is not evidence of a grant — only the port is.
      */
     fun onReturnedFromSettings() {
         val state = _uiState.value
-        if (state.pendingSettingsAction == null) return
-        if (!policyAccessChecker.canChangeSoundModes()) {
-            // Still denied: keep the hint so the button stays visible.
+        val pendingAction = state.pendingSettingsAction ?: return
+        val permissionGranted = try {
+            when (pendingAction) {
+                SettingsActions.NOTIFICATION_POLICY_ACCESS ->
+                    policyAccessChecker.canChangeSoundModes()
+                SettingsActions.MANAGE_WRITE_SETTINGS ->
+                    writeSettingsChecker.canWriteSystemSettings()
+                else -> false
+            }
+        } catch (error: RuntimeException) {
+            false
+        }
+        if (!permissionGranted) {
+            // Still denied (or an unknown action): keep the hint and do not retry.
             return
         }
 

@@ -100,4 +100,88 @@ object ActionMessages {
      */
     const val RING_VOLUME_BLOCKED =
         "ARIA needs Do Not Disturb access to change the ring volume."
+
+    // ── V1.2 Package 2 — device capabilities ─────────────────────────────────
+
+    /** This hardware has no camera flash that can be used as a torch. */
+    const val NO_FLASH_UNIT = "This device has no flash unit."
+
+    /** Read-back wording used only after TorchCallback confirms the requested state. */
+    fun flashlightValue(enabled: Boolean): String =
+        "Flashlight is ${if (enabled) "on" else "off"}."
+
+    /** Honest wording for a torch request whose bounded callback wait expired. */
+    fun flashlightRequest(enabled: Boolean): String =
+        "Requested the flashlight to turn ${if (enabled) "on" else "off"}."
+
+    fun flashlightFailure(enabled: Boolean): String =
+        "Flashlight could not be turned ${if (enabled) "on" else "off"}."
+
+    /** No clock activity accepted an alarm or timer hand-off. */
+    const val NO_CLOCK_APP = "No clock app could be opened on this device."
+    const val CLOCK_APP_BLOCKED = "Android blocked opening the clock app."
+
+    fun alarmHandoff(hour: Int, minute: Int): String =
+        "Setting an alarm for $hour:${minute.toString().padStart(2, '0')} in your clock app."
+
+    fun timerHandoff(durationSeconds: Int): String =
+        "Setting a timer for ${durationLabel(durationSeconds)} in your clock app."
+
+    /** Settings hand-off wording never claims the requested state was applied. */
+    fun connectivityHandoff(screen: String, target: String): String =
+        "Opening $screen — flip $target there."
+
+    fun connectivityUnavailable(screen: String): String =
+        "This device does not offer $screen."
+
+    fun connectivityBlocked(screen: String): String =
+        "Android blocked opening $screen."
+
+    /** Missing special WRITE_SETTINGS access. No write is attempted in this case. */
+    const val WRITE_SETTINGS_REQUIRED =
+        "ARIA needs Write Settings access to change screen settings."
+
+    /** The platform reported that the system settings write was refused. */
+    const val WRITE_SETTINGS_WRITE_REFUSED = "Android refused the system settings write."
+
+    /** A write returned true but the value read back did not match the request. */
+    const val WRITE_SETTINGS_NOT_VERIFIED =
+        "The system did not apply the requested change."
+
+    /** A system setting could not be read or written safely. */
+    const val SYSTEM_SETTINGS_UNAVAILABLE =
+        "ARIA could not read or change system settings."
+
+    fun brightnessValue(percentage: Int): String = "Screen brightness is $percentage%."
+
+    fun autoRotateValue(enabled: Boolean): String =
+        "Auto-rotate is ${if (enabled) "on" else "off"}."
+
+    fun screenTimeoutValue(timeoutMillis: Int): String =
+        "Screen timeout is ${timeoutLabel(timeoutMillis)}."
+
+    private fun timeoutLabel(timeoutMillis: Int): String = when {
+        timeoutMillis % 3_600_000 == 0 -> {
+            val hours = timeoutMillis / 3_600_000
+            "$hours ${if (hours == 1) "hour" else "hours"}"
+        }
+        timeoutMillis % 60_000 == 0 -> {
+            val minutes = timeoutMillis / 60_000
+            "$minutes ${if (minutes == 1) "minute" else "minutes"}"
+        }
+        timeoutMillis % 1_000 == 0 -> durationLabel(timeoutMillis / 1_000)
+        else -> "$timeoutMillis milliseconds"
+    }
+
+    private fun durationLabel(durationSeconds: Int): String = when {
+        durationSeconds % 3_600 == 0 -> {
+            val hours = durationSeconds / 3_600
+            "$hours ${if (hours == 1) "hour" else "hours"}"
+        }
+        durationSeconds % 60 == 0 -> {
+            val minutes = durationSeconds / 60
+            "$minutes ${if (minutes == 1) "minute" else "minutes"}"
+        }
+        else -> "$durationSeconds ${if (durationSeconds == 1) "second" else "seconds"}"
+    }
 }

@@ -9,6 +9,8 @@ import com.example.aria.history.FileHistoryStore
 import com.example.aria.history.HistoryStore
 import com.example.aria.permissions.DndAccessChecker
 import com.example.aria.permissions.PolicyAccessChecker
+import com.example.aria.permissions.WriteSettingsAccessChecker
+import com.example.aria.permissions.WriteSettingsChecker
 import com.example.aria.voice.AndroidSpeechRecognizerManager
 import com.example.aria.voice.AndroidTextToSpeechManager
 import com.example.aria.voice.SpeechRecognizerManager
@@ -61,11 +63,17 @@ class AriaApplication : Application() {
         DndAccessChecker.create(applicationContext)
     }
 
+    /** Separate special-access check used only for Settings.System writes. */
+    val writeSettingsChecker: WriteSettingsChecker by lazy {
+        WriteSettingsAccessChecker.create(applicationContext)
+    }
+
     /**
      * PHASE 6 — the action executor and its handlers.
      *
      * WHY OWNED HERE: handlers read system services (`AudioManager`,
-     * `PackageManager`, `NotificationManager`) through thin adapters that hold the
+     * `PackageManager`, `NotificationManager`, `CameraManager`, `Settings.System`)
+     * through thin adapters that hold the
      * *application* context, so a single process-wide instance is correct and
      * cannot leak an Activity. Building it lazily means a cold start that never
      * speaks never touches `PackageManager`.
