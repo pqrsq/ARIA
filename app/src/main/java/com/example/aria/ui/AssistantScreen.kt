@@ -48,6 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.aria.R
+import com.example.aria.actions.SettingsActions
 import com.example.aria.ui.components.DebugSettingsSheet
 import com.example.aria.ui.components.DebugTextInputIfDebug
 import com.example.aria.ui.components.HistoryList
@@ -100,10 +101,10 @@ fun AssistantScreen(
         viewModel.onAppBackgrounded()
     }
 
-    // PHASE 6.5 (D2): coming back from Settings is the only moment the user can
-    // have granted the permission, so that is when the ViewModel re-checks it (via
-    // its PolicyAccessChecker port) and retries the refused command. The lifecycle
-    // observation lives HERE because a ViewModel has no lifecycle; it stays
+    // Coming back from Settings is when the user may have granted DND or
+    // WRITE_SETTINGS access, so the ViewModel re-checks the matching checker port
+    // and retries the refused command only after the grant is confirmed. The
+    // lifecycle observation lives HERE because a ViewModel has no lifecycle; it stays
     // Android-free because it is only told "we are back".
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         viewModel.onReturnedFromSettings()
@@ -120,11 +121,19 @@ fun AssistantScreen(
             val action = state.pendingSettingsAction
             if (action != null) {
                 try {
+                    val permissionIntent = if (action == SettingsActions.MANAGE_WRITE_SETTINGS) {
+                        // Android presents this special grant for the named package.
+                        Intent(action, Uri.parse("package:${context.packageName}"))
+                    } else {
+                        Intent(action)
+                    }
                     context.startActivity(
-                        Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        permissionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                 } catch (ignored: ActivityNotFoundException) {
                     // Nothing to open on this device. Keep the card as it is.
+                } catch (ignored: SecurityException) {
+                    // A vendor may block the screen; the missing-grant hint remains.
                 }
             }
         },

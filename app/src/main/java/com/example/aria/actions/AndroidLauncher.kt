@@ -5,7 +5,10 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.AlarmClock
 import android.provider.MediaStore
+import android.provider.Settings
 
 /**
  * PHASE 6 — the single place a [LaunchSpec] becomes a real `Intent`.
@@ -60,6 +63,22 @@ class AndroidLauncher(
             Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
 
         is LaunchSpec.SettingsScreen -> Intent(spec.action)
+
+        LaunchSpec.InternetConnectivityPanel ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+            } else {
+                Intent(Settings.ACTION_WIFI_SETTINGS)
+            }
+
+        is LaunchSpec.SetAlarm ->
+            Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, spec.hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, spec.minute)
+
+        is LaunchSpec.SetTimer ->
+            Intent(AlarmClock.ACTION_SET_TIMER)
+                .putExtra(AlarmClock.EXTRA_LENGTH, spec.durationSeconds)
 
         is LaunchSpec.AppPackage ->
             applicationContext.packageManager.getLaunchIntentForPackage(spec.packageName)

@@ -69,6 +69,16 @@ class AssistantCommandTest {
     }
 
     @Test
+    fun `V1.2 Package 2 capability commands have concise display names`() {
+        assertEquals("Turn Flashlight On", AssistantCommand.SetTorch(true).displayName)
+        assertEquals("Set Alarm for 7:00", AssistantCommand.SetAlarm(7, 0).displayName)
+        assertEquals("Set Timer for 600 seconds", AssistantCommand.SetTimer(600).displayName)
+        assertEquals("Turn Wi-Fi Off", AssistantCommand.SetWifiEnabled(false).displayName)
+        assertEquals("Set Screen Brightness to 40%", AssistantCommand.SetBrightness(40).displayName)
+        assertEquals("Brightness Up", AssistantCommand.AdjustBrightness(BrightnessDirection.UP).displayName)
+    }
+
+    @Test
     fun `unknown command has a neutral display name and keeps the raw text`() {
         val command = AssistantCommand.Unknown("do the thing with the stuff")
 
@@ -103,12 +113,22 @@ class AssistantCommandTest {
             AssistantCommand.OpenWifiSettings,
             AssistantCommand.OpenBluetoothSettings,
             AssistantCommand.OpenBatterySettings,
+            AssistantCommand.SetTorch(true),
+            AssistantCommand.SetAlarm(7, 0),
+            AssistantCommand.SetTimer(600),
+            AssistantCommand.SetWifiEnabled(true),
+            AssistantCommand.SetBluetoothEnabled(false),
+            AssistantCommand.SetLocationEnabled(true),
+            AssistantCommand.SetBrightness(50),
+            AssistantCommand.AdjustBrightness(BrightnessDirection.UP),
+            AssistantCommand.SetAutoRotateEnabled(true),
+            AssistantCommand.SetScreenTimeout(300_000),
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
 
         // PHASE 6.5: UnmuteMedia (A3) and Rejected (D10/D11) join the vocabulary.
-        assertEquals("The spec requires exactly these 23 commands", 23, all.size)
+        assertEquals("The model contains the 33 contracted commands", 33, all.size)
         all.forEach { command ->
             assertTrue(
                 "Blank display name for ${command::class.simpleName}",
@@ -253,6 +273,12 @@ class AssistantCommandTest {
             AssistantCommand.NavigateTo("x"), AssistantCommand.OpenApp("x"),
             AssistantCommand.OpenSettings, AssistantCommand.OpenWifiSettings,
             AssistantCommand.OpenBluetoothSettings, AssistantCommand.OpenBatterySettings,
+            AssistantCommand.SetTorch(true), AssistantCommand.SetAlarm(7, 0),
+            AssistantCommand.SetTimer(600), AssistantCommand.SetWifiEnabled(true),
+            AssistantCommand.SetBluetoothEnabled(false), AssistantCommand.SetLocationEnabled(true),
+            AssistantCommand.SetBrightness(50),
+            AssistantCommand.AdjustBrightness(BrightnessDirection.UP),
+            AssistantCommand.SetAutoRotateEnabled(true), AssistantCommand.SetScreenTimeout(300_000),
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
@@ -261,7 +287,7 @@ class AssistantCommandTest {
 
         assertEquals(
             "Expected one command per category in the spec",
-            setOf("Media", "Volume", "Sound mode", "Maps", "App", "Settings", "Fallback"),
+            setOf("Media", "Volume", "Sound mode", "Maps", "App", "Settings", "Device capabilities", "Fallback"),
             categories
         )
     }
@@ -301,6 +327,17 @@ class AssistantCommandTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings -> "Settings"
+
+        is AssistantCommand.SetTorch,
+        is AssistantCommand.SetAlarm,
+        is AssistantCommand.SetTimer,
+        is AssistantCommand.SetWifiEnabled,
+        is AssistantCommand.SetBluetoothEnabled,
+        is AssistantCommand.SetLocationEnabled,
+        is AssistantCommand.SetBrightness,
+        is AssistantCommand.AdjustBrightness,
+        is AssistantCommand.SetAutoRotateEnabled,
+        is AssistantCommand.SetScreenTimeout -> "Device capabilities"
 
         is AssistantCommand.Unknown,
         is AssistantCommand.Rejected -> "Fallback"

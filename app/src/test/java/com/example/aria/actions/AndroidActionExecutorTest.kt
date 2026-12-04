@@ -25,6 +25,9 @@ class AndroidActionExecutorTest {
     private val launcher = FakeLauncher()
     private val keys = FakeMediaKeyController()
     private val apps = FakeInstalledAppsProvider(listOf(AppEntry("com.maps", "Maps")))
+    private val torch = FakeTorchController()
+    private val systemSettings = FakeSystemSettingsController()
+    private val writeSettings = FakeWriteSettingsChecker(granted = true)
 
     private fun executor() = AndroidActionExecutor(
         volumeHandler = VolumeActionHandler(volume),
@@ -33,6 +36,10 @@ class AndroidActionExecutorTest {
         mapsHandler = MapsActionHandler(launcher),
         appHandler = AppActionHandler(apps, launcher),
         settingsHandler = SettingsActionHandler(launcher),
+        torchHandler = TorchActionHandler(torch),
+        alarmHandler = AlarmActionHandler(launcher),
+        connectivityHandler = ConnectivityActionHandler(launcher),
+        deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
         unknownHandler = UnknownActionHandler()
     )
 
@@ -88,6 +95,35 @@ class AndroidActionExecutorTest {
             listOf(LaunchSpec.SettingsScreen(SettingsActions.WIFI)),
             launcher.launched
         )
+    }
+
+    @Test
+    fun `torch commands reach only the torch controller`() = runTest {
+        executor().execute(AssistantCommand.SetTorch(true))
+
+        assertEquals(listOf(true), torch.requests)
+        assertTrue(launcher.launched.isEmpty())
+    }
+
+    @Test
+    fun `alarm and connectivity commands reach their explicit handoff ports`() = runTest {
+        executor().execute(AssistantCommand.SetAlarm(7, 0))
+        executor().execute(AssistantCommand.SetWifiEnabled(false))
+
+        assertEquals(
+            listOf(LaunchSpec.SetAlarm(7, 0), LaunchSpec.InternetConnectivityPanel),
+            launcher.launched
+        )
+        assertTrue("No direct settings writes for a radio hand-off", systemSettings.calls.isEmpty())
+    }
+
+    @Test
+    fun `system setting commands reach the gated Settings System handler`() = runTest {
+        executor().execute(AssistantCommand.SetAutoRotateEnabled(false))
+
+        assertEquals(false, systemSettings.autoRotateEnabled)
+        assertEquals(1, writeSettings.checkCount)
+        assertTrue(launcher.launched.isEmpty())
     }
 
     @Test
@@ -158,6 +194,10 @@ class AndroidActionExecutorTest {
             mapsHandler = MapsActionHandler(launcher),
             appHandler = AppActionHandler(apps, launcher),
             settingsHandler = SettingsActionHandler(launcher),
+            torchHandler = TorchActionHandler(torch),
+            alarmHandler = AlarmActionHandler(launcher),
+            connectivityHandler = ConnectivityActionHandler(launcher),
+            deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
             unknownHandler = UnknownActionHandler()
         )
 
@@ -209,6 +249,16 @@ class AndroidActionExecutorTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings,
+        AssistantCommand.SetTorch(true),
+        AssistantCommand.SetAlarm(7, 0),
+        AssistantCommand.SetTimer(600),
+        AssistantCommand.SetWifiEnabled(true),
+        AssistantCommand.SetBluetoothEnabled(false),
+        AssistantCommand.SetLocationEnabled(true),
+        AssistantCommand.SetBrightness(50),
+        AssistantCommand.AdjustBrightness(com.example.aria.command.BrightnessDirection.UP),
+        AssistantCommand.SetAutoRotateEnabled(true),
+        AssistantCommand.SetScreenTimeout(300_000),
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(com.example.aria.command.RejectionReason.COMPOUND_SENTENCE)
     )

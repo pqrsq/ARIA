@@ -14,17 +14,19 @@ package com.example.aria.command
  *     media muting, which shares the word "mute".
  *  2. **Specific settings** ("open wifi settings") — must beat generic settings
  *     and must beat app launching ("open …").
- *  3. **Maps** — "open maps" must beat `OpenApp("maps")`.
- *  4. **Navigation** ("navigate to X", "take me to X") — before search, so
+ *  3. **Device capabilities** — explicit torch, alarm/timer, connectivity and
+ *     system-setting commands before general phrase matchers.
+ *  4. **Maps** — "open maps" must beat `OpenApp("maps")`.
+ *  5. **Navigation** ("navigate to X", "take me to X") — before search, so
  *     "navigate to Starbucks" is not a search.
- *  5. **Location search** ("find X") — after navigation, so "find the airport"
+ *  6. **Location search** ("find X") — after navigation, so "find the airport"
  *     stays a search.
- *  6. **App launching** — after maps/settings so those are never an app name.
- *  7. **Sound modes** (generic) — after volume, so "silent mode" style phrases
+ *  7. **App launching** — after maps/settings so those are never an app name.
+ *  8. **Sound modes** (generic) — after volume, so "silent mode" style phrases
  *     resolve here while "volume" phrases never do.
- *  8. **Volume** — level-changing phrases.
- *  9. **Music** (transport, then play).
- * 10. **Fallback** — [AssistantCommand.Unknown].
+ *  9. **Volume** — level-changing phrases.
+ * 10. **Music** (transport, then play).
+ * 11. **Fallback** — [AssistantCommand.Unknown].
  *
  * Priority is not used to paper over sloppy patterns: every rule additionally
  * demands a strict shape (anchor + required tail), so an unrelated sentence that
@@ -50,6 +52,7 @@ class RuleBasedCommandParser : CommandParser {
         // Each stage: first definitive answer wins.
         val command = parsPhoneSoundMode(text)
             ?: parseSpecificSettings(text)
+            ?: parseDeviceCapabilities(text)
             ?: parseMapsOpen(text)
             ?: parseNavigate(text)
             ?: parseLocationSearch(text)
@@ -59,6 +62,10 @@ class RuleBasedCommandParser : CommandParser {
             ?: parseVolume(text)
             ?: parseMusicTransport(text)
             ?: parsePlayMusic(text)
+            // Capability commands stay whole-utterance rules. This fallback only
+            // detects a recognizable compound and returns Rejected, never a head
+            // command for partial execution.
+            ?: parseCapabilityCompoundHead(text)
             ?: return AssistantCommand.Unknown(rawText)
 
         // PHASE 6.5 (D10): a recognised command whose sentence also asks for a
@@ -131,6 +138,186 @@ class RuleBasedCommandParser : CommandParser {
             BATTERY_SETTINGS.containsMatchIn(phrase) -> AssistantCommand.OpenBatterySettings
             else -> null
         }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // V1.2 Package 2 — explicit device capability requests
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private fun parseDeviceCapabilities(text: NormalizedText): AssistantCommand? {
+        val phrase = text.normalized
+        return parseTorchToggle(phrase)
+            ?: parseConnectivityToggle(phrase)
+            ?: parseAlarmOrTimer(text)
+            ?: parseDeviceSetting(phrase)
+    }
+
+    private fun parseTorchToggle(phrase: String): AssistantCommand? = when {
+        TORCH_ON_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.SetTorch(true)
+        TORCH_OFF_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.SetTorch(false)
+        else -> null
+    }
+
+    private fun parseConnectivityToggle(phrase: String): AssistantCommand? {
+        WIFI_TOGGLE.matchEntire(phrase)?.let {
+            return AssistantCommand.SetWifiEnabled(toggleIsOn(it))
+        }
+        BLUETOOTH_TOGGLE.matchEntire(phrase)?.let {
+            return AssistantCommand.SetBluetoothEnabled(toggleIsOn(it))
+        }
+        LOCATION_TOGGLE.matchEntire(phrase)?.let {
+            return AssistantCommand.SetLocationEnabled(toggleIsOn(it))
+        }
+        return null
+    }
+
+    /** The first populated capture is on/off or enable/disable. */
+    private fun toggleIsOn(match: MatchResult): Boolean {
+        val state = match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: return false
+        return state == "on" || state == "enable"
+    }
+
+    private fun parseAlarmOrTimer(text: NormalizedText): AssistantCommand? {
+        val phrase = clockMatchable(text.entitySource)
+
+        TIMER_PREFIX.matchEntire(phrase)?.let { timerMatch ->
+            val seconds = parseDurationSeconds(timerMatch.groupValues[1]) ?: return null
+            return AssistantCommand.SetTimer(seconds)
+        }
+
+        ALARM_PREFIX.matchEntire(phrase)?.let { alarmMatch ->
+            val (hour, minute) = parseAlarmTime(alarmMatch.groupValues[1]) ?: return null
+            return AssistantCommand.SetAlarm(hour, minute)
+        }
+
+        return null
+    }
+
+    /**
+     * Keeps `:` for clock times while normalizing sentence punctuation. The
+     * ordinary matching view intentionally strips colons, so parsing `6:30` from
+     * it would lose the separator and could invent a different time.
+     */
+    private fun clockMatchable(source: String): String =
+        TextNormalizer.stripTrailingFillers(source)
+            .lowercase()
+            .map { character ->
+                if (character in TextNormalizer.PUNCTUATION && character != ':') ' ' else character
+            }
+            .joinToString("")
+            .replace(WHITESPACE, " ")
+            .trim()
+
+    private fun parseAlarmTime(rawTime: String): Pair<Int, Int>? {
+        val time = rawTime.trim()
+        val digitTime = ALARM_DIGIT_TIME.matchEntire(time)
+        val hour: Int
+        val minute: Int
+        val meridiem: String
+        if (digitTime != null) {
+            hour = digitTime.groupValues[1].toIntOrNull() ?: return null
+            minute = digitTime.groupValues[2].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: 0
+            meridiem = digitTime.groupValues[3]
+        } else {
+            val spokenTime = ALARM_SPOKEN_HOUR.matchEntire(time)
+            if (spokenTime != null) {
+                hour = parseWholeNumber(spokenTime.groupValues[1].trim()) ?: return null
+                minute = 0
+                meridiem = spokenTime.groupValues[2]
+            } else {
+                hour = parseWholeNumber(time) ?: return null
+                minute = 0
+                meridiem = ""
+            }
+        }
+
+        if (minute !in 0..59) return null
+        val hour24 = when (meridiem) {
+            "am" -> if (hour in 1..12) hour % 12 else return null
+            "pm" -> if (hour in 1..12) hour % 12 + 12 else return null
+            else -> hour.takeIf { it in 0..23 } ?: return null
+        }
+        return hour24 to minute
+    }
+
+    private fun parseDurationSeconds(rawDuration: String): Int? {
+        val duration = DURATION_PHRASE.matchEntire(rawDuration.trim()) ?: return null
+        val amount = parseWholeNumber(duration.groupValues[1]) ?: return null
+        if (amount <= 0) return null
+        val multiplier = when (duration.groupValues[2]) {
+            "second", "seconds" -> 1L
+            "minute", "minutes" -> 60L
+            "hour", "hours" -> 3_600L
+            else -> return null
+        }
+        val seconds = amount.toLong() * multiplier
+        return seconds.takeIf { it in 1L..86_400L }?.toInt()
+    }
+
+    private fun parseDeviceSetting(phrase: String): AssistantCommand? {
+        AUTO_ROTATE_TOGGLE.matchEntire(phrase)?.let { match ->
+            return AssistantCommand.SetAutoRotateEnabled(toggleIsOn(match))
+        }
+
+        SCREEN_TIMEOUT_PATTERN.matchEntire(phrase)?.let { match ->
+            val amount = parseWholeNumber(match.groupValues[1]) ?: return null
+            if (amount <= 0) return null
+            val multiplier = when (match.groupValues[2]) {
+                "second", "seconds" -> 1_000L
+                "minute", "minutes" -> 60_000L
+                "hour", "hours" -> 3_600_000L
+                else -> return null
+            }
+            val timeoutMillis = amount.toLong() * multiplier
+            if (timeoutMillis !in 1L..86_400_000L) return null
+            return AssistantCommand.SetScreenTimeout(timeoutMillis.toInt())
+        }
+
+        BRIGHTNESS_SET_PATTERN.matchEntire(phrase)?.let { match ->
+            val percentage = parseWholeNumber(match.groupValues[1]) ?: return null
+            if (percentage !in 0..100) return null
+            return AssistantCommand.SetBrightness(percentage)
+        }
+
+        if (BRIGHTNESS_UP_PATTERNS.any { it.matches(phrase) }) {
+            return AssistantCommand.AdjustBrightness(BrightnessDirection.UP)
+        }
+        if (BRIGHTNESS_DOWN_PATTERNS.any { it.matches(phrase) }) {
+            return AssistantCommand.AdjustBrightness(BrightnessDirection.DOWN)
+        }
+        return null
+    }
+
+    private fun parseWholeNumber(raw: String): Int? =
+        raw.trim().toIntOrNull() ?: parseSpokenNumber(raw.trim())
+
+    /**
+     * Detect a capability command followed by another command and reject the
+     * whole utterance; never return the parsed head for execution. This fallback
+     * exists because capability matchers are whole-utterance anchored. It does
+     * not treat a trailing non-command clause ("turn on the torch later") as a
+     * second request.
+     */
+    private fun parseCapabilityCompoundHead(text: NormalizedText): AssistantCommand? {
+        val phrase = clockMatchable(text.entitySource)
+        val boundary = CONJUNCTION.find(phrase) ?: return null
+        val head = phrase.substring(0, boundary.range.first).trim()
+        val tail = phrase.substring(boundary.range.last + 1).trim()
+        if (head.isEmpty() || tail.isEmpty()) return null
+
+        val tailCommand = parse(tail)
+        val hasCommandTail = tailCommand !is AssistantCommand.Unknown &&
+            tailCommand !is AssistantCommand.Rejected
+        val hasVerbTail = COMPOUND_ANCHORS.any { tail.startsWithWord(it) }
+        if (!hasCommandTail && !hasVerbTail) return null
+
+        val headText = NormalizedText(
+            original = head,
+            entitySource = head,
+            normalized = TextNormalizer.toMatchable(head)
+        )
+        if (parseDeviceCapabilities(headText) == null) return null
+        return AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -747,6 +934,73 @@ class RuleBasedCommandParser : CommandParser {
         val NUMBER_WORDS_TENS = mapOf(
             "twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50,
             "sixty" to 60, "seventy" to 70, "eighty" to 80, "ninety" to 90
+        )
+
+        val TORCH_ON_PATTERNS = listOf(
+            Regex("""(?:turn|switch)\s+on\s+(?:the\s+)?(?:flashlight|torch)"""),
+            Regex("""(?:turn|switch)\s+(?:the\s+)?(?:flashlight|torch)\s+on"""),
+            Regex("""enable\s+(?:the\s+)?(?:flashlight|torch)"""),
+            Regex("""(?:flashlight|torch)\s+on""")
+        )
+        val TORCH_OFF_PATTERNS = listOf(
+            Regex("""(?:turn|switch)\s+off\s+(?:the\s+)?(?:flashlight|torch)"""),
+            Regex("""(?:turn|switch)\s+(?:the\s+)?(?:flashlight|torch)\s+off"""),
+            Regex("""disable\s+(?:the\s+)?(?:flashlight|torch)"""),
+            Regex("""(?:flashlight|torch)\s+off""")
+        )
+
+        val WIFI_TOGGLE = Regex(
+            """(?:(?:turn|switch)\s+(on|off)\s+(?:the\s+)?(?:wi[\s-]?fi|wireless)|""" +
+                """(?:turn|switch)\s+(?:the\s+)?(?:wi[\s-]?fi|wireless)\s+(on|off)|""" +
+                """(enable|disable)\s+(?:the\s+)?(?:wi[\s-]?fi|wireless)|""" +
+                """(?:wi[\s-]?fi|wireless)\s+(on|off))"""
+        )
+        val BLUETOOTH_TOGGLE = Regex(
+            """(?:(?:turn|switch)\s+(on|off)\s+(?:the\s+)?bluetooth|""" +
+                """(?:turn|switch)\s+(?:the\s+)?bluetooth\s+(on|off)|""" +
+                """(enable|disable)\s+(?:the\s+)?bluetooth|""" +
+                """bluetooth\s+(on|off))"""
+        )
+        val LOCATION_TOGGLE = Regex(
+            """(?:(?:turn|switch)\s+(on|off)\s+(?:the\s+)?location(?:\s+services?)?|""" +
+                """(?:turn|switch)\s+(?:the\s+)?location(?:\s+services?)?\s+(on|off)|""" +
+                """(enable|disable)\s+(?:the\s+)?location(?:\s+services?)?|""" +
+                """location(?:\s+services?)?\s+(on|off))"""
+        )
+
+        val TIMER_PREFIX = Regex("""(?:set\s+(?:a\s+)?timer\s+for|timer\s+for)\s+(.+)""")
+        val ALARM_PREFIX = Regex(
+            """(?:set\s+(?:(?:a|an)\s+)?alarm\s+(?:for|at)|wake\s+me\s+at)\s+(.+)"""
+        )
+        val ALARM_DIGIT_TIME = Regex("""(\d{1,2})(?::(\d{2}))?\s*(am|pm)?""")
+        val ALARM_SPOKEN_HOUR = Regex("""(.+?)\s*(am|pm)""")
+        val DURATION_PHRASE = Regex("""(.+?)\s+(seconds?|minutes?|hours?)""")
+
+        val AUTO_ROTATE_TOGGLE = Regex(
+            """(?:(?:turn|switch)\s+(on|off)\s+(?:the\s+)?auto[-\s]?rotate|""" +
+                """(?:turn|switch)\s+(?:the\s+)?auto[-\s]?rotate\s+(on|off)|""" +
+                """(enable|disable)\s+(?:the\s+)?auto[-\s]?rotate|""" +
+                """auto[-\s]?rotate\s+(on|off))"""
+        )
+        val SCREEN_TIMEOUT_PATTERN = Regex(
+            """(?:(?:set\s+)?(?:the\s+)?(?:screen\s+)?timeout(?:\s+(?:to|for))?)\s+(.+?)\s+(seconds?|minutes?|hours?)"""
+        )
+        val BRIGHTNESS_SET_PATTERN = Regex(
+            """(?:(?:set|change)\s+)?(?:the\s+)?(?:screen\s+)?brightness(?:\s+level)?(?:\s+(?:to|at))?\s+(.+?)(?:\s+(?:percent|%)|%)?"""
+        )
+        val BRIGHTNESS_UP_PATTERNS = listOf(
+            Regex("""(?:turn|switch)\s+up\s+(?:the\s+)?(?:screen\s+)?brightness"""),
+            Regex("""(?:turn|switch)\s+(?:the\s+)?(?:screen\s+)?brightness\s+up"""),
+            Regex("""(?:increase|raise|boost)\s+(?:the\s+)?(?:screen\s+)?brightness"""),
+            Regex("""make\s+(?:the\s+)?screen\s+brighter"""),
+            Regex("""brightness\s+up""")
+        )
+        val BRIGHTNESS_DOWN_PATTERNS = listOf(
+            Regex("""(?:turn|switch)\s+down\s+(?:the\s+)?(?:screen\s+)?brightness"""),
+            Regex("""(?:turn|switch)\s+(?:the\s+)?(?:screen\s+)?brightness\s+down"""),
+            Regex("""(?:decrease|lower|reduce|dim)\s+(?:the\s+)?(?:screen\s+)?brightness"""),
+            Regex("""make\s+(?:the\s+)?screen\s+dimmer"""),
+            Regex("""brightness\s+down""")
         )
 
         val OPEN_VERBS = listOf("open", "launch", "start", "go to", "show")

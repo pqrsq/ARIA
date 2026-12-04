@@ -11,6 +11,7 @@ import com.example.aria.command.RejectionReason
 import com.example.aria.command.RuleBasedCommandParser
 import com.example.aria.permissions.MicrophonePermissionChecker
 import com.example.aria.permissions.PolicyAccessChecker
+import com.example.aria.permissions.WriteSettingsChecker
 import com.example.aria.voice.FakeSpeechRecognizerManager
 import com.example.aria.history.FakeHistoryStore
 import com.example.aria.voice.FakeTextToSpeechManager
@@ -548,6 +549,47 @@ class AssistantViewModelPhase6Test {
 
         assertNull("Cleared only after the grant", vm.uiState.value.pendingSettingsAction)
         assertEquals(2, executor.executed.size)
+    }
+
+    @Test
+    fun `returning from WRITE_SETTINGS checks that grant rather than reusing the DND checker`() = runTest(dispatcher) {
+        executor.result = ExecutionResult.RequiresPermission(
+            ActionMessages.WRITE_SETTINGS_REQUIRED,
+            SettingsActions.MANAGE_WRITE_SETTINGS
+        )
+        var writeGranted = false
+        var dndGranted = true
+        val vm = AssistantViewModel(
+            speechRecognizerManager = speech,
+            permissionChecker = MicrophonePermissionChecker { true },
+            textToSpeechManager = tts,
+            commandParser = parser,
+            actionExecutor = executor,
+            computeDispatcher = dispatcher,
+            ioDispatcher = dispatcher,
+            clockMillis = { nowMillis },
+            policyAccessChecker = PolicyAccessChecker { dndGranted },
+            writeSettingsChecker = WriteSettingsChecker { writeGranted },
+            historyStore = FakeHistoryStore()
+        )
+
+        vm.say("set brightness to 50 percent")
+        assertEquals(SettingsActions.MANAGE_WRITE_SETTINGS, vm.uiState.value.pendingSettingsAction)
+
+        // DND access is present, but WRITE_SETTINGS is not: do not retry.
+        vm.onReturnedFromSettings()
+        assertEquals(1, executor.executed.size)
+        assertEquals(SettingsActions.MANAGE_WRITE_SETTINGS, vm.uiState.value.pendingSettingsAction)
+
+        // The opposite combination proves the action-specific checker is used.
+        dndGranted = false
+        writeGranted = true
+        executor.result = ExecutionResult.Success("Screen brightness is 50%.")
+        vm.onReturnedFromSettings()
+
+        assertEquals(2, executor.executed.size)
+        assertNull(vm.uiState.value.pendingSettingsAction)
+        assertEquals(AssistantCommand.SetBrightness(50), executor.executed.last())
     }
 
     // D7 — utterance ids and queueing.

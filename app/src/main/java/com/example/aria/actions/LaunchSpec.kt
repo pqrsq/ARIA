@@ -44,6 +44,15 @@ sealed interface LaunchSpec {
      */
     data class SettingsScreen(val action: String) : LaunchSpec
 
+    /** Open Wi-Fi controls via the API-29+ connectivity panel (or Wi-Fi settings below 29). */
+    data object InternetConnectivityPanel : LaunchSpec
+
+    /** Ask a clock app to present an alarm with this 24-hour time. */
+    data class SetAlarm(val hour: Int, val minute: Int) : LaunchSpec
+
+    /** Ask a clock app to present a timer whose length is seconds. */
+    data class SetTimer(val durationSeconds: Int) : LaunchSpec
+
     /** Launch an installed app by package, resolved through `PackageManager`. */
     data class AppPackage(val packageName: String) : LaunchSpec
 }
