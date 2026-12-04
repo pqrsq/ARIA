@@ -4,9 +4,12 @@ import android.media.AudioManager
 import com.example.aria.MainDispatcherRule
 import com.example.aria.actions.ActionExecutor
 import com.example.aria.actions.ActionMessages
+import com.example.aria.actions.AlarmActionHandler
 import com.example.aria.actions.AndroidActionExecutor
 import com.example.aria.actions.AppActionHandler
 import com.example.aria.actions.AppEntry
+import com.example.aria.actions.ConnectivityActionHandler
+import com.example.aria.actions.DeviceSettingsActionHandler
 import com.example.aria.actions.ExecutionResult
 import com.example.aria.actions.FakeInstalledAppsProvider
 import com.example.aria.actions.FakeLauncher
@@ -26,6 +29,7 @@ import com.example.aria.actions.MediaKey
 import com.example.aria.actions.SettingsActionHandler
 import com.example.aria.actions.SettingsActions
 import com.example.aria.actions.SoundModeActionHandler
+import com.example.aria.actions.TorchActionHandler
 import com.example.aria.actions.UnknownActionHandler
 import com.example.aria.actions.VolumeActionHandler
 import com.example.aria.command.AssistantCommand
