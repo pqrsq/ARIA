@@ -15,6 +15,7 @@ import com.example.aria.actions.FakePolicyAccessChecker
 import com.example.aria.actions.FakeRingerController
 import com.example.aria.actions.FakeVolumeController
 import com.example.aria.actions.FailureReason
+import com.example.aria.actions.LaunchOutcome
 import com.example.aria.actions.LaunchSpec
 import com.example.aria.actions.MapsActionHandler
 import com.example.aria.actions.MediaActionHandler
@@ -49,9 +50,9 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * V1.1 Phase 5 contract matrix. The parser and action ports are injected so the
- * test can exercise the real ViewModel → executor → handler → history/TTS path
- * without Android system services.
+ * Contract matrix introduced in V1.1 Phase 5 and extended for V1.2 Package 1.
+ * The parser and action ports are injected so it exercises the real ViewModel →
+ * executor → handler → history/TTS path without Android system services.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AssistantViewModelPhase5ContractTest {
@@ -67,6 +68,11 @@ class AssistantViewModelPhase5ContractTest {
         NONE,
         VOLUME_UP,
         PAUSE_REQUEST,
+        PLAY_REQUEST,
+        NEXT_AND_PLAY_REQUEST,
+        PREVIOUS_AND_PLAY_REQUEST,
+        MUSIC_SEARCH_REQUEST,
+        MUSIC_SEARCH_FALLBACK,
         MAPS_NAVIGATION,
         FIXED_VOLUME_CHECK,
         REFUSED_VOLUME_UP
@@ -85,7 +91,8 @@ class AssistantViewModelPhase5ContractTest {
         val volumeFixed: Boolean = false,
         val volumeHonoursChanges: Boolean = true,
         val policyGranted: Boolean = true,
-        val pendingSettingsAction: String? = null
+        val pendingSettingsAction: String? = null,
+        val launchOutcomes: List<LaunchOutcome> = emptyList()
     )
 
     private data class Fixture(
@@ -124,6 +131,73 @@ class AssistantViewModelPhase5ContractTest {
             commandType = "PAUSE_MUSIC",
             handler = "MediaActionHandler",
             deviceEffect = ExpectedDeviceEffect.PAUSE_REQUEST
+        ),
+        MatrixCase(
+            name = "bare play is an honest play-key request",
+            input = "play",
+            command = AssistantCommand.ResumeMusic,
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Sent a play request to the media app."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "RESUME_MUSIC",
+            handler = "MediaActionHandler",
+            deviceEffect = ExpectedDeviceEffect.PLAY_REQUEST
+        ),
+        MatrixCase(
+            name = "play music is a generic transport request",
+            input = "play music",
+            command = AssistantCommand.ResumeMusic,
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Sent a play request to the media app."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "RESUME_MUSIC",
+            handler = "MediaActionHandler",
+            deviceEffect = ExpectedDeviceEffect.PLAY_REQUEST
+        ),
+        MatrixCase(
+            name = "next-track plus play request wording",
+            input = "next",
+            command = AssistantCommand.NextTrack,
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Sent next-track and play requests to the media app."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "NEXT_TRACK",
+            handler = "MediaActionHandler",
+            deviceEffect = ExpectedDeviceEffect.NEXT_AND_PLAY_REQUEST
+        ),
+        MatrixCase(
+            name = "previous-track plus play request wording",
+            input = "previous",
+            command = AssistantCommand.PreviousTrack,
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Sent previous-track and play requests to the media app."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "PREVIOUS_TRACK",
+            handler = "MediaActionHandler",
+            deviceEffect = ExpectedDeviceEffect.PREVIOUS_AND_PLAY_REQUEST
+        ),
+        MatrixCase(
+            name = "play query is an honest media-search request",
+            input = "play jazz",
+            command = AssistantCommand.PlayMusic("jazz"),
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Asked your music app to play jazz."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "PLAY_MUSIC",
+            handler = "MediaActionHandler",
+            deviceEffect = ExpectedDeviceEffect.MUSIC_SEARCH_REQUEST
+        ),
+        MatrixCase(
+            name = "play query falls back only when search has no handler",
+            input = "play jazz",
+            command = AssistantCommand.PlayMusic("jazz"),
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Opening your music app."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "PLAY_MUSIC",
+            handler = "MediaActionHandler",
+            deviceEffect = ExpectedDeviceEffect.MUSIC_SEARCH_FALLBACK,
+            launchOutcomes = listOf(LaunchOutcome.ACTIVITY_NOT_FOUND, LaunchOutcome.ACCEPTED)
         ),
         MatrixCase(
             name = "maps hand-off wording",
@@ -420,7 +494,7 @@ class AssistantViewModelPhase5ContractTest {
         )
         val ringer = FakeRingerController()
         val policy = FakePolicyAccessChecker(granted = case.policyGranted)
-        val launcher = FakeLauncher()
+        val launcher = FakeLauncher(launchOutcomes = case.launchOutcomes.toMutableList())
         val keys = FakeMediaKeyController()
         val apps = FakeInstalledAppsProvider(listOf(AppEntry("com.example.maps", "Maps")))
         val parserDelegate = when (case.parserMode) {
@@ -491,6 +565,60 @@ class AssistantViewModelPhase5ContractTest {
                 assertTrue("$context volume port", fixture.volume.calls.isEmpty())
                 assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
                 assertTrue("$context launcher port", fixture.launcher.launched.isEmpty())
+                assertEquals("$context app lookup", 0, fixture.apps.queryCount)
+            }
+            ExpectedDeviceEffect.PLAY_REQUEST -> {
+                assertEquals("$context media request", listOf(MediaKey.PLAY), fixture.keys.presses)
+                assertTrue("$context volume port", fixture.volume.calls.isEmpty())
+                assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
+                assertTrue("$context launcher port", fixture.launcher.launched.isEmpty())
+                assertEquals("$context app lookup", 0, fixture.apps.queryCount)
+            }
+            ExpectedDeviceEffect.NEXT_AND_PLAY_REQUEST -> {
+                assertEquals(
+                    "$context ordered media requests",
+                    listOf(MediaKey.NEXT, MediaKey.PLAY),
+                    fixture.keys.presses
+                )
+                assertTrue("$context volume port", fixture.volume.calls.isEmpty())
+                assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
+                assertTrue("$context launcher port", fixture.launcher.launched.isEmpty())
+                assertEquals("$context app lookup", 0, fixture.apps.queryCount)
+            }
+            ExpectedDeviceEffect.PREVIOUS_AND_PLAY_REQUEST -> {
+                assertEquals(
+                    "$context ordered media requests",
+                    listOf(MediaKey.PREVIOUS, MediaKey.PLAY),
+                    fixture.keys.presses
+                )
+                assertTrue("$context volume port", fixture.volume.calls.isEmpty())
+                assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
+                assertTrue("$context launcher port", fixture.launcher.launched.isEmpty())
+                assertEquals("$context app lookup", 0, fixture.apps.queryCount)
+            }
+            ExpectedDeviceEffect.MUSIC_SEARCH_REQUEST -> {
+                assertEquals(
+                    "$context exact media-search launch spec",
+                    listOf(LaunchSpec.MediaPlayFromSearch("jazz")),
+                    fixture.launcher.launched
+                )
+                assertTrue("$context media-key port", fixture.keys.presses.isEmpty())
+                assertTrue("$context volume port", fixture.volume.calls.isEmpty())
+                assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
+                assertEquals("$context app lookup", 0, fixture.apps.queryCount)
+            }
+            ExpectedDeviceEffect.MUSIC_SEARCH_FALLBACK -> {
+                assertEquals(
+                    "$context search-to-app-open launch sequence",
+                    listOf(
+                        LaunchSpec.MediaPlayFromSearch("jazz"),
+                        LaunchSpec.MusicApp("jazz")
+                    ),
+                    fixture.launcher.launched
+                )
+                assertTrue("$context media-key port", fixture.keys.presses.isEmpty())
+                assertTrue("$context volume port", fixture.volume.calls.isEmpty())
+                assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
                 assertEquals("$context app lookup", 0, fixture.apps.queryCount)
             }
             ExpectedDeviceEffect.MAPS_NAVIGATION -> {

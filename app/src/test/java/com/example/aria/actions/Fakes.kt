@@ -91,16 +91,23 @@ class FakePolicyAccessChecker(var granted: Boolean = true) : PolicyAccessChecker
     override fun canChangeSoundModes(): Boolean = granted
 }
 
-/** Records launches; `accepts` decides whether anything opens. */
+/** Records launch specs; scripted outcomes make fallback paths deterministic. */
 class FakeLauncher(
-    var accepts: Boolean = true
+    var accepts: Boolean = true,
+    var launchOutcomes: MutableList<LaunchOutcome> = mutableListOf()
 ) : Launcher {
 
     val launched: MutableList<LaunchSpec> = mutableListOf()
 
-    override suspend fun launch(spec: LaunchSpec): Boolean {
+    override suspend fun launch(spec: LaunchSpec): LaunchOutcome {
         launched += spec
-        return accepts
+        return if (launchOutcomes.isNotEmpty()) {
+            launchOutcomes.removeAt(0)
+        } else if (accepts) {
+            LaunchOutcome.ACCEPTED
+        } else {
+            LaunchOutcome.ACTIVITY_NOT_FOUND
+        }
     }
 }
 

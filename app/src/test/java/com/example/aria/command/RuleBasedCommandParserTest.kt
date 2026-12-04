@@ -104,26 +104,77 @@ class RuleBasedCommandParserTest {
 
     @Test
     fun `pause music variants`() {
-        listOf("pause", "pause the music", "pause the song", "stop the music")
-            .forEach { assertParses(it, AssistantCommand.PauseMusic) }
+        listOf(
+            "pause", "pause the music", "pause the song", "pause the track",
+            "pause the playlist", "stop the music", "stop the playlist"
+        ).forEach { assertParses(it, AssistantCommand.PauseMusic) }
     }
 
     @Test
     fun `resume music variants`() {
-        listOf("resume", "resume the music", "continue playing", "continue the music")
-            .forEach { assertParses(it, AssistantCommand.ResumeMusic) }
+        listOf(
+            "resume", "resume the music", "resume the song", "resume the track",
+            "resume the playlist", "continue", "continue playing", "continue the music",
+            "continue the song", "continue the track", "continue the playlist"
+        ).forEach { assertParses(it, AssistantCommand.ResumeMusic) }
+    }
+
+    @Test
+    fun `bare play and noun-only play requests are generic transport`() {
+        assertParses("play", AssistantCommand.ResumeMusic)
+        listOf(
+            "play music", "play the music", "play some music", "play song", "play songs",
+            "play the song", "play a song", "play some song", "play some songs", "play track",
+            "play tracks", "play the track", "play a track", "play some track", "play some tracks",
+            "play playlist", "play playlists", "play the playlist", "play a playlist", "play some playlist",
+            "play some playlists"
+        ).forEach { assertParses(it, AssistantCommand.ResumeMusic) }
+    }
+
+    @Test
+    fun `bare next or previous are transport requests`() {
+        assertParses("next", AssistantCommand.NextTrack)
+        assertParses("previous", AssistantCommand.PreviousTrack)
     }
 
     @Test
     fun `next track variants`() {
-        listOf("next song", "next track", "skip this song", "skip the track")
-            .forEach { assertParses(it, AssistantCommand.NextTrack) }
+        listOf(
+            "next song", "next track", "next music", "next playlist",
+            "skip this song", "skip the track", "play next music", "play next song",
+            "play next track", "play next playlist"
+        ).forEach { assertParses(it, AssistantCommand.NextTrack) }
     }
 
     @Test
     fun `previous track variants`() {
-        listOf("previous song", "previous track", "go back", "last song")
-            .forEach { assertParses(it, AssistantCommand.PreviousTrack) }
+        listOf(
+            "previous song", "previous track", "previous music", "previous playlist",
+            "go back", "last song", "play previous music", "play previous song",
+            "play previous track", "play previous playlist"
+        ).forEach { assertParses(it, AssistantCommand.PreviousTrack) }
+    }
+
+    @Test
+    fun `transport words inside sentences remain unknown`() {
+        listOf(
+            "i want to play",
+            "the app should resume",
+            "we can continue later",
+            "what comes next",
+            "the previous one was better"
+        ).forEach { assertUnknown(it) }
+    }
+
+    @Test
+    fun `transport nouns are equivalent for pause resume next and previous`() {
+        listOf("music", "song", "songs", "track", "tracks", "playlist", "playlists").forEach { noun ->
+            assertParses("pause the $noun", AssistantCommand.PauseMusic)
+            assertParses("resume the $noun", AssistantCommand.ResumeMusic)
+            assertParses("continue the $noun", AssistantCommand.ResumeMusic)
+            assertParses("next $noun", AssistantCommand.NextTrack)
+            assertParses("previous $noun", AssistantCommand.PreviousTrack)
+        }
     }
 
     // --- Sound modes ---------------------------------------------------------
@@ -243,8 +294,8 @@ class RuleBasedCommandParserTest {
     }
 
     @Test
-    fun `bare verbs are not commands`() {
-        listOf("play", "navigate", "search", "open", "turn", "volume").forEach {
+    fun `other bare verbs are not commands`() {
+        listOf("navigate", "search", "open", "turn", "volume").forEach {
             assertUnknown(it)
         }
     }
@@ -327,11 +378,12 @@ class RuleBasedCommandParserTest {
     }
 
     @Test
-    fun `multi-word song queries keep the filler words that belong to them`() {
-        // "my favorite song" is a query, not noise: only leading politeness goes.
+    fun `multi-word song and playlist queries keep their entity text`() {
+        // "my favorite song" and the title after a media-noun prefix are queries,
+        // not noise: only the command prefix is removed.
         assertParses("play my favorite song", AssistantCommand.PlayMusic("my favorite song"))
-        assertParses("play some music", AssistantCommand.PlayMusic("music"))
-        assertParses("play music", AssistantCommand.PlayMusic("music"))
+        assertParses("play the song Blinding Lights", AssistantCommand.PlayMusic("Blinding Lights"))
+        assertParses("play playlist Late Night", AssistantCommand.PlayMusic("Late Night"))
     }
 
     // ═════════════════════════════════════════════════════════════════════════

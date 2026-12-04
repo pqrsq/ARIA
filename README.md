@@ -144,7 +144,8 @@ Two columns, and the second one is a promise about wording, not just behaviour.
 | "turn the volume up" | Media volume rises one step. ARIA reports the level **read back** from the device — "Media volume up to 54%", never "increased by 10%". |
 | "set the volume to 30 percent" | Sets it, reads it back, and reports the **real** level: *"Media volume is now 30%."* If the device declines, it says the actual value instead of the one requested — *"Media volume could not be set to 20%; it is 60%."* |
 | "turn my phone silent" | Switches the ringer to silent — **verified by reading the mode back**, since `setRingerMode` is a request, not a command. |
-| "play music" | **Opens your music app.** It does not start playback and cannot choose a track — there is no public API for that, so ARIA says "Opening your music app" and never "Playing". |
+| "play" / "play music" / "play some music" | Sends a PLAY request to the media app: *"Sent a play request to the media app."* It does not verify that a player responds. |
+| "play jazz" | Hands "jazz" to a music app with Android's media play-from-search request: *"Asked your music app to play jazz."* If no app handles search, ARIA opens the music app instead; playback is never claimed as verified. |
 | "navigate to Milan" | **Hands off** to your map app with a `google.navigation:` intent — "Opening navigation to Milan in your map app." Whether it routes is the other app's business. |
 | "find cafes" / "search for cafes" | Opens a `geo:` map search. Again a hand-off: ARIA hands the query over and does not search itself. |
 | "open Chrome" | Launches the app by name. If nothing matches, it says "Could not find an app named …" rather than silently doing nothing. |
@@ -260,6 +261,7 @@ on a device without saying anything out loud.
 | [`docs/PHASE*.md`](docs/) | Per-phase record, including corrections and what each phase could not verify |
 | [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md) | Read this first if a build fails |
 | [`docs/SPEECH-LIFECYCLE.md`](docs/SPEECH-LIFECYCLE.md) | Reading the `ARIA_STT` recognition trace (V1.1 Phase 1A diagnostics) |
+| [`docs/PHASE-V12-P1-MUSIC.md`](docs/PHASE-V12-P1-MUSIC.md) | V1.2 Package 1 music behavior, wording decisions, and device smoke script |
 | [`FILE_MANIFEST.txt`](FILE_MANIFEST.txt) | Every tracked file with a checksum |
 
 ## V1.1 speech recognition
