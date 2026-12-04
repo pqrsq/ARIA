@@ -18,6 +18,27 @@ smoke script below remains to be performed.
   distinction remains: explicit next/previous/last transport phrases are resolved
   before `play <query>`, while an actual query is preserved as `PlayMusic(query)`.
 
+## Regression fix-forward: entity source gates generic PLAY
+
+`TextNormalizer.stripTrailingFillers` loops on the matching view. As a result,
+`"play Please Please Please"` normalizes to bare `"play"`; the original generic
+transport rule matched that word before `parsePlayMusic` could preserve the title
+from `entitySource`. A comma-attached final `please` exposed the same ordering bug.
+
+The fix gates bare/generic PLAY transport against the entity after `"play"` from
+`NormalizedText.entitySource`, not the stripped matching view alone. It accepts an
+absent entity, one exact courtesy-only phrase (`please`, `thanks`, or `thank you`),
+or pure article/media-noun syntax, optionally followed by trailing courtesy. If
+real query text remains, transport declines and `parsePlayMusic` receives it under
+the existing entity-extraction rules. In particular, repeated `"Please"` words are
+not loop-stripped into an empty entity, and the comma-less `"play hello please"`
+limitation is preserved.
+
+The regression cases `"play Please Please Please"` and
+`"play Please Please Please, please"` remain unchanged. Additional pins cover
+`"play please"` and `"play music please"` as generic PLAY, `"play the song"` as
+noun-only PLAY, and `"play hello please"` as `PlayMusic("hello please")`.
+
 ## Behavior and exact wording
 
 | Utterance / command | Public request | Success wording |

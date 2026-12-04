@@ -639,12 +639,48 @@ class RuleBasedCommandParser : CommandParser {
         val phrase = text.normalized
 
         return when {
-            GENERIC_PLAY_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.ResumeMusic
+            isGenericPlayTransport(text) -> AssistantCommand.ResumeMusic
             PAUSE_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.PauseMusic
             RESUME_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.ResumeMusic
             NEXT_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.NextTrack
             PREVIOUS_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.PreviousTrack
             else -> null
+        }
+    }
+
+    /**
+     * The matching view strips trailing courtesy, but the entity view deliberately
+     * keeps it to protect titles such as "Please Please Please". A bare/generic
+     * PLAY transport match must therefore validate the entity after "play" in
+     * [NormalizedText.entitySource], not trust [NormalizedText.normalized] alone.
+     *
+     * A single courtesy-only entity ("play please") and pure article/media-noun
+     * syntax ("play the song") are generic transport. If any real query text
+     * remains (including the no-comma title "hello please"), decline here so
+     * [parsePlayMusic] can preserve it.
+     */
+    private fun isGenericPlayTransport(text: NormalizedText): Boolean {
+        val phrase = text.normalized
+        if (phrase != "play" && GENERIC_PLAY_PATTERNS.none { it.matches(phrase) }) {
+            return false
+        }
+
+        var entity = TextNormalizer.entityAfterPrefix(text, "play")
+            ?.let { TextNormalizer.toMatchable(it) }
+            ?: return true
+
+        // Only an exact courtesy phrase is courtesy-only. Repeated "please" words
+        // may be a title, so don't strip them all into an empty entity.
+        if (entity in TRAILING_COURTESY) return true
+
+        // Allow courtesy after pure transport syntax ("play music please"), while
+        // ensuring that stripping courtesy can never turn a real query into one.
+        while (true) {
+            if (GENERIC_PLAY_ENTITY_PATTERNS.any { it.matches(entity) }) return true
+
+            val courtesy = TRAILING_COURTESY.firstOrNull { entity.endsWith(" $it") }
+                ?: return false
+            entity = entity.removeSuffix(" $courtesy").trimEnd()
         }
     }
 
@@ -901,6 +937,11 @@ class RuleBasedCommandParser : CommandParser {
             Regex("play\\s+(?:(?:some|the|a)\\s+)?$PLAYABLE_OBJECT")
         )
 
+        /** The entity-only form lets the transport rule validate entitySource. */
+        val GENERIC_PLAY_ENTITY_PATTERNS = listOf(
+            Regex("(?:(?:some|the|a)\\s+)?$PLAYABLE_OBJECT")
+        )
+
         val PAUSE_PATTERNS = listOf(
             Regex("pause"),
             Regex("pause\\s+(the\\s+)?$MEDIA_OBJECT"),
@@ -908,7 +949,6 @@ class RuleBasedCommandParser : CommandParser {
         )
 
         val RESUME_PATTERNS = listOf(
-            Regex("play"),
             Regex("resume"),
             Regex("resume\\s+(the\\s+)?$MEDIA_OBJECT"),
             Regex("continue"),
