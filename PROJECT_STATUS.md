@@ -280,3 +280,13 @@ is preserved in history for a controlled V1.1 experiment.
 - KDoc truth: 7 statuses, 6 ExecutionResults, NotSupported→ERROR rationale,
   CommandRecord = interaction/outcome log, normalizedText = text.lowercase().trim().
 - Device barge-in check: [بعد از اجرا پر شود]
+
+## V1.1 Phase 2 — on-device STT measurement (owner-run, 2026-12-04)
+- Same debug APK on A56 (Android 17) + A51 (Android 13); A56 Hey Google ON throughout.
+- Success = final matches target: A56 system 9/25 (36%) · A56 on-device 9/10 (90%)
+  · A51 system 20/20 · A51 on-device 25/25 (both 100%).
+- A56 "volume up"/"open maps": 0/5 on system; on-device recognized both.
+- Samples: A56-C stopped after 2 rounds (gap decisive); A51-A round2 not exported (20).
+- On-device ready-latency higher on A56 (~0.6–1.8s); accuracy tradeoff accepted.
+- DECISION: prefer on-device recognizer when available (API31+), explicit fallback to
+  system on unavailability/creation-failure → Phase 7.
