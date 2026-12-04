@@ -132,6 +132,14 @@ class RuleBasedCommandParserTest {
     }
 
     @Test
+    fun `generic play transport respects entity source after courtesy normalization`() {
+        assertParses("play please", AssistantCommand.ResumeMusic)
+        assertParses("play music please", AssistantCommand.ResumeMusic)
+        assertParses("play the song", AssistantCommand.ResumeMusic)
+        assertParses("play hello please", AssistantCommand.PlayMusic("hello please"))
+    }
+
+    @Test
     fun `bare next or previous are transport requests`() {
         assertParses("next", AssistantCommand.NextTrack)
         assertParses("previous", AssistantCommand.PreviousTrack)

@@ -55,7 +55,7 @@ f336cda6b1975ff0  app/src/main/java/com/example/aria/actions/VolumeActionHandler
 a617befdfecf0d6b  app/src/main/java/com/example/aria/command/AssistantCommand.kt
 ad627ac81a04093f  app/src/main/java/com/example/aria/command/AudioStream.kt
 35c2ac2568fa6acc  app/src/main/java/com/example/aria/command/CommandParser.kt
-835860d3e27f049f  app/src/main/java/com/example/aria/command/RuleBasedCommandParser.kt
+2f36d7b6b4cbce7d  app/src/main/java/com/example/aria/command/RuleBasedCommandParser.kt
 f95a0392e45242d9  app/src/main/java/com/example/aria/command/TextNormalizer.kt
 ebeb2f1c0a63a510  app/src/main/java/com/example/aria/history/FileHistoryStore.kt
 f438fb315ef68bab  app/src/main/java/com/example/aria/history/HistoryStore.kt
@@ -94,7 +94,7 @@ d18ad42dfba3f0a6  app/src/main/res/values/themes.xml
 3d6e915dcd29e616  app/src/main/res/xml/backup_rules.xml
 eab4b9aab9c081d1  app/src/main/res/xml/data_extraction_rules.xml
 afd49f02422628c6  app/src/test/java/com/example/aria/MainDispatcherRule.kt
-49bd65232e7c4db4  app/src/test/java/com/example/aria/actions/AndroidActionExecutorTest.kt
+20adaec5f8046d99  app/src/test/java/com/example/aria/actions/AndroidActionExecutorTest.kt
 faf3dda46965e88b  app/src/test/java/com/example/aria/actions/AppActionHandlerTest.kt
 4b708f8b2bb41435  app/src/test/java/com/example/aria/actions/ExecutionResultTest.kt
 f767e1d2b8a0c8e1  app/src/test/java/com/example/aria/actions/FakeActionExecutor.kt
@@ -109,7 +109,7 @@ f767e1d2b8a0c8e1  app/src/test/java/com/example/aria/actions/FakeActionExecutor.
 e7d408c6e4def277  app/src/test/java/com/example/aria/command/ParserCoverageTest.kt
 494a9ab7a18ac052  app/src/test/java/com/example/aria/command/ParserHardeningTest.kt
 af2910380a3d5b5e  app/src/test/java/com/example/aria/command/Phase3ParserDecisionTest.kt
-3b9c1327329f0ed1  app/src/test/java/com/example/aria/command/RuleBasedCommandParserTest.kt
+d3d4f1304bb31a93  app/src/test/java/com/example/aria/command/RuleBasedCommandParserTest.kt
 e9364d71089b70ea  app/src/test/java/com/example/aria/history/FakeHistoryStore.kt
 7b0ebd74254ca9b8  app/src/test/java/com/example/aria/history/HistoryCapTest.kt
 b218d786bb776425  app/src/test/java/com/example/aria/ui/AssistantUiStateTest.kt
@@ -139,7 +139,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 1e7c94afba06f17e  docs/PHASE-V11-PHASE5.md
 8dc262a10972f7ae  docs/PHASE-V11-PHASE6.md
 5d804d0192786bfe  docs/PHASE-V11-PHASE7.md
-abb6ba204b51b6e7  docs/PHASE-V12-P1-MUSIC.md
+8a0cfbbf6e85bb2f  docs/PHASE-V12-P1-MUSIC.md
 db81d596ce4108d3  docs/PHASE1.md
 0bae10f7dc95e13c  docs/PHASE12.md
 089f40b35ccb1460  docs/PHASE2.md

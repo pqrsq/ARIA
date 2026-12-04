@@ -53,10 +53,17 @@ class AndroidActionExecutorTest {
     }
 
     @Test
-    fun `transport commands reach the media keys`() = runTest {
+    fun `next transport reaches media keys then play`() = runTest {
         executor().execute(AssistantCommand.NextTrack)
 
-        assertEquals(listOf(MediaKey.NEXT), keys.presses)
+        assertEquals(listOf(MediaKey.NEXT, MediaKey.PLAY), keys.presses)
+    }
+
+    @Test
+    fun `previous transport reaches media keys then play`() = runTest {
+        executor().execute(AssistantCommand.PreviousTrack)
+
+        assertEquals(listOf(MediaKey.PREVIOUS, MediaKey.PLAY), keys.presses)
     }
 
     @Test
