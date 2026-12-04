@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.aria.BuildConfig
 import com.example.aria.R
 import com.example.aria.actions.SettingsActions
 import com.example.aria.ui.components.DebugSettingsSheet
@@ -55,6 +56,7 @@ import com.example.aria.ui.components.HistoryList
 import com.example.aria.ui.components.MicrophoneButton
 import com.example.aria.ui.components.SectionHeader
 import com.example.aria.ui.components.StatusCard
+import com.example.aria.ui.components.VersionFooter
 import com.example.aria.ui.theme.AriaColors
 import com.example.aria.ui.theme.AriaTheme
 
@@ -286,12 +288,7 @@ private fun AssistantContent(
             HistoryList(records = state.history)
 
             Spacer(Modifier.height(24.dp))
-            Text(
-                text = stringResource(R.string.version_footer),
-                style = MaterialTheme.typography.labelSmall,
-                color = AriaColors.TextTertiary,
-                textAlign = TextAlign.Center
-            )
+            VersionFooter(versionName = BuildConfig.VERSION_NAME)
             Spacer(Modifier.height(28.dp))
         }
 

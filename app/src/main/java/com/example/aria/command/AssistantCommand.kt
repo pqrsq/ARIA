@@ -344,12 +344,12 @@ sealed interface AssistantCommand {
      * ── WHY A COMMAND AND NOT AN EXCEPTION OR A PARSER FAILURE ───────────────
      * Both cases carry information the user needs: *which* rule was violated and
      * *why* the utterance was refused. Returning [Unknown] would throw that away
-     * and (in Phase 6) render a cheerful green "I didn't understand that
-     * command." — the wrong tone for "I can only handle one command at a time".
+     * and conflate a deliberate refusal with a command that was not recognised.
      *
      * A rejection is deliberately **not** an error: nothing went wrong with the
      * device, the user simply asked for something out of scope. The executor maps
-     * it to a neutral card, distinct from both success and failure.
+     * it to its own neutral card status and label, distinct from both success and
+     * failure.
      */
     data class Rejected(val reason: RejectionReason) : AssistantCommand {
         override val displayName: String get() = when (reason) {

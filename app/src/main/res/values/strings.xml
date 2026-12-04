@@ -35,7 +35,7 @@
     <string name="open_permission_settings">Open settings</string>
 
     <!-- Footer -->
-    <string name="version_footer">Version 1.1.0</string>
+    <string name="version_footer">Version %1$s</string>
 
     <!-- Phase 3: speech output -->
     <string name="speaking">Speaking…</string>
@@ -52,6 +52,7 @@
     <!-- Developer settings -->
     <string name="debug_mode">Debug mode</string>
     <string name="debug_mode_summary">Show raw speech, normalized text, handler and result</string>
+    <string name="debug_settings_footer">ARIA runs supported commands and reports the outcome in text or speech when available.</string>
     <string name="reset_history">Reset command history</string>
 
     <!-- Accessibility -->

@@ -533,9 +533,9 @@ class AssistantViewModel(
      * Writes the outcome of [command] into the state and speaks it.
      *
      * The record's [CommandRecord.status] is mapped from the *result type*, not
-     * from optimism: only a verified [ExecutionResult.Success] is `SUCCESS`; an
-     * unrecognised sentence keeps `SUCCESS` too (nothing failed — see
-     * [ExecutionResult.NotUnderstood]) while a real failure is `ERROR`.
+     * from optimism: only a verified [ExecutionResult.Success] is `SUCCESS`;
+     * [ExecutionResult.NotUnderstood] is the distinct neutral
+     * `NOT_UNDERSTOOD` outcome, while a real failure is `ERROR`.
      */
     private fun publish(
         text: String,
@@ -600,16 +600,16 @@ class AssistantViewModel(
     }
 
     /**
-     * Maps an outcome to the traffic-light the card shows.
+     * Maps an outcome to the status shown on the card.
      *
-     * `NotUnderstood` is deliberately **SUCCESS**: nothing failed, nothing was
-     * attempted, and the sentence explains itself. `NotSupported` is **ERROR**
-     * because the user asked for something the device cannot do and needs to see
-     * that it did not happen.
+     * `NotUnderstood` maps to the neutral **NOT_UNDERSTOOD** status: nothing
+     * failed and nothing was attempted, so it is neither success nor failure.
+     * `NotSupported` is **ERROR** because the requested action could not be
+     * completed and the user needs to see that it did not happen.
      */
     private fun statusFor(result: ExecutionResult): AssistantStatus = when (result) {
         is ExecutionResult.Success -> AssistantStatus.SUCCESS
-        is ExecutionResult.NotUnderstood -> AssistantStatus.SUCCESS
+        is ExecutionResult.NotUnderstood -> AssistantStatus.NOT_UNDERSTOOD
         // PHASE 6.5: a deliberate refusal is neither a success nor a failure.
         is ExecutionResult.Rejected -> AssistantStatus.REJECTED
         is ExecutionResult.Failure -> AssistantStatus.ERROR
@@ -716,11 +716,12 @@ class AssistantViewModel(
             awaitingUtteranceId = utteranceId
             _uiState.update {
                 it.copy(
-                    // A failed action, or a deliberate refusal, is spoken too, but
-                    // the card keeps its own colour: SPEAKING would repaint a
-                    // failure or a rejection as a neutral success.
+                    // A failure, refusal, or unrecognised request is spoken too,
+                    // but the card keeps its result status. SPEAKING must not
+                    // repaint any of these settled outcomes.
                     status = if (it.status == AssistantStatus.ERROR ||
-                        it.status == AssistantStatus.REJECTED
+                        it.status == AssistantStatus.REJECTED ||
+                        it.status == AssistantStatus.NOT_UNDERSTOOD
                     ) {
                         it.status
                     } else {
@@ -845,8 +846,8 @@ class AssistantViewModel(
                     if (!isOurs) {
                         state
                     } else if (state.status == AssistantStatus.SPEAKING) {
-                        // Settle to the colour the RESULT deserves, not to green:
-                        // a spoken failure must never end up looking successful.
+                        // Settle to the status the RESULT deserves; the history
+                        // row preserves error, rejection, and not-understood outcomes.
                         state.copy(status = settledStatusFor(state))
                     } else {
                         state
@@ -936,15 +937,16 @@ class AssistantViewModel(
     /**
      * PHASE 6.5 (D7) — a status that must survive being spoken.
      *
-     * `ERROR` and `REJECTED` describe the *result*, not the audio, so speech must
-     * never repaint them. This is the fix for the Phase 6 defect where a spoken
-     * failure ended up green.
+     * `ERROR`, `REJECTED`, and `NOT_UNDERSTOOD` describe the *result*, not the
+     * audio, so speech must never repaint them.
      */
     private fun isSettled(status: AssistantStatus): Boolean =
-        status == AssistantStatus.ERROR || status == AssistantStatus.REJECTED
+        status == AssistantStatus.ERROR ||
+            status == AssistantStatus.REJECTED ||
+            status == AssistantStatus.NOT_UNDERSTOOD
 
     /**
-     * PHASE 6.5 (D7) — the colour to settle on when audio for the current result
+     * PHASE 6.5 (D7) — the status to settle on when audio for the current result
      * ends.
      *
      * Derived from the newest history row, which already records the *result's*
@@ -955,6 +957,7 @@ class AssistantViewModel(
         when (state.history.firstOrNull()?.status) {
             AssistantStatus.ERROR -> AssistantStatus.ERROR
             AssistantStatus.REJECTED -> AssistantStatus.REJECTED
+            AssistantStatus.NOT_UNDERSTOOD -> AssistantStatus.NOT_UNDERSTOOD
             else -> AssistantStatus.SUCCESS
         }
 

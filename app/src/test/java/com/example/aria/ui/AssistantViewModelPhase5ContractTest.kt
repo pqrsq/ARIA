@@ -57,7 +57,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Contract matrix introduced in V1.1 Phase 5 and extended for V1.2 Packages 1 and 2.
+ * Contract matrix introduced in V1.1 Phase 5 and extended for V1.2 Packages 1–3.
  * The parser and action ports are injected so it exercises the real ViewModel →
  * executor → handler → history/TTS path without Android system services.
  */
@@ -241,13 +241,15 @@ class AssistantViewModelPhase5ContractTest {
             handler = "MapsActionHandler",
             deviceEffect = ExpectedDeviceEffect.MAPS_NAVIGATION
         ),
+        // Owner-approved V1.2 Package 3 behavior supersedes V1.1's SUCCESS
+        // mapping for new NotUnderstood results; the contract row pins TTS too.
         MatrixCase(
-            name = "unknown",
+            name = "unknown result stays neutral during the spoken reply",
             input = "make me a sandwich",
             command = AssistantCommand.Unknown("make me a sandwich"),
             parserMode = ParserMode.RULE_BASED,
             result = ExecutionResult.NotUnderstood(ActionMessages.NOT_UNDERSTOOD),
-            status = AssistantStatus.SUCCESS,
+            status = AssistantStatus.NOT_UNDERSTOOD,
             commandType = "UNKNOWN",
             handler = "UnknownActionHandler",
             deviceEffect = ExpectedDeviceEffect.NONE
@@ -486,6 +488,22 @@ class AssistantViewModelPhase5ContractTest {
                 val context = "${case.name} via $source"
 
                 fixture.submit(source, case.input)
+
+                if (case.status == AssistantStatus.NOT_UNDERSTOOD) {
+                    // This matrix row pins the neutral result across an active
+                    // TTS start, before the common SpeakFinished assertion below.
+                    assertEquals(
+                        "$context remains neutral while speaking",
+                        AssistantStatus.NOT_UNDERSTOOD,
+                        fixture.viewModel.uiState.value.status
+                    )
+                    fixture.tts.emit(TtsEvent.SpeakStarted(fixture.tts.lastUtteranceId()))
+                    assertEquals(
+                        "$context SpeakStarted cannot repaint the card",
+                        AssistantStatus.NOT_UNDERSTOOD,
+                        fixture.viewModel.uiState.value.status
+                    )
+                }
 
                 assertEquals(context, listOf(case.input), fixture.parser.inputs)
                 assertEquals(context, listOf(case.command), fixture.executor.commands)
