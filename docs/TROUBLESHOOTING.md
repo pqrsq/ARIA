@@ -67,7 +67,7 @@ Then press ▶ (Run).
 
 ## Speech recognition is unreliable on some Samsung devices
 
-### Confirmed finding (owner-tested, 2026-11-19)
+### Confirmed finding (owner-tested, 2026-11-11)
 
 On the **Samsung Galaxy A56 (Android 17)**, ARIA's speech recognition fails
 while Google's **Hey Google / Voice Match** hotword detection is enabled, works
@@ -91,9 +91,20 @@ that reaches ARIA's recognition session. The Voice Recorder control and the
 built-in-mic logs do **not** support a defective microphone diagnosis. This is a
 device/OS-specific finding, not a claim that every Samsung phone is affected.
 
-### Workaround
+### V1.1 on-device recognition
 
-On the A56, disable hotword detection in the Google app:
+V1.1 prefers the explicit on-device recognizer on API 31+ when Android reports it
+available. In the Phase 2 A56 comparison with Hey Google **ON**, the system recognizer
+measured **9/25 (36%)** and on-device recognition **9/10 (90%)**; the A51 measured 100%
+with both. On the on-device path, the Hey Google toggle workaround is no longer needed
+for this observed issue. Confirm the selected path in the debuggable `ARIA_STT`
+`START_LISTENING` line (`path=on-device` or `path=system`). The historical toggle
+workaround remains relevant if the system path is selected. Phase 7 owner device
+verification is still **PENDING**; see `PROJECT_STATUS.md`.
+
+### Historical workaround for the system-recognizer path
+
+If the system recognizer is selected, on the A56 disable hotword detection in the Google app:
 
 **Google app → profile picture → Settings → Google Assistant → Hey Google &
 Voice Match → turn off “Hey Google”.**
@@ -103,13 +114,12 @@ turn off is the **Hey Google** hotword toggle.
 
 ### Audio-focus experiment status
 
-Phase 1-Resolution adds a public transient-exclusive audio-focus request just
-before ARIA starts recognition. It is an experiment, **not a verified fix**: the
-owner still needs to compare builds with and without the request while leaving
-Hey Google enabled, and check whether music pauses or ducks. Do not assume the
-request resolves this issue until that device test is reported. Until then, the
-workaround above is the only confirmed resolution.
-The untested audio-focus experiment was reverted from the current source but is preserved as commit `027fe1e` in branch `arena/6f201f7a-aria` for a later version, so the work is not lost.
+An earlier experiment added a public transient-exclusive audio-focus request
+before recognition. It was reverted from the current source and was never
+verified as a fix; the historical patch is preserved as commit `027fe1e`. Do not
+assume it resolves the Voice Match interaction. The toggle above remains the
+workaround for the system-recognizer path; it is not needed on the on-device path
+for the observed V1.1 Phase 2 result.
 
 ---
 

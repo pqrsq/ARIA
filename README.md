@@ -3,7 +3,7 @@
 A personal Android voice assistant. Speak a command, ARIA parses it, performs a real
 Android action, and says **what actually happened** — including when the answer is no.
 
-**Native Kotlin + Jetpack Compose.** Version 1.0.0 · `minSdk 26` · `targetSdk 35`.
+**Native Kotlin + Jetpack Compose.** Version 1.1.0 · `minSdk 26` · `targetSdk 35`.
 
 > **Read [`PROJECT_STATUS.md`](PROJECT_STATUS.md) first** — it is the single source of
 > truth for what has been verified, by whom, and when. Architecture and the reasoning
@@ -11,17 +11,15 @@ Android action, and says **what actually happened** — including when the answe
 
 ---
 
-## Verified on a real device
+## Test inventory (source counts)
 
-| | |
-|---|---|
-| **Unit tests** | **390 passing** — `:app:testDebugUnitTest --rerun-tasks` |
-| **Instrumented tests** | **30 / 30 passing** on a **Samsung SM-A566B (Android 17)** |
-| **Manual checklist** | passed — speech, TTS, permissions, history, rotation, force-stop persistence |
+| Test source | Count |
+|---|---:|
+| **JVM unit tests** | **420 `@Test` annotations** |
+| **Instrumented tests** | **30 `@Test` annotations** |
 
-Counted from source today: `grep -rc "@Test" app/src/test` → 390, `app/src/androidTest` → 30.
-The authoritative record, including what the authoring agent could *not* do and why that
-is not the same as "unverified", is [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
+These are source counts, not claims that the current suite has passed. Owner-run build,
+test, and device results live in [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
 
 ---
 
@@ -82,7 +80,7 @@ two paths that must be kept in sync.
 `RuleBasedCommandParser` is the V1 implementation; a future `LlmCommandParser` can replace
 it **without touching a single line of the action layer, the UI, or the history code** —
 the action layer's entire input contract is `AssistantCommand`, a pure-Kotlin sealed type.
-That is also why the parser and command model carry **145 tests** of their own, with no Android in sight.
+That is also why the parser and command model have their own pure-Kotlin contract tests, with no Android in sight.
 
 ### Why the ViewModel never imports `android.*`
 
@@ -96,10 +94,9 @@ Kotlin or a port this project owns:
 - `HistoryStore`, `ActionExecutor`, `CommandParser` — plain interfaces
 
 **What that buys:** the entire round trip — transcript in, parsed command, action result,
-card state, history row, spoken reply — runs on a plain JVM against fakes. That is how
-390 unit tests exist for a voice assistant without a device or an emulator, and why a
-concurrency bug in the history path (R1) could be reproduced deterministically instead of
-guessed at on a phone.
+card state, history row, spoken reply — runs on a plain JVM against fakes. The current
+source inventory contains 420 JVM `@Test` annotations, and a concurrency bug in the
+history path (R1) could be reproduced deterministically instead of guessed at on a phone.
 
 ---
 
@@ -153,6 +150,15 @@ Two columns, and the second one is a promise about wording, not just behaviour.
 | "open Chrome" | Launches the app by name. If nothing matches, it says "Could not find an app named …" rather than silently doing nothing. |
 | "open something" / "open it" | No real app name, so it is **not** guessed at: this lands on `Unknown` → *"I didn't understand that command."* rather than opening a random app. |
 
+### V1.1 parser additions
+
+| Input | Behaviour |
+|---|---|
+| "volume thirty five" | Parses as media volume 35, matching the digit form `volume 35`. |
+| "volume one hundred and one" | Refuses with the same out-of-range result as `volume 101`; word values are not clamped. |
+| "50 percent volume" | Parses as setting media volume to 50 percent. |
+| "normal mode" | Selects normal ring mode only for this exact phrase; `normal mode is better` remains unrecognized. |
+
 ### And the cases where the honest answer is "no"
 
 These are the differentiator, so they get their own table. Each sentence below is the
@@ -182,7 +188,7 @@ git clone <repo> ARIA
 cd ARIA
 
 .\gradlew :app:assembleDebug        # APK → app/build/outputs/apk/debug/app-debug.apk
-.\gradlew :app:testDebugUnitTest    # 390 unit tests, no device needed
+.\gradlew :app:testDebugUnitTest    # 420 JVM @Test annotations (source count); no device needed
 ```
 
 ### Run it on your phone
@@ -210,7 +216,7 @@ cd ARIA
 Instrumented tests need the same connected device:
 
 ```powershell
-.\gradlew :app:connectedDebugAndroidTest      # 30 tests on the device
+.\gradlew :app:connectedDebugAndroidTest      # 30 instrumented @Test annotations (source count)
 ```
 
 ### A note on the Maven mirrors in `settings.gradle.kts`
@@ -256,9 +262,14 @@ on a device without saying anything out loud.
 | [`docs/SPEECH-LIFECYCLE.md`](docs/SPEECH-LIFECYCLE.md) | Reading the `ARIA_STT` recognition trace (V1.1 Phase 1A diagnostics) |
 | [`FILE_MANIFEST.txt`](FILE_MANIFEST.txt) | Every tracked file with a checksum |
 
-## Known limitations
+## V1.1 speech recognition
 
-Speech recognition is unreliable on Samsung A56 / Android 17 while Google’s Hey Google hotword detection is enabled; see [Troubleshooting](docs/TROUBLESHOOTING.md#speech-recognition-is-unreliable-on-some-samsung-devices) for the confirmed finding and workaround.
+ARIA prefers the explicit on-device recognizer on API 31+ when Android reports it available.
+With Hey Google enabled on the Galaxy A56, the Phase 2 comparison measured **9/25 (36%)**
+with the system recognizer and **9/10 (90%)** with on-device recognition; the Galaxy A51
+measured 100% with both. A56 sample sizes differed; these are observed results, not a
+guarantee for every device or language model. See [Troubleshooting](docs/TROUBLESHOOTING.md#speech-recognition-is-unreliable-on-some-samsung-devices)
+for the historical Voice Match finding and the path-specific workaround.
 
 ## Privacy
 
@@ -273,23 +284,20 @@ Speech recognition is unreliable on Samsung A56 / Android 17 while Google’s He
 - **History stays local** — a private JSON file, **excluded from cloud backup and device
   transfer**. Transcripts are the most private thing this app produces.
 
-**What ARIA does not control — the honest limit:**
+**Recognition path and privacy boundary:**
 
-Speech recognition is performed by **Android's built-in `SpeechRecognizer`**, which ARIA
-binds to like any other app. That recogniser is a **separate system service in another
-app's process, with its own permissions and its own configuration**. Depending on your
-device and that service's settings, speech may be processed off-device. ARIA has no
-visibility into it and cannot prevent it.
+On API 31+ when Android reports on-device recognition available, ARIA prefers the explicit
+on-device recognizer; audio is then processed on-device. If that path is unavailable or
+its recognizer cannot be created, ARIA falls back to Android's system speech service. That
+service is a separate app process with its own permissions and settings, and **may process
+audio off-device**; ARIA does not control its processing location.
 
-Nor is the offline path a guarantee: ARIA *can* pass `EXTRA_PREFER_OFFLINE`, and that
-extra is a **hint the platform is free to ignore** — and the flag defaults to `false`
-anyway, because devices without a downloaded offline model fail outright instead of
-falling back. So ARIA cannot claim on-device-only recognition today.
+The availability check does not prove that an `en-US` model is installed. A missing model
+can cause recognition to fail, and V1.1 does not retry through the system service after a
+recognition error.
 
-> **In one line:** ARIA stores no audio and never sends anything, but the speech service
-> it hands audio to is the device's, not ARIA's — so "on-device recognition" would be a
-> promise this project cannot keep. Guaranteed on-device recognition is deferred to
-> V1.1; see `PROJECT_STATUS.md`.
+> **In one line:** ARIA itself stores no audio or makes network calls; it prefers on-device
+> recognition when available, but the system-service fallback may process audio off-device.
 
 ## Licence
 
@@ -298,7 +306,9 @@ falling back. So ARIA cannot claim on-device-only recognition today.
 ## A note on the record
 
 Most of this project was written in a sandbox with **no JDK and no Android SDK**, so the
-authoring agent compiled nothing. Every phase was then built, tested and verified **by the
-owner on a physical Samsung device**. Both statements are true at once, and keeping them
-separate is the point: a "not executed" note in a phase document describes the agent's
-environment, never the project's state.
+authoring agent compiled nothing. The owner's V1.0 build, test, and device results—and the
+still-pending V1.1 Phase 7 device verification—are recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md).
+Both statements can be true at once: earlier owner verification happened on hardware while
+the authoring agent never ran a compiler. Keeping them separate is the point: a "not
+executed" note in a phase document describes the agent's environment, never the project's
+state.
