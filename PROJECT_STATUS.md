@@ -252,3 +252,49 @@ is preserved in history for a controlled V1.1 experiment.
 - Release: assembleRelease clean; src/debug probe/diagnostics absent from release APK
 - Audit: docs/PHASE-V11-AUDIT.md — 16 items (1 High, 9 Medium, 6 Low)
 - Next: V1.1 Phase 1 — STT correctness
+
+## V1.1 Phase 3 — parser contract hardening (owner-verified)
+- Date: 2026-12-04 · Merged: PR #29 (d678d13) on develop/v1.1
+- Unit: 413 passing · Instrumented: 30/30 on SM-A566B (Android 17) · Release: clean
+- D1–D5 implemented; word/digit parity 0..199; 100 valid, 101–199 refused, never clamped.
+- Manual spot-check (typed+spoken): [بعد از اجرا اینجا نتیجه رو بنویس]
+- Recorded limitations (safe, recall-only): word numbers with prefixes outside the
+  bounded grammar ("set my volume to thirty") and word-number compound tails return
+  Unknown instead of the digit-equivalent result; no wrong action executes.
+- Next: Phase 5 contract-test matrix; Phase 2 on-device measurement owner-run.
+
+## V1.1 Phase 5 — Execution & History contract tests (owner-verified)
+- Date: 2026-12-04 · Merged: PR #30 (cbe23be) + compile fix-forward (3eada1e)
+- Unit: 418 passing · Instrumented: 30/30 on SM-A566B · Release: clean
+- Pre-LLM contract gate CLOSED: transcript→command→ExecutionResult→card/history→TTS
+  pinned for voice+typed parity; Unknown/Rejected invoke executor with zero device
+  effect; history = interaction/outcome log; TTS faults = presentation warnings.
+- Accepted V1.1: NotUnderstood→SUCCESS(green). Neutral "not understood" status = V1.2 candidate.
+- Separate finding (unfixed): stale SpeakStarted utterance-ID risk.
+
+## V1.1 Phase 6 — stale TTS start guard + docs truth (owner-verified)
+- Date: 2026-12-04 · Merged: PR #32 (659192c guard + 4f80d1e KDoc)
+- Unit: 419 passing · Instrumented: 30/30 on SM-A566B · Release: clean
+- SpeakStarted now rejects a stale ID-bearing start after an id-less stop; id-less
+  starts and finish/failure permissive matching unchanged (R1 C2b barge-in preserved).
+- KDoc truth: 7 statuses, 6 ExecutionResults, NotSupported→ERROR rationale,
+  CommandRecord = interaction/outcome log, normalizedText = text.lowercase().trim().
+- Device barge-in check: [بعد از اجرا پر شود]
+
+## V1.1 Phase 2 — on-device STT measurement (owner-run, 2026-12-04)
+- Same debug APK on A56 (Android 17) + A51 (Android 13); A56 Hey Google ON throughout.
+- Success = final matches target: A56 system 9/25 (36%) · A56 on-device 9/10 (90%)
+  · A51 system 20/20 · A51 on-device 25/25 (both 100%).
+- A56 "volume up"/"open maps": 0/5 on system; on-device recognized both.
+- Samples: A56-C stopped after 2 rounds (gap decisive); A51-A round2 not exported (20).
+- On-device ready-latency higher on A56 (~0.6–1.8s); accuracy tradeoff accepted.
+- DECISION: prefer on-device recognizer when available (API31+), explicit fallback to
+  system on unavailability/creation-failure → Phase 7.
+
+
+## V1.1 Phase 7 — prefer on-device recognition (owner-verified)
+- Merged: PR #33 (53cb980) · Unit: 420 · Instrumented: 30/30 · Release: clean
+- A56 (Hey Google ON): path=on-device in ARIA_STT; 10-attempt smoke in the real app: [نتیجه]
+- A51: no regression; path=[...] · normal round-trip OK on both
+- Fallback: creation-time only; residual edge (available-but-model-missing) recorded.
+- Privacy copy update deferred to V1.1 release.
