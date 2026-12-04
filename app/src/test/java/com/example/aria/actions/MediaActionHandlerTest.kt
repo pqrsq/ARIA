@@ -8,13 +8,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * PHASE 6 — media transport.
+ * V1.2 Package 1 — media transport and honest music-search hand-offs.
  *
- * THE TWO CLAIMS UNDER TEST:
- *  - a pause/resume/skip request is *dispatched* with both halves of one key
- *    press, and the message says "Sent a … request", never "paused";
- *  - "play music" opens a music app and says so, because Phase 6 cannot start
- *    playback of a named track.
+ * Tests pin the order of transport key pairs, the exact query launch spec, the
+ * ActivityNotFound fallback, and wording that reports requests rather than
+ * claiming verified playback.
  */
 class MediaActionHandlerTest {
 
@@ -41,11 +39,38 @@ class MediaActionHandlerTest {
     }
 
     @Test
-    fun `next and previous dispatch their own keys`() = runTest {
-        handler.handle(AssistantCommand.NextTrack)
-        handler.handle(AssistantCommand.PreviousTrack)
+    fun `next dispatches next then play and reports both requests`() = runTest {
+        val result = handler.handle(AssistantCommand.NextTrack)
 
-        assertEquals(listOf(MediaKey.NEXT, MediaKey.PREVIOUS), keys.presses)
+        assertEquals(listOf(MediaKey.NEXT, MediaKey.PLAY), keys.presses)
+        assertEquals(
+            ExecutionResult.Success("Sent next-track and play requests to the media app."),
+            result
+        )
+    }
+
+    @Test
+    fun `previous dispatches previous then play and reports both requests`() = runTest {
+        val result = handler.handle(AssistantCommand.PreviousTrack)
+
+        assertEquals(listOf(MediaKey.PREVIOUS, MediaKey.PLAY), keys.presses)
+        assertEquals(
+            ExecutionResult.Success("Sent previous-track and play requests to the media app."),
+            result
+        )
+    }
+
+    @Test
+    fun `play is still dispatched after next dispatch reports failure`() = runTest {
+        val deaf = FakeMediaKeyController(accepts = false)
+
+        val result = MediaActionHandler(launcher, deaf).handle(AssistantCommand.NextTrack)
+
+        assertEquals(listOf(MediaKey.NEXT, MediaKey.PLAY), deaf.presses)
+        assertEquals(
+            ExecutionResult.Failure(ActionMessages.MEDIA_UNAVAILABLE, FailureReason.LAUNCH_FAILED),
+            result
+        )
     }
 
     @Test
@@ -80,34 +105,79 @@ class MediaActionHandlerTest {
     // --- Play music -----------------------------------------------------------
 
     @Test
-    fun `play music opens a music app and keeps the query out of the claim`() = runTest {
+    fun `play query sends media search and uses honest request wording`() = runTest {
         val result = handler.handle(AssistantCommand.PlayMusic("jazz"))
 
         assertEquals(
-            listOf(LaunchSpec.MusicApp("jazz")),
+            listOf(LaunchSpec.MediaPlayFromSearch("jazz")),
             launcher.launched
         )
-        assertEquals(ExecutionResult.Success("Opening your music app."), result)
-        // The query travels with the command for the history/debug view, but the
-        // message must not imply the song was found or played.
-        assertFalse("Must not claim playback", result.message.contains("jazz"))
+        assertEquals(
+            ExecutionResult.Success("Asked your music app to play jazz."),
+            result
+        )
+        assertFalse("Must not claim verified playback", result.message.startsWith("Playing"))
+        assertTrue("Search is a launcher hand-off, not a media key", keys.presses.isEmpty())
     }
 
     @Test
-    fun `play music with no query behaves the same`() = runTest {
+    fun `a blank play query is a generic play-key request`() = runTest {
         val result = handler.handle(AssistantCommand.PlayMusic(""))
 
-        assertEquals(listOf(LaunchSpec.MusicApp("")), launcher.launched)
-        assertTrue("$result", result.isSuccess)
+        assertEquals(listOf(MediaKey.PLAY), keys.presses)
+        assertTrue(launcher.launched.isEmpty())
+        assertEquals(ExecutionResult.Success("Sent a play request to the media app."), result)
     }
 
     @Test
-    fun `no music app installed is NotSupported, not a crash`() = runTest {
-        val blocked = FakeLauncher(accepts = false)
+    fun `missing media search activity falls back to opening a music app`() = runTest {
+        val missingSearch = FakeLauncher(
+            launchOutcomes = mutableListOf(LaunchOutcome.ACTIVITY_NOT_FOUND, LaunchOutcome.ACCEPTED)
+        )
 
-        val result = MediaActionHandler(blocked, keys).handle(AssistantCommand.PlayMusic("jazz"))
+        val result = MediaActionHandler(missingSearch, keys)
+            .handle(AssistantCommand.PlayMusic("jazz"))
 
+        assertEquals(
+            listOf(LaunchSpec.MediaPlayFromSearch("jazz"), LaunchSpec.MusicApp("jazz")),
+            missingSearch.launched
+        )
+        assertEquals(ExecutionResult.Success("Opening your music app."), result)
+        assertTrue(keys.presses.isEmpty())
+    }
+
+    @Test
+    fun `missing search and fallback activities is NotSupported`() = runTest {
+        val noMusicActivities = FakeLauncher(
+            launchOutcomes = mutableListOf(
+                LaunchOutcome.ACTIVITY_NOT_FOUND,
+                LaunchOutcome.ACTIVITY_NOT_FOUND
+            )
+        )
+
+        val result = MediaActionHandler(noMusicActivities, keys)
+            .handle(AssistantCommand.PlayMusic("jazz"))
+
+        assertEquals(
+            listOf(LaunchSpec.MediaPlayFromSearch("jazz"), LaunchSpec.MusicApp("jazz")),
+            noMusicActivities.launched
+        )
         assertEquals(ExecutionResult.NotSupported(ActionMessages.NO_MUSIC_APP), result)
+    }
+
+    @Test
+    fun `a denied search request does not trigger the activity-not-found fallback`() = runTest {
+        val denied = FakeLauncher(
+            launchOutcomes = mutableListOf(LaunchOutcome.DENIED)
+        )
+
+        val result = MediaActionHandler(denied, keys).handle(AssistantCommand.PlayMusic("jazz"))
+
+        assertEquals(listOf(LaunchSpec.MediaPlayFromSearch("jazz")), denied.launched)
+        assertEquals(
+            ExecutionResult.Failure(ActionMessages.MUSIC_SEARCH_BLOCKED, FailureReason.PERMISSION_DENIED),
+            result
+        )
     }
 
     // --- The key press pair (pure) -------------------------------------------

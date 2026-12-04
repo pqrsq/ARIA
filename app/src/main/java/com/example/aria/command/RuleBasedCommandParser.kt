@@ -632,13 +632,14 @@ class RuleBasedCommandParser : CommandParser {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 10. Music — transport first, then "play"
+    // 10. Music — whole-utterance transport first, then a real search query
     // ─────────────────────────────────────────────────────────────────────────
 
     private fun parseMusicTransport(text: NormalizedText): AssistantCommand? {
         val phrase = text.normalized
 
         return when {
+            GENERIC_PLAY_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.ResumeMusic
             PAUSE_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.PauseMusic
             RESUME_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.ResumeMusic
             NEXT_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.NextTrack
@@ -648,11 +649,10 @@ class RuleBasedCommandParser : CommandParser {
     }
 
     /**
-     * "play X" → [AssistantCommand.PlayMusic].
+     * "play <query>" → [AssistantCommand.PlayMusic].
      *
-     * The bare word "play" is [AssistantCommand.Unknown] (the brief is explicit):
-     * there is no query and no clear intent, so guessing would be a false
-     * positive. The entity keeps the user's capitalisation.
+     * Generic noun-only requests are classified as [AssistantCommand.ResumeMusic]
+     * before this matcher. A real query keeps the user's capitalization.
      */
     private fun parsePlayMusic(text: NormalizedText): AssistantCommand? {
         val phrase = text.normalized
@@ -660,12 +660,11 @@ class RuleBasedCommandParser : CommandParser {
 
         val query = TextNormalizer.entityAfterPrefix(text, "play") ?: return null
 
-        // "play the song X" / "play song X" / "play the track X": the leading
-        // article + noun is command syntax, not part of the song title.
+        // "play the song X" / "play song X" / "play playlist X": the leading
+        // article and media noun are command syntax, not part of the query.
         val trimmed = SONG_PREFIXES.fold(query) { entity, prefix ->
             if (entity.lowercase().startsWithWord(prefix)) {
-                // Drop the phrase; if it was the whole query ("play some music"),
-                // keep the query as said rather than an empty title.
+                // Drop command syntax only when a non-empty query remains.
                 stripLeadingPhrase(entity, prefix) ?: entity
             } else {
                 entity
@@ -894,60 +893,81 @@ class RuleBasedCommandParser : CommandParser {
         val PERCENT_VOLUME_LEVEL = Regex("(?:set\\s+)?(.+?)\\s+percent\\s+volume")
         val PERCENT_VOLUME_LEVEL_PREFIX = Regex("^(?:set\\s+)?(.+?)\\s+percent\\s+volume(?:\\s|$)")
 
+        private const val MEDIA_OBJECT = "(music|songs?|tracks?|playlists?|playback)"
+        private const val PLAYABLE_OBJECT = "(music|songs?|tracks?|playlists?)"
+
+        /** A noun-only play phrase is transport, not a search query. */
+        val GENERIC_PLAY_PATTERNS = listOf(
+            Regex("play\\s+(?:(?:some|the|a)\\s+)?$PLAYABLE_OBJECT")
+        )
+
         val PAUSE_PATTERNS = listOf(
             Regex("pause"),
-            Regex("pause\\s+(the\\s+)?(music|song|track|playback)"),
-            Regex("stop\\s+(the\\s+)?(music|song|track|playback)")
+            Regex("pause\\s+(the\\s+)?$MEDIA_OBJECT"),
+            Regex("stop\\s+(the\\s+)?$MEDIA_OBJECT")
         )
 
         val RESUME_PATTERNS = listOf(
+            Regex("play"),
             Regex("resume"),
-            Regex("resume\\s+(the\\s+)?(music|song|track|playback)"),
-            Regex("continue\\s+(playing|the\\s+music|the\\s+song|playback)")
+            Regex("resume\\s+(the\\s+)?$MEDIA_OBJECT"),
+            Regex("continue"),
+            Regex("continue\\s+playing"),
+            Regex("continue\\s+(the\\s+)?$MEDIA_OBJECT")
         )
 
         val NEXT_PATTERNS = listOf(
-            // PHASE 6.5 (D5): "play next song" is transport, not a music search.
-            // Transport is evaluated before parsePlayMusic, so these win.
-            Regex("play\\s+(the\\s+)?next\\s+(song|track)"),
-            Regex("next\\s+(song|track)"),
-            Regex("(skip|play)\\s+(this\\s+|the\\s+)?(song|track)"),
-            Regex("skip\\s+(this|the|to\\s+the)\\s+(song|track|next)"),
-            // PHASE P1.5: the bare imperative. "skip track"/"skip song" already
-            // matched the pattern above; only the one-word form was missing.
-            // Transport is matched with [Regex.matches] (the whole utterance), so
-            // "I want to skip" still does not match — precision is unchanged.
+            // PHASE 6.5 (D5): explicit next-song/track phrases remain transport,
+            // and the same nouns now cover music and playlists as well.
+            Regex("play\\s+(the\\s+)?next\\s+$PLAYABLE_OBJECT"),
+            Regex("next\\s+(the\\s+)?$PLAYABLE_OBJECT"),
+            Regex("(skip|play)\\s+(this\\s+|the\\s+)?$PLAYABLE_OBJECT"),
+            Regex("skip\\s+(this|the|to\\s+the)\\s+(next\\s+)?$PLAYABLE_OBJECT"),
+            Regex("next"),
+            // The whole-utterance rule means "I want to skip" remains Unknown.
             Regex("skip")
         )
 
         val PREVIOUS_PATTERNS = listOf(
-            // PHASE 6.5 (D5): "play previous track" is transport, not a search.
-            Regex("play\\s+(the\\s+)?previous\\s+(song|track)"),
-            Regex("play\\s+(the\\s+)?last\\s+(song|track)"),
-            Regex("previous\\s+(song|track)"),
-            Regex("(go\\s+)?back\\s+(one\\s+)?(song|track)"),
-            // PHASE P1.5: bare "go back" (already present as a live entry since
-            // Phase 5 — kept here, deliberately, because the transport list is
-            // matched with [Regex.matches], so "I want to go back" stays Unknown.
+            // PHASE 6.5 (D5): previous/last-song and track rules are unchanged in
+            // shape; the transport vocabulary is shared across all media nouns.
+            Regex("play\\s+(the\\s+)?previous\\s+$PLAYABLE_OBJECT"),
+            Regex("play\\s+(the\\s+)?last\\s+$PLAYABLE_OBJECT"),
+            Regex("previous\\s+(the\\s+)?$PLAYABLE_OBJECT"),
+            Regex("(go\\s+)?back\\s+(one\\s+)?$PLAYABLE_OBJECT"),
             Regex("go\\s+back"),
-            Regex("last\\s+(song|track)"),
-            Regex("replay\\s+(the\\s+)?(previous|last)\\s+(song|track)")
+            Regex("last\\s+$PLAYABLE_OBJECT"),
+            Regex("replay\\s+(the\\s+)?(previous|last)\\s+$PLAYABLE_OBJECT"),
+            Regex("previous")
         )
 
         /**
-         * Leading noise inside a play query, longest first.
+         * Leading media-noun syntax inside a play query, longest first.
          *
-         * "the song", "some", "a" and "my favorite" are *how people ask*, not
-         * what they asked for. "the" alone is NOT stripped: "play the Beatles"
-         * must keep its article-as-name.
+         * A noun-only phrase was already consumed as generic playback above; when
+         * a real entity follows, remove the syntax and preserve the entity text.
+         * "the" alone is NOT stripped: "play the Beatles" keeps its name.
          */
         val SONG_PREFIXES = listOf(
-            "the song",
-            "some music",
+            "some playlists",
+            "some playlist",
+            "the playlists",
+            "the playlist",
             "some songs",
+            "some song",
+            "the songs",
+            "the song",
+            "some tracks",
+            "some track",
+            "the tracks",
             "the track",
+            "some music",
             "the music",
+            "playlists",
+            "playlist",
+            "songs",
             "song",
+            "tracks",
             "track",
             "some",
             "a"

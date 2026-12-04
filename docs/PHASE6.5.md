@@ -42,6 +42,11 @@ guessing, and makes the card keep telling the truth after it has been spoken.
 | **A2** | *Verified only.* `AndroidMediaKeyController.dispatchMediaKeyEvent` already sends `ACTION_DOWN` then `ACTION_UP` in a loop over `keyCode`/`eventTime` | **No change made** — the audit item was accurate about the risk but the code was already correct |
 | **A3** | No way to undo a media mute (media keys cannot raise a volume on every OEM) | `UnmuteMedia` (display name "Unmute Media", id `UNMUTE_MEDIA`), parser forms "unmute" / "unmute the media", handler direction `ADJUST_UNMUTE` with the same read-back. "unmute the phone" → `NormalRingMode` (the object of the verb decides, mirroring "mute the phone"). "turn the sound back on" is deliberately left `Unknown` |
 
+> **V1.2 extension:** Package 1 keeps D5's transport-before-query priority and extends
+> the equivalent transport nouns to music, songs, tracks, and playlists. It also adds
+> whole-utterance `play`, `next`, and `previous` handling; see
+> [`PHASE-V12-P1-MUSIC.md`](PHASE-V12-P1-MUSIC.md).
+
 ---
 
 ## 3. The two sentences that were chosen with care

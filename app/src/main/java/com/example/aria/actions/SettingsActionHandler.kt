@@ -39,7 +39,9 @@ class SettingsActionHandler(
             else -> return ExecutionResult.NotSupported(ActionMessages.UNEXPECTED)
         }
 
-        return if (launcher.launch(LaunchSpec.SettingsScreen(action))) {
+        return if (
+            launcher.launch(LaunchSpec.SettingsScreen(action)) == LaunchOutcome.ACCEPTED
+        ) {
             ExecutionResult.Success(message)
         } else {
             ExecutionResult.NotSupported("This device does not offer that settings screen.")

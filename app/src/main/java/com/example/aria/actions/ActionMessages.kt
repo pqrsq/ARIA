@@ -31,8 +31,20 @@ object ActionMessages {
     /** Hand-off to the map app with no query. Says "opening", never "opened". */
     const val OPENING_MAPS = "Opening your map app."
 
-    /** No app on the device can play music. */
+    /** No app on the device can open a music request. */
     const val NO_MUSIC_APP = "No music app could be opened on this device."
+
+    /** A music-search activity was found but Android denied the hand-off. */
+    const val MUSIC_SEARCH_BLOCKED = "ARIA could not send the music search request."
+
+    /** Android denied opening the fallback music app. */
+    const val MUSIC_APP_BLOCKED = "Android blocked opening your music app."
+
+    /** Fallback hand-off to the user's music app. */
+    const val OPENING_MUSIC_APP = "Opening your music app."
+
+    /** A media search was requested; actual playback is not observable. */
+    fun musicSearchRequest(query: String): String = "Asked your music app to play $query."
 
     /** The parser found nothing it trusted. */
     const val NOT_UNDERSTOOD = "I didn't understand that command."
@@ -54,6 +66,14 @@ object ActionMessages {
 
     /** The executor could not even dispatch to a media app. */
     const val MEDIA_UNAVAILABLE = "ARIA could not reach the media app."
+
+    /** NEXT then PLAY were dispatched; ARIA cannot observe either outcome. */
+    const val MEDIA_NEXT_AND_PLAY_REQUEST =
+        "Sent next-track and play requests to the media app."
+
+    /** PREVIOUS then PLAY were dispatched; ARIA cannot observe either outcome. */
+    const val MEDIA_PREVIOUS_AND_PLAY_REQUEST =
+        "Sent previous-track and play requests to the media app."
 
     /** A handler threw unexpectedly; the ViewModel's safety net uses this. */
     const val UNEXPECTED = "Something went wrong while carrying out that command."

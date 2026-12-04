@@ -2,6 +2,12 @@
 
 **Status: implemented, NOT compiled.** Read §10 before trusting anything below.
 
+> **V1.2 current-behavior note:** Phase 6's original `PlayMusic` app-open behavior
+> below is historical. V1.2 Package 1 now sends the public media play-from-search
+> request and falls back to the app-open request only when no search activity handles
+> it. The current contract and wording are in [`PHASE-V12-P1-MUSIC.md`](PHASE-V12-P1-MUSIC.md).
+> Transport wording remains an unverified request; no notification listener is used.
+
 Phase 6 connects the parser (Phase 5) to real Android actions. It is the first
 phase that touches system services, and it is deliberately structured so that as
 much of that as possible stays testable on a plain JVM.
@@ -124,9 +130,10 @@ Two benefits that are worth stating:
 | "silent mode", no DND access | `SilentMode` | **nothing** | RequiresPermission: "ARIA needs Do Not Disturb access to change sound modes." + `android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS` |
 | "vibrate mode" | `VibrateMode` | `RINGER_MODE_VIBRATE` | "Vibrate mode is on." |
 | "normal ring mode" | `NormalRingMode` | `RINGER_MODE_NORMAL` | "The ringer is back on." (no permission needed) |
-| "play jazz" | `PlayMusic("jazz")` | `makeMainSelectorActivity(ACTION_MAIN, CATEGORY_APP_MUSIC)` | "Opening your music app." |
+| "play jazz" | `PlayMusic("jazz")` | **Historical Phase 6 behavior:** open the music app; V1.2 uses `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH` and falls back to app-open only if no search activity is available | See [`PHASE-V12-P1-MUSIC.md`](PHASE-V12-P1-MUSIC.md) for current wording |
 | "pause the music" | `PauseMusic` | `dispatchMediaKeyEvent` PAUSE **down + up** | "Sent a pause request to the media app." |
-| "next track" | `NextTrack` | KEYCODE_MEDIA_NEXT down + up | "Sent a next track request…" |
+| "next track" | `NextTrack` | KEYCODE_MEDIA_NEXT down + up; V1.2 then dispatches MEDIA_PLAY down + up | "Sent next-track and play requests to the media app." |
+| "previous track" | `PreviousTrack` | KEYCODE_MEDIA_PREVIOUS down + up; V1.2 then dispatches MEDIA_PLAY down + up | "Sent previous-track and play requests to the media app." |
 | "open maps" | `OpenMaps` | `VIEW geo:0,0` | "Opening your map app." |
 | "find a cafe" | `SearchLocation("cafe")` | `VIEW geo:0,0?q=cafe` | "Opening a map search for \"cafe\"." |
 | "navigate to Milan" | `NavigateTo("Milan")` | `VIEW google.navigation:q=Milan` | **"Opening navigation to Milan in your map app."** |
@@ -210,7 +217,7 @@ Do Not Disturb access is a *settings toggle*, not a declared permission:
 | `MAIN` + `CATEGORY_LAUNCHER` | "open <app>" can see launcher apps |
 | `VIEW` + `scheme="geo"` | maps search |
 | `VIEW` + `scheme="google.navigation"` | turn-by-turn hand-off |
-| `MAIN` + `CATEGORY_APP_MUSIC` | "play music" resolves a music app |
+| `MAIN` + `CATEGORY_APP_MUSIC` | V1.2 fallback for opening a music app when no media-search activity handles a query |
 
 The launch path deliberately **does not** pre-check with `resolveActivity()`:
 under Android 11+ visibility that returns `null` for apps the launch would
@@ -222,11 +229,11 @@ some OEM builds throw for gated system screens).
 
 ## 8. Limitations (all of them deliberate, none hidden from the user)
 
-1. **"Play <song>" opens a music app; it does not play the song.** No public API
-   starts playback of a named track without a `MediaSession` or a provider
-   search, and `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH` is deprecated and
-   would let ARIA imply it started playback. The query is preserved in the
-   command, the history row and the debug block.
+1. **Historical Phase 6 choice, superseded by V1.2 Package 1.** Phase 6 opened a
+   music app for `PlayMusic` instead of handing off the query. V1.2 now sends
+   `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH` with the query and falls back
+   to opening a music app only when no activity handles that request. An accepted
+   intent still does not verify playback; see [`PHASE-V12-P1-MUSIC.md`](PHASE-V12-P1-MUSIC.md).
 2. **Transport keys are dispatched, not confirmed.** No notification-listener or
    `MediaSession` access is used (both invasive), so ARIA cannot know whether a
    player reacted. Messages say "Sent a … request".
@@ -351,9 +358,9 @@ Run these in order; each row is one acceptance check.
 | 5 | Say **"silent mode"** the first time | Card asks for Do Not Disturb access; the phone does **not** go silent; nothing opens by itself |
 | 6 | Grant DND access in Settings, say **"silent mode"** again | Ringtone+notification silent; card says "Silent mode is on."; verify by calling the phone |
 | 7 | Say **"vibrate mode"**, then **"normal ring mode"** | Vibrate, then ringing again; verify with a call |
-| 8 | Say **"play jazz"** with a music app installed | The music app opens; card says "Opening your music app." and shows the query in the debug block |
-| 9 | Say **"pause the music"** while a player is playing | Playback pauses; card says "Sent a pause request…" (not "paused") |
-| 10 | Say **"next track"**, **"previous track"** | Track changes; wording stays a "request" |
+| 8 | Say **"play jazz"** with a music app installed | Current V1.2 behavior: card says "Asked your music app to play jazz."; if no search activity handles it, ARIA opens the music app and says "Opening your music app." Neither result verifies playback |
+| 9 | Say **"pause the music"** while a player is playing | If the player honors the key, it pauses; ARIA only says "Sent a pause request to the media app." |
+| 10 | Say **"next track"**, **"previous track"** | ARIA sends NEXT/PREVIOUS then PLAY; it reports the requests and does not read back player state |
 | 11 | Say **"open maps"** | A map app opens |
 | 12 | Say **"navigate to Milan"** | The map app opens on navigation to Milan; card says exactly "Opening navigation to Milan in your map app." |
 | 13 | Say **"find a cafe"** | The map app opens on a search for cafe |

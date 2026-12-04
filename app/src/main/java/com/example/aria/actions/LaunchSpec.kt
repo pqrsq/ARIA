@@ -14,10 +14,10 @@ package com.example.aria.actions
  * lives in [AndroidLauncher], where it can be read in one screenful.
  *
  * ── HONESTY ─────────────────────────────────────────────────────────────────
- * A spec is a *request to open something*. [Launcher.launch] returning true
- * means "an activity accepted this", never "the action happened": ARIA cannot
- * see whether the map app actually started navigating. Handler messages are
- * worded accordingly ("Opening …", never "Navigated").
+ * A spec is a *request to open something*. [Launcher.launch] returning
+ * [LaunchOutcome.ACCEPTED] means "an activity accepted this", never "the action
+ * happened": ARIA cannot see whether the map app actually started navigating.
+ * Handler messages are worded accordingly ("Opening …", never "Navigated").
  */
 sealed interface LaunchSpec {
 
@@ -25,15 +25,16 @@ sealed interface LaunchSpec {
     data class ViewUri(val uri: String) : LaunchSpec
 
     /**
-     * Open *some* music app via `Intent.makeMainSelectorActivity(ACTION_MAIN,
-     * CATEGORY_APP_MUSIC)`.
+     * Ask a media app to play a search query via
+     * `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH`.
      *
-     * WHY NOT A SEARCH INTENT: `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH`
-     * is deprecated, needs a media provider, and would let ARIA claim it started
-     * playback it cannot observe. Selecting the music *app* is the honest
-     * ceiling for Phase 6; [query] is carried for the day a real media session
-     * can honour it.
+     * This is a hand-off only. ARIA cannot observe whether the receiving app
+     * accepted the query or started playback, so success wording stays at
+     * "Asked your music app to play …".
      */
+    data class MediaPlayFromSearch(val query: String) : LaunchSpec
+
+    /** Open *some* music app via `ACTION_MAIN` + `CATEGORY_APP_MUSIC`. */
     data class MusicApp(val query: String) : LaunchSpec
 
     /**
@@ -47,13 +48,25 @@ sealed interface LaunchSpec {
     data class AppPackage(val packageName: String) : LaunchSpec
 }
 
+/** Outcome of attempting to hand a [LaunchSpec] to Android. */
+enum class LaunchOutcome {
+    /** An activity accepted the `startActivity` request; the requested action is unverified. */
+    ACCEPTED,
+
+    /** No activity handled the intent (`ActivityNotFoundException` or no launch intent). */
+    ACTIVITY_NOT_FOUND,
+
+    /** Android denied the launch with `SecurityException`. */
+    DENIED
+}
+
 /**
  * The one Android touchpoint for [LaunchSpec]s.
  *
- * Returns `false` when nothing accepted the request (an
- * `ActivityNotFoundException` in the real implementation), so callers can say
- * "no map app is installed" instead of claiming success.
+ * [LaunchOutcome.ACTIVITY_NOT_FOUND] lets a handler try an explicitly-approved
+ * fallback without pre-checking `resolveActivity()`. [LaunchOutcome.ACCEPTED]
+ * only means an activity accepted the request; it never verifies the action.
  */
 fun interface Launcher {
-    suspend fun launch(spec: LaunchSpec): Boolean
+    suspend fun launch(spec: LaunchSpec): LaunchOutcome
 }
