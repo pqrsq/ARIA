@@ -290,3 +290,11 @@ is preserved in history for a controlled V1.1 experiment.
 - On-device ready-latency higher on A56 (~0.6–1.8s); accuracy tradeoff accepted.
 - DECISION: prefer on-device recognizer when available (API31+), explicit fallback to
   system on unavailability/creation-failure → Phase 7.
+
+
+## V1.1 Phase 7 — prefer on-device recognition (owner-verified)
+- Merged: PR #33 (53cb980) · Unit: 420 · Instrumented: 30/30 · Release: clean
+- A56 (Hey Google ON): path=on-device in ARIA_STT; 10-attempt smoke in the real app: [نتیجه]
+- A51: no regression; path=[...] · normal round-trip OK on both
+- Fallback: creation-time only; residual edge (available-but-model-missing) recorded.
+- Privacy copy update deferred to V1.1 release.
