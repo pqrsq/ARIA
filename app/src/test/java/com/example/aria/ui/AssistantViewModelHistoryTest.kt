@@ -2,6 +2,7 @@ package com.example.aria.ui
 
 import com.example.aria.MainDispatcherRule
 import com.example.aria.actions.ActionMessages
+import com.example.aria.actions.ExecutionResult
 import com.example.aria.actions.FakeActionExecutor
 import com.example.aria.command.CommandParser
 import com.example.aria.command.RuleBasedCommandParser
@@ -181,6 +182,7 @@ class AssistantViewModelHistoryTest {
         // SUCCESS rows are not rewritten; this row is new, so it is neutral.
         val store = FakeHistoryStore()
         val vm = viewModel(store)
+        executor.result = ExecutionResult.NotUnderstood(ActionMessages.NOT_UNDERSTOOD)
 
         vm.say("make me a sandwich")
 
