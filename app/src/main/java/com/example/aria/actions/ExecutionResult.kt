@@ -18,9 +18,8 @@ package com.example.aria.actions
  *  - [NotUnderstood]     we never tried: the parser found no command. Kept
  *                        separate from [Failure] because "I did not understand
  *                        that command." is an ordinary outcome of talking to a
- *                        machine, not a malfunction — and because the two will
- *                        want different wording (and, later, different UI) as the
- *                        project grows.
+ *                        machine, not a malfunction. V1.2 gives it a distinct
+ *                        neutral UI status as well.
  *  - [RequiresPermission] a permission the user must grant by hand stands in the
  *                        way. [settingsIntentAction] is the *exact* Settings
  *                        action to offer — it is carried, never launched
@@ -67,12 +66,12 @@ sealed interface ExecutionResult {
      * Speech was understood but deliberately not carried out.
      *
      * Distinct from [Failure] (nothing was attempted, so nothing failed) and from
-     * [NotUnderstood] (the words *were* understood). The UI gives it its own
-     * neutral colour: neither the green of success nor the red of failure.
+     * [NotUnderstood] (the words *were* understood). The UI gives it a distinct
+     * neutral status and label, neither the green of success nor the red of failure.
      */
     data class Rejected(override val message: String) : ExecutionResult
 
-    /** No command was recognised, so nothing was attempted. */
+    /** No command was recognised, so nothing was attempted; the UI marks this neutrally. */
     data class NotUnderstood(override val message: String) : ExecutionResult
 
     /**

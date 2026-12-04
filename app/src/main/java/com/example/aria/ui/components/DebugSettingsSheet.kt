@@ -133,8 +133,7 @@ fun DebugSettingsSheet(
             }
 
             Text(
-                text = "ARIA 0.1.0 — Phase 3. Speech in, speech out; commands are "
-                    + "not understood or executed yet.",
+                text = stringResource(R.string.debug_settings_footer),
                 style = MaterialTheme.typography.bodyMedium,
                 color = AriaColors.TextTertiary
             )

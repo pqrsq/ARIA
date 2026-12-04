@@ -7,9 +7,10 @@ import com.example.aria.command.AssistantCommand
  *
  * WHY A SINGLE ENUM:
  * The screen must always be able to answer "what is happening right now?".
- * Seven states cover the full lifecycle: IDLE, LISTENING, PROCESSING, SUCCESS,
- * ERROR, REJECTED, and SPEAKING. They distinguish progress, result outcomes,
- * and speech playback without contradictory combinations of separate flags.
+ * Eight states cover the full lifecycle: IDLE, LISTENING, PROCESSING, SUCCESS,
+ * NOT_UNDERSTOOD, ERROR, REJECTED, and SPEAKING. They distinguish progress,
+ * result outcomes, and speech playback without contradictory combinations of
+ * separate flags.
  */
 enum class AssistantStatus {
     /** Nothing has happened yet, or a result was dismissed. */
@@ -21,8 +22,14 @@ enum class AssistantStatus {
     /** Speech is recognised / command is being parsed and executed. */
     PROCESSING,
 
-    /** A verified action success, or a `NotUnderstood` result (mapped here in V1.1). */
+    /** A verified action success. */
     SUCCESS,
+
+    /**
+     * The input did not match a supported command, so no action was attempted.
+     * Neutral: distinct from both a verified success and a failed request.
+     */
+    NOT_UNDERSTOOD,
 
     /**
      * Something failed: speech recognition, missing app, permission denial, or
@@ -33,10 +40,10 @@ enum class AssistantStatus {
     /**
      * PHASE 6.5: the words were understood, and ARIA declined on purpose.
      *
-     * WHY A DISTINCT RESULT: "I didn't understand that" (SUCCESS, green) and "that
-     * failed" (ERROR, red) are both wrong for a deliberate refusal like "I can
-     * only handle one command at a time". A neutral colour is the honest one:
-     * nothing malfunctioned and nothing succeeded.
+     * WHY A DISTINCT RESULT: neither "I didn't understand that" nor "that
+     * failed" is right for a deliberate refusal like "I can only handle one
+     * command at a time". REJECTED stays a separate neutral outcome, with its
+     * own label, because nothing malfunctioned and no action succeeded.
      */
     REJECTED,
 
@@ -195,14 +202,14 @@ data class AssistantUiState(
     /**
      * True when there is at least one recognisable field worth showing.
      *
-     * PHASE P1.6: a REJECTED result is included. "Two commands in one sentence"
-     * carries neither a transcript nor a spoken reply, so before this the card
-     * would silently not appear and a typed (or spoken) compound sentence looked
-     * like nothing had happened.
+     * REJECTED and NOT_UNDERSTOOD outcomes are included even when they have no
+     * transcript, message, or spoken reply. Without their explicit status check,
+     * a result card could silently disappear and make the interaction look as if
+     * nothing had happened.
      */
     val hasResult: Boolean
         get() = rawSpeech != null || message != null || lastSpokenText != null ||
-            status == AssistantStatus.REJECTED
+            status == AssistantStatus.REJECTED || status == AssistantStatus.NOT_UNDERSTOOD
 
     /** True while audio is playing, so the UI can pulse its "speaking" indicator. */
     val isSpeaking: Boolean

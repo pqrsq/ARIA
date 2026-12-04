@@ -130,7 +130,7 @@ class AssistantViewModelPhase6Test {
     }
 
     @Test
-    fun `an unrecognised sentence is NotUnderstood and stays a success card`() = runTest(dispatcher) {
+    fun `an unrecognised sentence stays neutral while its reply is spoken`() = runTest(dispatcher) {
         executor.result = ExecutionResult.NotUnderstood(ActionMessages.NOT_UNDERSTOOD)
         val vm = viewModel()
 
@@ -140,12 +140,17 @@ class AssistantViewModelPhase6Test {
         assertEquals("UNKNOWN", state.commandType)
         assertEquals("UnknownActionHandler", state.handler)
         assertEquals(ActionMessages.NOT_UNDERSTOOD, state.message)
-        // Nothing failed, so the card is never red. While the reply is being
-        // spoken the status is SPEAKING, so the *settled* state is asserted:
-        // once the audio ends, a NotUnderstood result is a success.
-        assertNotEquals(AssistantStatus.ERROR, state.status)
+        // Owner-approved V1.2 Package 3 behavior supersedes V1.1's green SUCCESS
+        // mapping: newly created NotUnderstood results stay neutral.
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, state.status)
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, state.history.first().status)
+
+        // Re-deliver the active start after publish() has recorded its utterance.
+        // Neither SpeakStarted nor SpeakFinished may repaint this settled result.
+        tts.emit(TtsEvent.SpeakStarted(tts.lastUtteranceId()))
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, vm.uiState.value.status)
         tts.finishSpeaking()
-        assertEquals(AssistantStatus.SUCCESS, vm.uiState.value.status)
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, vm.uiState.value.status)
     }
 
     @Test
