@@ -7,12 +7,14 @@ import com.example.aria.actions.CommandTypeNaming
 import com.example.aria.actions.ActionMessages
 import com.example.aria.actions.ExecutionResult
 import com.example.aria.actions.HandlerNames
+import com.example.aria.actions.SettingsActions
 import com.example.aria.command.AssistantCommand
 import com.example.aria.command.CommandParser
 import com.example.aria.history.HistoryStore
 import com.example.aria.history.capHistory
 import com.example.aria.permissions.MicrophonePermissionChecker
 import com.example.aria.permissions.PolicyAccessChecker
+import com.example.aria.permissions.WriteSettingsChecker
 import com.example.aria.voice.SpeechError
 import com.example.aria.voice.SpeechEvent
 import com.example.aria.voice.SpeechMessages
@@ -71,13 +73,13 @@ import java.util.concurrent.atomic.AtomicLong
  * updates from the IO hop are applied back on Main via [withContext].
  *
  * ── TEST SEAMS ──────────────────────────────────────────────────────────────
- * The last four constructor parameters exist only so a JVM test can be
- * deterministic, and all four have production defaults that callers never
- * override:
+ * Injectable execution and permission seams keep the ViewModel Android-free.
+ * The production factory supplies platform-backed permission checks; constructor
+ * defaults keep standalone JVM tests deterministic:
  *  - `computeDispatcher` — where the pure parser runs,
  *  - `ioDispatcher` — where the executor runs (system services, `startActivity`),
- *  - `policyAccessChecker` — the Android-free seam that answers "did the user
- *    grant Do Not Disturb access while they were away?" (Phase 6.5, D2),
+ *  - `policyAccessChecker` — whether Do Not Disturb access was granted while away,
+ *  - `writeSettingsChecker` — whether WRITE_SETTINGS was granted while away,
  *  - `clockMillis` — so the one-second duplicate window can be asserted exactly
  *    instead of by sleeping (a timing-dependent test is worse than no test).
  * ─────────────────────────────────────────────────────────────────────────────
@@ -88,8 +90,8 @@ class AssistantViewModel(
     private val textToSpeechManager: TextToSpeechManager,
     private val commandParser: CommandParser,
     private val actionExecutor: ActionExecutor,
-    // Injected execution seams; production always uses the defaults. See the
-    // "TEST SEAMS" note in the class KDoc for why these three exist.
+    // The production factory supplies real permission checkers; defaults here
+    // support deterministic JVM tests. See the class KDoc for the full seam list.
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     /**
@@ -99,6 +101,9 @@ class AssistantViewModel(
      */
     private val policyAccessChecker: PolicyAccessChecker =
         PolicyAccessChecker { false },
+    /** Action-specific recheck for the user-granted WRITE_SETTINGS special access. */
+    private val writeSettingsChecker: WriteSettingsChecker =
+        WriteSettingsChecker { false },
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     /**
      * PHASE 12 — where the history rows live between sessions.
@@ -528,9 +533,9 @@ class AssistantViewModel(
      * Writes the outcome of [command] into the state and speaks it.
      *
      * The record's [CommandRecord.status] is mapped from the *result type*, not
-     * from optimism: only a verified [ExecutionResult.Success] is `SUCCESS`; an
-     * unrecognised sentence keeps `SUCCESS` too (nothing failed — see
-     * [ExecutionResult.NotUnderstood]) while a real failure is `ERROR`.
+     * from optimism: only a verified [ExecutionResult.Success] is `SUCCESS`;
+     * [ExecutionResult.NotUnderstood] is the distinct neutral
+     * `NOT_UNDERSTOOD` outcome, while a real failure is `ERROR`.
      */
     private fun publish(
         text: String,
@@ -595,16 +600,16 @@ class AssistantViewModel(
     }
 
     /**
-     * Maps an outcome to the traffic-light the card shows.
+     * Maps an outcome to the status shown on the card.
      *
-     * `NotUnderstood` is deliberately **SUCCESS**: nothing failed, nothing was
-     * attempted, and the sentence explains itself. `NotSupported` is **ERROR**
-     * because the user asked for something the device cannot do and needs to see
-     * that it did not happen.
+     * `NotUnderstood` maps to the neutral **NOT_UNDERSTOOD** status: nothing
+     * failed and nothing was attempted, so it is neither success nor failure.
+     * `NotSupported` is **ERROR** because the requested action could not be
+     * completed and the user needs to see that it did not happen.
      */
     private fun statusFor(result: ExecutionResult): AssistantStatus = when (result) {
         is ExecutionResult.Success -> AssistantStatus.SUCCESS
-        is ExecutionResult.NotUnderstood -> AssistantStatus.SUCCESS
+        is ExecutionResult.NotUnderstood -> AssistantStatus.NOT_UNDERSTOOD
         // PHASE 6.5: a deliberate refusal is neither a success nor a failure.
         is ExecutionResult.Rejected -> AssistantStatus.REJECTED
         is ExecutionResult.Failure -> AssistantStatus.ERROR
@@ -711,11 +716,12 @@ class AssistantViewModel(
             awaitingUtteranceId = utteranceId
             _uiState.update {
                 it.copy(
-                    // A failed action, or a deliberate refusal, is spoken too, but
-                    // the card keeps its own colour: SPEAKING would repaint a
-                    // failure or a rejection as a neutral success.
+                    // A failure, refusal, or unrecognised request is spoken too,
+                    // but the card keeps its result status. SPEAKING must not
+                    // repaint any of these settled outcomes.
                     status = if (it.status == AssistantStatus.ERROR ||
-                        it.status == AssistantStatus.REJECTED
+                        it.status == AssistantStatus.REJECTED ||
+                        it.status == AssistantStatus.NOT_UNDERSTOOD
                     ) {
                         it.status
                     } else {
@@ -840,8 +846,8 @@ class AssistantViewModel(
                     if (!isOurs) {
                         state
                     } else if (state.status == AssistantStatus.SPEAKING) {
-                        // Settle to the colour the RESULT deserves, not to green:
-                        // a spoken failure must never end up looking successful.
+                        // Settle to the status the RESULT deserves; the history
+                        // row preserves error, rejection, and not-understood outcomes.
                         state.copy(status = settledStatusFor(state))
                     } else {
                         state
@@ -931,15 +937,16 @@ class AssistantViewModel(
     /**
      * PHASE 6.5 (D7) — a status that must survive being spoken.
      *
-     * `ERROR` and `REJECTED` describe the *result*, not the audio, so speech must
-     * never repaint them. This is the fix for the Phase 6 defect where a spoken
-     * failure ended up green.
+     * `ERROR`, `REJECTED`, and `NOT_UNDERSTOOD` describe the *result*, not the
+     * audio, so speech must never repaint them.
      */
     private fun isSettled(status: AssistantStatus): Boolean =
-        status == AssistantStatus.ERROR || status == AssistantStatus.REJECTED
+        status == AssistantStatus.ERROR ||
+            status == AssistantStatus.REJECTED ||
+            status == AssistantStatus.NOT_UNDERSTOOD
 
     /**
-     * PHASE 6.5 (D7) — the colour to settle on when audio for the current result
+     * PHASE 6.5 (D7) — the status to settle on when audio for the current result
      * ends.
      *
      * Derived from the newest history row, which already records the *result's*
@@ -950,6 +957,7 @@ class AssistantViewModel(
         when (state.history.firstOrNull()?.status) {
             AssistantStatus.ERROR -> AssistantStatus.ERROR
             AssistantStatus.REJECTED -> AssistantStatus.REJECTED
+            AssistantStatus.NOT_UNDERSTOOD -> AssistantStatus.NOT_UNDERSTOOD
             else -> AssistantStatus.SUCCESS
         }
 
@@ -966,17 +974,29 @@ class AssistantViewModel(
      *  - if it is still missing, nothing changes: the hint and the pending command
      *    stay, so the button remains available.
      *
-     * WHY THE PORT AND NOT A DIRECT CHECK: the ViewModel must stay Android-free;
-     * [PolicyAccessChecker] is the seam that keeps this testable on the JVM.
+     * WHY THE PORTS AND NOT A DIRECT CHECK: the ViewModel must stay Android-free;
+     * [PolicyAccessChecker] and [WriteSettingsChecker] keep both special-access
+     * paths testable on the JVM and are selected by the exact pending action.
      *
      * WHY NOT CLEAR ON LAUNCH: ARIA must not assume a trip to Settings succeeded.
      * Returning from Settings is not evidence of a grant — only the port is.
      */
     fun onReturnedFromSettings() {
         val state = _uiState.value
-        if (state.pendingSettingsAction == null) return
-        if (!policyAccessChecker.canChangeSoundModes()) {
-            // Still denied: keep the hint so the button stays visible.
+        val pendingAction = state.pendingSettingsAction ?: return
+        val permissionGranted = try {
+            when (pendingAction) {
+                SettingsActions.NOTIFICATION_POLICY_ACCESS ->
+                    policyAccessChecker.canChangeSoundModes()
+                SettingsActions.MANAGE_WRITE_SETTINGS ->
+                    writeSettingsChecker.canWriteSystemSettings()
+                else -> false
+            }
+        } catch (error: RuntimeException) {
+            false
+        }
+        if (!permissionGranted) {
+            // Still denied (or an unknown action): keep the hint and do not retry.
             return
         }
 

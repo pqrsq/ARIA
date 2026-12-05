@@ -34,6 +34,12 @@ package com.example.aria.command
  * how or when a command is executed. `SetVolume(30)` is a *description* of a
  * wish; Phase 6 is what grants it.
  */
+/** Direction for a relative brightness request; contains no platform types. */
+enum class BrightnessDirection {
+    UP,
+    DOWN
+}
+
 sealed interface AssistantCommand {
 
     /**
@@ -232,6 +238,7 @@ sealed interface AssistantCommand {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+<<<<<<< HEAD
     // V1.3 PACKAGE 1 — read-only device status queries
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -253,6 +260,88 @@ sealed interface AssistantCommand {
     /** Read the current local date. */
     data object CurrentDate : AssistantCommand {
         override val displayName: String get() = "Current Date"
+=======
+    // V1.2 PACKAGE 2 — flashlight, alarm/timer, connectivity and device settings
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Request the public torch API to switch the flashlight on or off. */
+    data class SetTorch(val enabled: Boolean) : AssistantCommand {
+        override val displayName: String
+            get() = "Turn Flashlight ${if (enabled) "On" else "Off"}"
+    }
+
+    /** Hand an alarm time to the installed clock app, using a 24-hour hour value. */
+    data class SetAlarm(val hour: Int, val minute: Int) : AssistantCommand {
+        init {
+            require(hour in 0..23) { "Alarm hour must be 0..23, was $hour" }
+            require(minute in 0..59) { "Alarm minute must be 0..59, was $minute" }
+        }
+
+        override val displayName: String
+            get() = "Set Alarm for $hour:${minute.toString().padStart(2, '0')}"
+    }
+
+    /** Hand a bounded duration (in seconds) to the installed clock app. */
+    data class SetTimer(val durationSeconds: Int) : AssistantCommand {
+        init {
+            require(durationSeconds in 1..86_400) {
+                "Timer duration must be 1..86400 seconds, was $durationSeconds"
+            }
+        }
+
+        override val displayName: String get() = "Set Timer for $durationSeconds seconds"
+    }
+
+    /** Request a Wi-Fi state change via Android's connectivity settings UI. */
+    data class SetWifiEnabled(val enabled: Boolean) : AssistantCommand {
+        override val displayName: String
+            get() = "Turn Wi-Fi ${if (enabled) "On" else "Off"}"
+    }
+
+    /** Request a Bluetooth state change via Bluetooth settings UI. */
+    data class SetBluetoothEnabled(val enabled: Boolean) : AssistantCommand {
+        override val displayName: String
+            get() = "Turn Bluetooth ${if (enabled) "On" else "Off"}"
+    }
+
+    /** Request a location state change via location settings UI. */
+    data class SetLocationEnabled(val enabled: Boolean) : AssistantCommand {
+        override val displayName: String
+            get() = "Turn Location ${if (enabled) "On" else "Off"}"
+    }
+
+    /** Set absolute screen brightness as a user-facing percentage (0..100). */
+    data class SetBrightness(val percentage: Int) : AssistantCommand {
+        init {
+            require(percentage in 0..100) {
+                "Brightness percentage must be 0..100, was $percentage"
+            }
+        }
+
+        override val displayName: String get() = "Set Screen Brightness to $percentage%"
+    }
+
+    /** Move brightness one bounded step, then report the setting read back. */
+    data class AdjustBrightness(val direction: BrightnessDirection) : AssistantCommand {
+        override val displayName: String get() = "Brightness ${direction.name.lowercase().replaceFirstChar { it.uppercase() }}"
+    }
+
+    /** Set the system's auto-rotate preference. */
+    data class SetAutoRotateEnabled(val enabled: Boolean) : AssistantCommand {
+        override val displayName: String
+            get() = "Turn Auto-Rotate ${if (enabled) "On" else "Off"}"
+    }
+
+    /** Set screen-off timeout in milliseconds, bounded to one day. */
+    data class SetScreenTimeout(val timeoutMillis: Int) : AssistantCommand {
+        init {
+            require(timeoutMillis in 1..86_400_000) {
+                "Screen timeout must be 1..86400000 ms, was $timeoutMillis"
+            }
+        }
+
+        override val displayName: String get() = "Set Screen Timeout to $timeoutMillis ms"
+>>>>>>> master
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -279,12 +368,12 @@ sealed interface AssistantCommand {
      * ── WHY A COMMAND AND NOT AN EXCEPTION OR A PARSER FAILURE ───────────────
      * Both cases carry information the user needs: *which* rule was violated and
      * *why* the utterance was refused. Returning [Unknown] would throw that away
-     * and (in Phase 6) render a cheerful green "I didn't understand that
-     * command." — the wrong tone for "I can only handle one command at a time".
+     * and conflate a deliberate refusal with a command that was not recognised.
      *
      * A rejection is deliberately **not** an error: nothing went wrong with the
      * device, the user simply asked for something out of scope. The executor maps
-     * it to a neutral card, distinct from both success and failure.
+     * it to its own neutral card status and label, distinct from both success and
+     * failure.
      */
     data class Rejected(val reason: RejectionReason) : AssistantCommand {
         override val displayName: String get() = when (reason) {

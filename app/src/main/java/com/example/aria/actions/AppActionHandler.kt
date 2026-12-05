@@ -41,7 +41,9 @@ class AppActionHandler(
                 FailureReason.APP_NOT_FOUND
             )
 
-        return if (launcher.launch(LaunchSpec.AppPackage(match.packageName))) {
+        return if (
+            launcher.launch(LaunchSpec.AppPackage(match.packageName)) == LaunchOutcome.ACCEPTED
+        ) {
             ExecutionResult.Success("Opening ${match.label}.")
         } else {
             // Visible in the launcher list but not launchable: an app that is

@@ -69,11 +69,21 @@ class AssistantCommandTest {
     }
 
     @Test
+<<<<<<< HEAD
     fun `device status commands have stable display names`() {
         assertEquals("Battery Level", AssistantCommand.BatteryLevel.displayName)
         assertEquals("Network Status", AssistantCommand.NetworkStatus.displayName)
         assertEquals("Current Time", AssistantCommand.CurrentTime.displayName)
         assertEquals("Current Date", AssistantCommand.CurrentDate.displayName)
+=======
+    fun `Package 2 capability commands have concise display names`() {
+        assertEquals("Turn Flashlight On", AssistantCommand.SetTorch(true).displayName)
+        assertEquals("Set Alarm for 7:00", AssistantCommand.SetAlarm(7, 0).displayName)
+        assertEquals("Set Timer for 600 seconds", AssistantCommand.SetTimer(600).displayName)
+        assertEquals("Turn Wi-Fi Off", AssistantCommand.SetWifiEnabled(false).displayName)
+        assertEquals("Set Screen Brightness to 40%", AssistantCommand.SetBrightness(40).displayName)
+        assertEquals("Brightness Up", AssistantCommand.AdjustBrightness(BrightnessDirection.UP).displayName)
+>>>>>>> master
     }
 
     @Test
@@ -111,17 +121,35 @@ class AssistantCommandTest {
             AssistantCommand.OpenWifiSettings,
             AssistantCommand.OpenBluetoothSettings,
             AssistantCommand.OpenBatterySettings,
+<<<<<<< HEAD
             AssistantCommand.BatteryLevel,
             AssistantCommand.NetworkStatus,
             AssistantCommand.CurrentTime,
             AssistantCommand.CurrentDate,
+=======
+            AssistantCommand.SetTorch(true),
+            AssistantCommand.SetAlarm(7, 0),
+            AssistantCommand.SetTimer(600),
+            AssistantCommand.SetWifiEnabled(true),
+            AssistantCommand.SetBluetoothEnabled(false),
+            AssistantCommand.SetLocationEnabled(true),
+            AssistantCommand.SetBrightness(50),
+            AssistantCommand.AdjustBrightness(BrightnessDirection.UP),
+            AssistantCommand.SetAutoRotateEnabled(true),
+            AssistantCommand.SetScreenTimeout(300_000),
+>>>>>>> master
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
 
+<<<<<<< HEAD
         // PHASE 6.5 added UnmuteMedia/Rejected; V1.3 Package 1 adds four
         // read-only device status queries.
         assertEquals("The spec requires exactly these 27 commands", 27, all.size)
+=======
+        // PHASE 6.5: UnmuteMedia (A3) and Rejected (D10/D11) join the vocabulary.
+        assertEquals("The model contains the 33 contracted commands", 33, all.size)
+>>>>>>> master
         all.forEach { command ->
             assertTrue(
                 "Blank display name for ${command::class.simpleName}",
@@ -266,8 +294,17 @@ class AssistantCommandTest {
             AssistantCommand.NavigateTo("x"), AssistantCommand.OpenApp("x"),
             AssistantCommand.OpenSettings, AssistantCommand.OpenWifiSettings,
             AssistantCommand.OpenBluetoothSettings, AssistantCommand.OpenBatterySettings,
+<<<<<<< HEAD
             AssistantCommand.BatteryLevel, AssistantCommand.NetworkStatus,
             AssistantCommand.CurrentTime, AssistantCommand.CurrentDate,
+=======
+            AssistantCommand.SetTorch(true), AssistantCommand.SetAlarm(7, 0),
+            AssistantCommand.SetTimer(600), AssistantCommand.SetWifiEnabled(true),
+            AssistantCommand.SetBluetoothEnabled(false), AssistantCommand.SetLocationEnabled(true),
+            AssistantCommand.SetBrightness(50),
+            AssistantCommand.AdjustBrightness(BrightnessDirection.UP),
+            AssistantCommand.SetAutoRotateEnabled(true), AssistantCommand.SetScreenTimeout(300_000),
+>>>>>>> master
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
@@ -275,11 +312,16 @@ class AssistantCommandTest {
         val categories = all.map { it.category() }.toSet()
 
         assertEquals(
+<<<<<<< HEAD
             "Expected all command categories in the spec",
             setOf(
                 "Media", "Volume", "Sound mode", "Maps", "App", "Settings",
                 "Device status", "Fallback"
             ),
+=======
+            "Expected one command per category in the spec",
+            setOf("Media", "Volume", "Sound mode", "Maps", "App", "Settings", "Device capabilities", "Fallback"),
+>>>>>>> master
             categories
         )
     }
@@ -320,10 +362,23 @@ class AssistantCommandTest {
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings -> "Settings"
 
+<<<<<<< HEAD
         AssistantCommand.BatteryLevel,
         AssistantCommand.NetworkStatus,
         AssistantCommand.CurrentTime,
         AssistantCommand.CurrentDate -> "Device status"
+=======
+        is AssistantCommand.SetTorch,
+        is AssistantCommand.SetAlarm,
+        is AssistantCommand.SetTimer,
+        is AssistantCommand.SetWifiEnabled,
+        is AssistantCommand.SetBluetoothEnabled,
+        is AssistantCommand.SetLocationEnabled,
+        is AssistantCommand.SetBrightness,
+        is AssistantCommand.AdjustBrightness,
+        is AssistantCommand.SetAutoRotateEnabled,
+        is AssistantCommand.SetScreenTimeout -> "Device capabilities"
+>>>>>>> master
 
         is AssistantCommand.Unknown,
         is AssistantCommand.Rejected -> "Fallback"

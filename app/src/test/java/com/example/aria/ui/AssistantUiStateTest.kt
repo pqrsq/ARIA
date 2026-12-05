@@ -39,6 +39,12 @@ class AssistantUiStateTest {
     }
 
     @Test
+    fun `hasResult is true for a not understood outcome without a transcript`() {
+        val state = AssistantUiState(status = AssistantStatus.NOT_UNDERSTOOD)
+        assertTrue(state.hasResult)
+    }
+
+    @Test
     fun `command record exposes stable command type for history and debug`() {
         val record = CommandRecord(
             id = 1L,

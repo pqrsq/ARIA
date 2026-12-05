@@ -95,6 +95,7 @@ private fun HistoryRow(record: CommandRecord) {
 private fun ResultPill(status: AssistantStatus) {
     val (label, color) = when (status) {
         AssistantStatus.SUCCESS -> "OK" to AriaColors.Success
+        AssistantStatus.NOT_UNDERSTOOD -> "UNKNOWN" to AriaColors.TextSecondary
         AssistantStatus.ERROR -> "FAIL" to AriaColors.Error
         AssistantStatus.LISTENING -> "…" to AriaColors.Listening
         AssistantStatus.PROCESSING -> "…" to AriaColors.Warning

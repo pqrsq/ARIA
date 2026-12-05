@@ -10,7 +10,7 @@
     <string name="home_tap_to_stop">Tap again to finish</string>
     <string name="home_waiting_permission">Waiting for microphone access…</string>
     <string name="home_permission_hint">Android asks once; allow it to continue</string>
-    <string name="home_mic_hint">Recognised by your device’s speech service · ARIA stores no audio</string>
+    <string name="home_mic_hint">On-device recognition when available · the system’s speech service may process audio off-device</string>
 
     <!-- Status / result labels -->
     <string name="label_hearing">Hearing</string>
@@ -35,7 +35,7 @@
     <string name="open_permission_settings">Open settings</string>
 
     <!-- Footer -->
-    <string name="version_footer">Version 1.0.0</string>
+    <string name="version_footer">Version %1$s</string>
 
     <!-- Phase 3: speech output -->
     <string name="speaking">Speaking…</string>
@@ -52,6 +52,7 @@
     <!-- Developer settings -->
     <string name="debug_mode">Debug mode</string>
     <string name="debug_mode_summary">Show raw speech, normalized text, handler and result</string>
+    <string name="debug_settings_footer">ARIA runs supported commands and reports the outcome in text or speech when available.</string>
     <string name="reset_history">Reset command history</string>
 
     <!-- Accessibility -->

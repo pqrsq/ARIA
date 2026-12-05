@@ -28,7 +28,14 @@ object HandlerNames {
     private const val MAPS = "MapsActionHandler"
     private const val APP = "AppActionHandler"
     private const val SETTINGS = "SettingsActionHandler"
+<<<<<<< HEAD
     private const val DEVICE_STATUS = "DeviceStatusActionHandler"
+=======
+    private const val TORCH = "TorchActionHandler"
+    private const val ALARM = "AlarmActionHandler"
+    private const val CONNECTIVITY = "ConnectivityActionHandler"
+    private const val DEVICE_SETTINGS = "DeviceSettingsActionHandler"
+>>>>>>> master
     private const val UNKNOWN = "UnknownActionHandler"
 
     /** The handler that will serve [command]. */
@@ -60,10 +67,26 @@ object HandlerNames {
         is AssistantCommand.OpenBluetoothSettings,
         is AssistantCommand.OpenBatterySettings -> SETTINGS
 
+<<<<<<< HEAD
         AssistantCommand.BatteryLevel,
         AssistantCommand.NetworkStatus,
         AssistantCommand.CurrentTime,
         AssistantCommand.CurrentDate -> DEVICE_STATUS
+=======
+        is AssistantCommand.SetTorch -> TORCH
+
+        is AssistantCommand.SetAlarm,
+        is AssistantCommand.SetTimer -> ALARM
+
+        is AssistantCommand.SetWifiEnabled,
+        is AssistantCommand.SetBluetoothEnabled,
+        is AssistantCommand.SetLocationEnabled -> CONNECTIVITY
+
+        is AssistantCommand.SetBrightness,
+        is AssistantCommand.AdjustBrightness,
+        is AssistantCommand.SetAutoRotateEnabled,
+        is AssistantCommand.SetScreenTimeout -> DEVICE_SETTINGS
+>>>>>>> master
 
         is AssistantCommand.Unknown,
         is AssistantCommand.Rejected -> UNKNOWN
@@ -71,6 +94,11 @@ object HandlerNames {
 
     /** Every label this object can produce; used by tests and the docs. */
     val ALL: List<String> = listOf(
+<<<<<<< HEAD
         VOLUME, SOUND_MODE, MEDIA, MAPS, APP, SETTINGS, DEVICE_STATUS, UNKNOWN
+=======
+        VOLUME, SOUND_MODE, MEDIA, MAPS, APP, SETTINGS,
+        TORCH, ALARM, CONNECTIVITY, DEVICE_SETTINGS, UNKNOWN
+>>>>>>> master
     )
 }

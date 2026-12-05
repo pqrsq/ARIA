@@ -112,6 +112,24 @@ class StatusCardTest {
     }
 
     @Test
+    fun notUnderstoodState_showsPinnedNeutralLabelAndExplanation() {
+        composeRule.setContent {
+            AriaTheme {
+                StatusCard(
+                    state = AssistantUiState(
+                        status = AssistantStatus.NOT_UNDERSTOOD,
+                        rawSpeech = "Make me a sandwich",
+                        message = "I did not understand that command."
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("NOT UNDERSTOOD").assertIsDisplayed()
+        composeRule.onNodeWithText("I did not understand that command.").assertIsDisplayed()
+    }
+
+    @Test
     fun pendingPermission_showsOpenSettingsButton() {
         // PHASE 6.5 (D2): the only actionable thing about a missing permission is
         // the button, so its presence is the contract worth pinning.

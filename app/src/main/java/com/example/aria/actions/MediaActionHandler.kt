@@ -3,26 +3,12 @@ package com.example.aria.actions
 import com.example.aria.command.AssistantCommand
 
 /**
- * PHASE 6 — the five media commands.
+ * V1.2 music behavior through public launcher and media-key ports only.
  *
- * ── TWO KINDS OF "MEDIA" COMMAND, TWO HONESTY LEVELS ────────────────────────
- *
- * **PlayMusic** can only *open a music app*: there is no public API to start
- * playback of a named song without a media session or a provider search. Phase 6
- * therefore launches the user's music app
- * (`Intent.makeMainSelectorActivity(ACTION_MAIN, CATEGORY_APP_MUSIC)`) and says
- * so — "Opening your music app." — while the requested [AssistantCommand.PlayMusic.query]
- * stays in the command, the history and the debug block. It is deliberately NOT
- * implemented with `MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH` (deprecated,
- * requires a media provider, and would let ARIA imply it started playback).
- *
- * **Pause/Resume/Next/Previous** dispatch the same media key a headset button
- * sends. That reaches whichever player holds the media session — or nobody —
- * and ARIA cannot tell which. The messages therefore report the *request*:
- * "Sent a pause request to the media app.", never "Music paused."
- *
- * A failed dispatch is a real failure: `dispatchMediaKeyEvent` throwing means no
- * session could be reached, and saying so is more useful than silence.
+ * A play-from-search activity is a request to another app, not proof of playback.
+ * Transport keys are also unverified dispatches: ARIA has no listener and does
+ * not inspect media-session state. Wording therefore reports only the request or
+ * hand-off that ARIA sent.
  */
 class MediaActionHandler(
     private val launcher: Launcher,
@@ -30,26 +16,57 @@ class MediaActionHandler(
 ) {
 
     suspend fun handle(command: AssistantCommand): ExecutionResult = when (command) {
-        is AssistantCommand.PlayMusic -> openMusicApp(command)
+        is AssistantCommand.PlayMusic -> playQuery(command.query)
         is AssistantCommand.PauseMusic -> press(MediaKey.PAUSE, "pause")
         is AssistantCommand.ResumeMusic -> press(MediaKey.PLAY, "play")
-        is AssistantCommand.NextTrack -> press(MediaKey.NEXT, "next track")
-        is AssistantCommand.PreviousTrack -> press(MediaKey.PREVIOUS, "previous track")
+        is AssistantCommand.NextTrack -> pressThenPlay(
+            MediaKey.NEXT,
+            ActionMessages.MEDIA_NEXT_AND_PLAY_REQUEST
+        )
+        is AssistantCommand.PreviousTrack -> pressThenPlay(
+            MediaKey.PREVIOUS,
+            ActionMessages.MEDIA_PREVIOUS_AND_PLAY_REQUEST
+        )
         else -> ExecutionResult.NotSupported(ActionMessages.UNEXPECTED)
     }
 
-    /**
-     * Opens a music app.
-     *
-     * The query is intentionally not part of the intent — see the class KDoc and
-     * docs/PHASE6.md's limitations table.
-     */
-    private suspend fun openMusicApp(command: AssistantCommand.PlayMusic): ExecutionResult {
-        val launched = launcher.launch(LaunchSpec.MusicApp(command.query))
-        return if (launched) {
-            ExecutionResult.Success("Opening your music app.")
+    /** Empty query remains the generic PLAY request represented by this model. */
+    private suspend fun playQuery(query: String): ExecutionResult {
+        if (query.isBlank()) return press(MediaKey.PLAY, "play")
+
+        return when (launcher.launch(LaunchSpec.MediaPlayFromSearch(query))) {
+            LaunchOutcome.ACCEPTED ->
+                ExecutionResult.Success(ActionMessages.musicSearchRequest(query))
+
+            LaunchOutcome.ACTIVITY_NOT_FOUND -> openMusicAppFallback(query)
+
+            LaunchOutcome.DENIED ->
+                ExecutionResult.Failure(
+                    ActionMessages.MUSIC_SEARCH_BLOCKED,
+                    FailureReason.PERMISSION_DENIED
+                )
+        }
+    }
+
+    /** Existing generic app-open fallback, used only when no search activity exists. */
+    private suspend fun openMusicAppFallback(query: String): ExecutionResult =
+        when (launcher.launch(LaunchSpec.MusicApp(query))) {
+            LaunchOutcome.ACCEPTED -> ExecutionResult.Success(ActionMessages.OPENING_MUSIC_APP)
+            LaunchOutcome.ACTIVITY_NOT_FOUND -> ExecutionResult.NotSupported(ActionMessages.NO_MUSIC_APP)
+            LaunchOutcome.DENIED -> ExecutionResult.Failure(
+                ActionMessages.MUSIC_APP_BLOCKED,
+                FailureReason.PERMISSION_DENIED
+            )
+        }
+
+    /** Dispatch both key pairs in order; attempt PLAY even if the first dispatch fails. */
+    private fun pressThenPlay(first: MediaKey, successMessage: String): ExecutionResult {
+        val firstSent = mediaKeys.press(first)
+        val playSent = mediaKeys.press(MediaKey.PLAY)
+        return if (firstSent && playSent) {
+            ExecutionResult.Success(successMessage)
         } else {
-            ExecutionResult.NotSupported(ActionMessages.NO_MUSIC_APP)
+            ExecutionResult.Failure(ActionMessages.MEDIA_UNAVAILABLE, FailureReason.LAUNCH_FAILED)
         }
     }
 

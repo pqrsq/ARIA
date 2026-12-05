@@ -5,7 +5,17 @@ If any other document disagrees with it — including `docs/PROJECT_GUIDE.md`, w
 keeps the phase table purely as a summary — **this file wins.** Update it at the end
 of every phase, before anything else.
 
-Version: **1.0.0** (`versionName`), `versionCode` 1.
+Version: **1.1.0** (`versionName`), `versionCode` 2.
+
+## V1.1 release prep
+
+- **Source test inventory:** 420 JVM `@Test` annotations and 30 instrumented
+  `@Test` annotations. These are source counts, not test-run results; owner results
+  remain recorded below.
+- **Phase 7 owner device verification: PENDING — NOT PASSED.** After building,
+  verify the A56 selects on-device recognition and remains reliable, the A51 retains
+  its 100% baseline, and a normal command round-trip works on both.
+- **Agent verification for this release-prep change:** not compiled or executed.
 
 ---
 
@@ -35,6 +45,9 @@ note in `docs/PHASE*.md` refers to **B**. It does **not** mean the phase is unve
 
 ## 1. A — ENVIRONMENT VERIFIED (what the owner actually ran)
 
+The owner-run results below are the **1.0.0 baseline**. They are not verification
+of the V1.1 Phase 7 recognizer path.
+
 | | |
 |---|---|
 | **Device** | Samsung **SM-A566B**, **Android 17** |
@@ -43,7 +56,7 @@ note in `docs/PHASE*.md` refers to **B**. It does **not** mean the phase is unve
 | **Manual regression checklist A–F** | **PASSED** |
 | **R1 device checks** | **PASSED** — cold-start persistence · clear-during-load · rotation · barge-in |
 | **Date of last verification** | **2026-11-16** |
-| **Merged state** | master — all phases through R3-final merged (see tag v1.0.0) |
+| **Merged state** | `master` at `ccb20c7` — R1 (PR #21), R2 (PR #22) and R3a (PR #23) merged; R3-final (this branch) is open and not merged |
 
 ### R1 device checks, item by item
 
@@ -70,11 +83,14 @@ Owner-confirmed, reproducible setting test:
   capture degrading the audio delivered to ARIA on the A56 / Android 17, not to
   a defective microphone.
 
-The Hey Google toggle is the confirmed workaround; see
+The Hey Google toggle remains the workaround for the system-recognizer path; see
 [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md#speech-recognition-is-unreliable-on-some-samsung-devices)
-for the settings path and evidence. Phase 1-Resolution's audio-focus request is
-still an experiment awaiting the owner's A56 A/B and music-impact test. **No
-in-app fix is claimed yet.**
+for the historical setting path and evidence. V1.1 prefers on-device recognition
+when available: with Hey Google ON, the Phase 2 A56 comparison measured 9/25 (36%)
+with the system recognizer and 9/10 (90%) on-device; the A51 measured 100% with
+both. The toggle is not needed on the on-device path. Phase 7 owner device
+verification remains **PENDING**. The earlier audio-focus experiment was reverted
+and is not part of the current implementation.
 
 ### A note for anyone cloning this repo
 
@@ -125,8 +141,9 @@ environment. Section 1 is the statement about the project.
 
 ## 3. Where the work is
 
-**Current milestone: V1.0 release.** Code is correct and verified; R2 fixed the
-record. R3 is the release build.
+**Current milestone: V1.1 release prep.** The V1.0 owner verification above is
+historical baseline; Phase 7 device verification remains pending as recorded in the
+release-prep section.
 
 ### DONE
 
@@ -145,37 +162,33 @@ record. R3 is the release build.
 | Regression | Full suite green on hardware |
 | R1 | Correctness: startup-race data loss, clear-during-load, stale TTS failure, non-atomic save. **Merged and device-verified** |
 | R2 | Documentation truth + version metadata `1.0.0`. **No behaviour change** |
+| V1.1 Phase 7 | Prefer on-device recognition when available; explicit system fallback. **Merged; owner device verification pending** |
 
-### NEXT — R3 → Release (presentation is finished; the release build is not)
+### NEXT — V1.1 release gate (owner verification pending)
 
-1. **R3: the release build.** Signing config, `assembleRelease`, R8/ProGuard check
-   against the reflection-free Compose + `org.json` paths, and a final
-   `connectedDebugAndroidTest` on the release-equivalent build.
-2. Confirm the on-device footer reads **"Version 1.0.0"**.
-3. Phase **13** (error-handling pass) and **15** (UI polish, including moving the
+1. **Owner test run:** execute and record the JVM and instrumented suites for V1.1.
+   The source counts above are not pass results.
+2. **Phase 7 device verification (PENDING):** confirm the A56 uses the on-device
+   path reliably, the A51 retains its 100% baseline, and a normal command
+   round-trip works on both.
+3. **R3 release build:** signing config, `assembleRelease`, R8/ProGuard check against
+   the reflection-free Compose + `org.json` paths, and a final instrumented run on
+   the release-equivalent build.
+4. Confirm the footer reads `versionName`, displaying **"Version 1.1.0"**.
+5. Phase **13** (error-handling pass) and **15** (UI polish, including moving the
    `*Messages` objects into `strings.xml`) remain open as *work*, but they are **not**
-   release blockers and are not part of R3.
+   release blockers.
 
 ### DEFERRED, deliberately — V1.1 / V2
 
 Not forgotten, not defects. Each was a decision, and reversing one is a phase of its
 own:
 
-- **Guaranteed on-device recognition** (`createOnDeviceSpeechRecognizer` + an
-  availability check, with a documented fallback) — **V1.1**. Today the recogniser
-  service decides. ARIA calls `SpeechRecognizer.createSpeechRecognizer` — never
-  `createOnDeviceSpeechRecognizer` — so it binds to whichever `RecognitionService` the
-  platform selects, a **separate app's process with its own permissions**. Whether
-  audio leaves the device is that service's policy, not ARIA's, and `EXTRA_PREFER_OFFLINE`
-  (which ARIA only sends when `preferOfflineRecognition` is set, and which the platform
-  may ignore) is a hint rather than a guarantee. **Why this matters beyond privacy:** the
-  README and the on-screen subtitle previously promised on-device-only recognition. That
-  was an overclaim and has been corrected. Doing it properly is a behaviour change and
-  needs its own device testing, so it is deliberately not being smuggled into a text
-  phase.
-- **Better / offline speech recognition as a preference.** The `EXTRA_PREFER_OFFLINE`
-  flag exists (`preferOfflineRecognition`) but defaults to `false`, because devices
-  without a downloaded model answer with an error instead of falling back.
+- **Language-specific on-device model preflight.** Android's availability boolean
+  does not prove that an `en-US` model is installed. If the model is missing,
+  creation-time fallback will not detect it, and recognition errors intentionally do
+  not trigger a system retry. This residual edge is documented in
+  `docs/PHASE-V11-PHASE7.md`.
 - **Persian language support.** Recognition and every parser rule are English-only,
   and the TTS voice selection assumes en-US.
 - **Capability registry.** Today each handler independently discovers what the device
@@ -209,7 +222,8 @@ own:
 - The **agent** never compiled anything. That is a limitation of one environment, and
   it is now recorded as exactly that.
 
-**Date of last verification: 2026-11-16.** Next update due: after R3.
+**Date of last recorded owner verification: 2026-11-16 (V1.0.0 baseline).** Next
+update due: after V1.1 owner tests and Phase 7 device verification.
 
 *(R3a: the table in §1 and this line disagreed — 2026-11-16 vs 2026-11-11. The owner
 corrected this line on `master` first; the two now agree, and the repo's own commit
@@ -242,68 +256,3 @@ The Galaxy A51 (Android 13) is unaffected in either state. Recorded as a device/
 interaction, not an established ARIA-wide defect. ARIA does not depend on this
 workaround. The untested audio-focus mitigation (027fe1e, reverted in 82ff55d)
 is preserved in history for a controlled V1.1 experiment.
-
-
-## V1.1 Phase 0 — CLOSED (owner-verified)
-- Date: 2026-12-04
-- Branch: develop/v1.1 @ dd0ef46 (audit via PR #26 + debug compile fix)
-- Unit: 390 passing — :app:testDebugUnitTest --rerun-tasks
-- Instrumented: 30/30 on Samsung SM-A566B (Android 17) — :app:connectedDebugAndroidTest
-- Release: assembleRelease clean; src/debug probe/diagnostics absent from release APK
-- Audit: docs/PHASE-V11-AUDIT.md — 16 items (1 High, 9 Medium, 6 Low)
-- Next: V1.1 Phase 1 — STT correctness
-
-## V1.1 Phase 3 — parser contract hardening (owner-verified)
-- Date: 2026-12-04 · Merged: PR #29 (d678d13) on develop/v1.1
-- Unit: 413 passing · Instrumented: 30/30 on SM-A566B (Android 17) · Release: clean
-- D1–D5 implemented; word/digit parity 0..199; 100 valid, 101–199 refused, never clamped.
-- Manual spot-check (typed+spoken): [بعد از اجرا اینجا نتیجه رو بنویس]
-- Recorded limitations (safe, recall-only): word numbers with prefixes outside the
-  bounded grammar ("set my volume to thirty") and word-number compound tails return
-  Unknown instead of the digit-equivalent result; no wrong action executes.
-- Next: Phase 5 contract-test matrix; Phase 2 on-device measurement owner-run.
-
-## V1.1 Phase 5 — Execution & History contract tests (owner-verified)
-- Date: 2026-12-04 · Merged: PR #30 (cbe23be) + compile fix-forward (3eada1e)
-- Unit: 418 passing · Instrumented: 30/30 on SM-A566B · Release: clean
-- Pre-LLM contract gate CLOSED: transcript→command→ExecutionResult→card/history→TTS
-  pinned for voice+typed parity; Unknown/Rejected invoke executor with zero device
-  effect; history = interaction/outcome log; TTS faults = presentation warnings.
-- Accepted V1.1: NotUnderstood→SUCCESS(green). Neutral "not understood" status = V1.2 candidate.
-- Separate finding (unfixed): stale SpeakStarted utterance-ID risk.
-
-## V1.1 Phase 6 — stale TTS start guard + docs truth (owner-verified)
-- Date: 2026-12-04 · Merged: PR #32 (659192c guard + 4f80d1e KDoc)
-- Unit: 419 passing · Instrumented: 30/30 on SM-A566B · Release: clean
-- SpeakStarted now rejects a stale ID-bearing start after an id-less stop; id-less
-  starts and finish/failure permissive matching unchanged (R1 C2b barge-in preserved).
-- KDoc truth: 7 statuses, 6 ExecutionResults, NotSupported→ERROR rationale,
-  CommandRecord = interaction/outcome log, normalizedText = text.lowercase().trim().
-- Device barge-in check: [بعد از اجرا پر شود]
-
-## V1.1 Phase 2 — on-device STT measurement (owner-run, 2026-12-04)
-- Same debug APK on A56 (Android 17) + A51 (Android 13); A56 Hey Google ON throughout.
-- Success = final matches target: A56 system 9/25 (36%) · A56 on-device 9/10 (90%)
-  · A51 system 20/20 · A51 on-device 25/25 (both 100%).
-- A56 "volume up"/"open maps": 0/5 on system; on-device recognized both.
-- Samples: A56-C stopped after 2 rounds (gap decisive); A51-A round2 not exported (20).
-- On-device ready-latency higher on A56 (~0.6–1.8s); accuracy tradeoff accepted.
-- DECISION: prefer on-device recognizer when available (API31+), explicit fallback to
-  system on unavailability/creation-failure → Phase 7.
-
-
-## V1.1 Phase 7 — prefer on-device recognition (owner-verified)
-- Merged: PR #33 (53cb980) · Unit: 420 · Instrumented: 30/30 · Release: clean
-- A56 (Hey Google ON): path=on-device in ARIA_STT; 10-attempt smoke in the real app: [نتیجه]
-- A51: no regression; path=[...] · normal round-trip OK on both
-- Fallback: creation-time only; residual edge (available-but-model-missing) recorded.
-- Privacy copy update deferred to V1.1 release.
-
-## V1.2 capabilities
-
-- **Real music control:** play specific queries, pause, next/previous with play
-- **Device capabilities:** flashlight (with read-back), alarm/timer hand-offs, 
-  connectivity hand-offs (Wi-Fi/Bluetooth/Location), settings writes 
-  (brightness, auto-rotate, timeout) with explicit WRITE_SETTINGS grant flow
-- **Neutral UI:** "NOT UNDERSTOOD" card for unrecognized commands
-- **Robust time parsing:** handles both "7 am" and STT-formatted "7:00 am"

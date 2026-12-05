@@ -25,10 +25,16 @@ class AndroidActionExecutorTest {
     private val launcher = FakeLauncher()
     private val keys = FakeMediaKeyController()
     private val apps = FakeInstalledAppsProvider(listOf(AppEntry("com.maps", "Maps")))
+<<<<<<< HEAD
     private val battery = FakeBatteryProvider()
     private val network = FakeNetworkProvider()
     private val clock = FakeClockProvider()
     private val deviceStatusHandler = DeviceStatusActionHandler(battery, network, clock)
+=======
+    private val torch = FakeTorchController()
+    private val systemSettings = FakeSystemSettingsController()
+    private val writeSettings = FakeWriteSettingsChecker(granted = true)
+>>>>>>> master
 
     private fun executor() = AndroidActionExecutor(
         volumeHandler = VolumeActionHandler(volume),
@@ -37,7 +43,14 @@ class AndroidActionExecutorTest {
         mapsHandler = MapsActionHandler(launcher),
         appHandler = AppActionHandler(apps, launcher),
         settingsHandler = SettingsActionHandler(launcher),
+<<<<<<< HEAD
         deviceStatusHandler = deviceStatusHandler,
+=======
+        torchHandler = TorchActionHandler(torch),
+        alarmHandler = AlarmActionHandler(launcher),
+        connectivityHandler = ConnectivityActionHandler(launcher),
+        deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+>>>>>>> master
         unknownHandler = UnknownActionHandler()
     )
 
@@ -58,10 +71,17 @@ class AndroidActionExecutorTest {
     }
 
     @Test
-    fun `transport commands reach the media keys`() = runTest {
+    fun `next transport reaches media keys then play`() = runTest {
         executor().execute(AssistantCommand.NextTrack)
 
-        assertEquals(listOf(MediaKey.NEXT), keys.presses)
+        assertEquals(listOf(MediaKey.NEXT, MediaKey.PLAY), keys.presses)
+    }
+
+    @Test
+    fun `previous transport reaches media keys then play`() = runTest {
+        executor().execute(AssistantCommand.PreviousTrack)
+
+        assertEquals(listOf(MediaKey.PREVIOUS, MediaKey.PLAY), keys.presses)
     }
 
     @Test
@@ -89,6 +109,7 @@ class AndroidActionExecutorTest {
     }
 
     @Test
+<<<<<<< HEAD
     fun `device status command reaches the status handler and read ports`() = runTest {
         battery.levelValue = 73
         battery.chargingValue = true
@@ -102,6 +123,34 @@ class AndroidActionExecutorTest {
         assertEquals(listOf("level", "isCharging"), battery.calls)
         assertTrue(network.calls.isEmpty())
         assertTrue(clock.calls.isEmpty())
+=======
+    fun `torch commands reach only the torch controller`() = runTest {
+        executor().execute(AssistantCommand.SetTorch(true))
+
+        assertEquals(listOf(true), torch.requests)
+        assertTrue(launcher.launched.isEmpty())
+    }
+
+    @Test
+    fun `alarm and connectivity commands reach their explicit handoff ports`() = runTest {
+        executor().execute(AssistantCommand.SetAlarm(7, 0))
+        executor().execute(AssistantCommand.SetWifiEnabled(false))
+
+        assertEquals(
+            listOf(LaunchSpec.SetAlarm(7, 0), LaunchSpec.InternetConnectivityPanel),
+            launcher.launched
+        )
+        assertTrue("No direct settings writes for a radio hand-off", systemSettings.calls.isEmpty())
+    }
+
+    @Test
+    fun `system setting commands reach the gated Settings System handler`() = runTest {
+        executor().execute(AssistantCommand.SetAutoRotateEnabled(false))
+
+        assertEquals(false, systemSettings.autoRotateEnabled)
+        assertEquals(1, writeSettings.checkCount)
+        assertTrue(launcher.launched.isEmpty())
+>>>>>>> master
     }
 
     @Test
@@ -172,7 +221,14 @@ class AndroidActionExecutorTest {
             mapsHandler = MapsActionHandler(launcher),
             appHandler = AppActionHandler(apps, launcher),
             settingsHandler = SettingsActionHandler(launcher),
+<<<<<<< HEAD
             deviceStatusHandler = deviceStatusHandler,
+=======
+            torchHandler = TorchActionHandler(torch),
+            alarmHandler = AlarmActionHandler(launcher),
+            connectivityHandler = ConnectivityActionHandler(launcher),
+            deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+>>>>>>> master
             unknownHandler = UnknownActionHandler()
         )
 
@@ -224,10 +280,23 @@ class AndroidActionExecutorTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings,
+<<<<<<< HEAD
         AssistantCommand.BatteryLevel,
         AssistantCommand.NetworkStatus,
         AssistantCommand.CurrentTime,
         AssistantCommand.CurrentDate,
+=======
+        AssistantCommand.SetTorch(true),
+        AssistantCommand.SetAlarm(7, 0),
+        AssistantCommand.SetTimer(600),
+        AssistantCommand.SetWifiEnabled(true),
+        AssistantCommand.SetBluetoothEnabled(false),
+        AssistantCommand.SetLocationEnabled(true),
+        AssistantCommand.SetBrightness(50),
+        AssistantCommand.AdjustBrightness(com.example.aria.command.BrightnessDirection.UP),
+        AssistantCommand.SetAutoRotateEnabled(true),
+        AssistantCommand.SetScreenTimeout(300_000),
+>>>>>>> master
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(com.example.aria.command.RejectionReason.COMPOUND_SENTENCE)
     )

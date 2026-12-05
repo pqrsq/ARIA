@@ -107,9 +107,11 @@ user's capitalisation and internal spacing survive untouched:
 | `Navigate to Berlin Central Station` | `Berlin Central Station` |
 | `Please take me to university` | `university` |
 
-Play queries additionally lose leading *how-you-ask* noise — `the song`, `some`,
-`a` — so "play some music" → `PlayMusic("music")` per the brief. `the` alone is
-never stripped, so "play the Beatles" keeps its article.
+Play queries additionally lose leading *how-you-ask* noise — for example `the
+song`, `some`, and `a` — when a real query follows. At Phase 5, the noun-only
+example `"play some music"` therefore reached `PlayMusic("music")`; V1.2 now
+consumes that utterance as generic transport before query extraction. `the` alone
+is never stripped, so "play the Beatles" keeps its article.
 
 App names must *look like names*: an internal capital (`YouTube`), or a
 multi-word name of non-filler words, or a capitalised single word that is not an
@@ -140,10 +142,13 @@ everyday English word. That is what makes `"open something"` → `Unknown` while
 
 ## 6. Conservative matching
 
-Precision over recall. `Unknown` for: unrelated sentences, bare verbs (`play`,
-`navigate`, `search`, `open`, `volume`), missing entities (`navigate to`),
-filler-only entities (`find it`), word numbers, and any phrase whose entity does
-not look like a name.
+Precision over recall. At the time of Phase 5, `Unknown` covered unrelated
+sentences, bare verbs (`play`, `navigate`, `search`, `open`, `volume`), missing
+entities (`navigate to`), filler-only entities (`find it`), word numbers, and
+phrases whose entity did not look like a name. **V1.2 Package 1 supersedes only
+the music cases:** whole-utterance `play` and generic noun-only play requests map
+to `ResumeMusic`; see [`PHASE-V12-P1-MUSIC.md`](PHASE-V12-P1-MUSIC.md). The other
+precision rules remain in force.
 
 `Unknown(rawText)` echoes the **original** input, case and punctuation intact.
 Blank and whitespace-only input return exactly `Unknown("")`, and input that is
@@ -231,9 +236,10 @@ Run these — **not run by the agent** (no JDK/SDK in this environment):
 - **Digits only** for volume; word numbers are a later phase.
 - **`go to X` is not navigation.** The brief lists it as unsupported, so it stays
   `Unknown` even when a destination follows.
-- **`"play some music"` → `PlayMusic("music")`** because the brief specifies that
-  exact output; the model cannot distinguish "play anything" from "play the
-  track called *music*" until Phase 8 resolves queries.
+- **Historical Phase 5 music expectation, superseded by V1.2 Package 1:** the
+  original brief mapped `"play some music"` to `PlayMusic("music")`. The V1.2 owner
+  decision treats noun-only `play` requests as generic PLAY transport instead; see
+  [`PHASE-V12-P1-MUSIC.md`](PHASE-V12-P1-MUSIC.md).
 - **App-name detection leans on capitalisation.** Speech recognisers capitalise
   brand names; a device that lowercases everything would need Phase 10's
   installed-app list to disambiguate.

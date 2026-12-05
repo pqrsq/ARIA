@@ -7,7 +7,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.aria.ui.AssistantStatus
 import com.example.aria.ui.CommandRecord
+import com.example.aria.ui.components.DebugSettingsSheet
 import com.example.aria.ui.components.HistoryList
+import com.example.aria.ui.components.VersionFooter
 import com.example.aria.ui.theme.AriaTheme
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +51,61 @@ class AssistantScreenTest {
         // find the node.
         composeRule.onNodeWithText("VOLUME_DOWN · VOICE").assertIsDisplayed()
         composeRule.onNodeWithText("OK").assertIsDisplayed()
+    }
+
+    @Test
+    fun historyRow_showsNeutralNotUnderstoodPill() {
+        composeRule.setContent {
+            AriaTheme {
+                HistoryList(
+                    records = listOf(
+                        CommandRecord(
+                            id = 2L,
+                            timestampMillis = 1_700_000_001_000L,
+                            rawSpeech = "Make me a sandwich",
+                            commandType = "UNKNOWN",
+                            status = AssistantStatus.NOT_UNDERSTOOD
+                        )
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("UNKNOWN").assertIsDisplayed()
+    }
+
+    @Test
+    fun versionFooter_formatsTheVersionProvidedByItsCallSite() {
+        composeRule.setContent {
+            AriaTheme { VersionFooter(versionName = "9.8.7-test") }
+        }
+
+        composeRule.onNodeWithText("Version 9.8.7-test").assertIsDisplayed()
+    }
+
+    @Test
+    fun developerSheetUsesTruthfulCurrentCopy() {
+        composeRule.setContent {
+            AriaTheme {
+                DebugSettingsSheet(
+                    debugMode = false,
+                    onDebugModeChanged = {},
+                    onClearHistory = {},
+                    onDismiss = {}
+                )
+            }
+        }
+
+        composeRule
+            .onNodeWithText(
+                "ARIA runs supported commands and reports the outcome in text or speech when available."
+            )
+            .assertExists()
+        composeRule
+            .onNodeWithText(
+                "ARIA 0.1.0 — Phase 3. Speech in, speech out; commands are not understood or executed yet."
+            )
+            .assertDoesNotExist()
     }
 
     @Test
