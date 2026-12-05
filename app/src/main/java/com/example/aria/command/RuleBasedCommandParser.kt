@@ -10,6 +10,10 @@ package com.example.aria.command
  * tested and reordered on its own.
  *
  * ── PRIORITY (and why) ───────────────────────────────────────────────────────
+ * Explicit note saves are a preflight before the command table: their remainder
+ * is preserved verbatim, apart from compound-tail checks for a second action.
+ * Read-note phrases match only as whole utterances.
+ *
  *  1. **Sound-mode with an explicit phone target** ("mute the phone") — must beat
  *     media muting, which shares the word "mute".
  *  2. **Specific settings** ("open wifi settings") — before generic settings and
@@ -54,6 +58,13 @@ class RuleBasedCommandParser : CommandParser {
 
         // Blank, or nothing but politeness ("please") → the contracted answer.
         if (text.isEmpty) return AssistantCommand.Unknown("")
+
+        // Explicit note intent owns its remainder before command rules inspect it.
+        // The ordinary compound-tail guard still rejects a second command there.
+        parseNotes(text)?.let { noteCommand ->
+            return parseCompoundTail(text) ?: noteCommand
+        }
+        if (isEmbeddedNoteMention(text)) return AssistantCommand.Unknown(rawText)
 
         // Each stage: first definitive answer wins.
         val command = parsPhoneSoundMode(text)
@@ -947,6 +958,25 @@ class RuleBasedCommandParser : CommandParser {
         return AssistantCommand.ConvertUnit(value, from, to)
     }
 
+    /** Detect unsupported embedded note wording without stealing a real command. */
+    private fun isEmbeddedNoteMention(text: NormalizedText): Boolean =
+        NOTE_EMBEDDED_MENTION.containsMatchIn(text.normalized)
+
+    /** Detect note intent while leaving storage and note text interpretation to the handler. */
+    private fun parseNotes(text: NormalizedText): AssistantCommand? {
+        if (text.normalized in NOTE_READ_PHRASES) return AssistantCommand.ReadNotes
+
+        // Use the trimmed original, not the normalized view: case, punctuation,
+        // and internal spacing are part of the note the user asked us to save.
+        val source = text.original
+        for (prefix in NOTE_SAVE_PREFIXES) {
+            val match = prefix.find(source) ?: continue
+            val noteText = source.substring(match.range.last + 1).trim()
+            if (noteText.isNotEmpty()) return AssistantCommand.SaveNote(noteText)
+        }
+        return null
+    }
+
     /** Normalize conversion wording without stripping decimal points or unit slashes. */
     private fun unitConversionMatchable(source: String): String =
         TextNormalizer.stripTrailingFillers(source)
@@ -977,6 +1007,18 @@ class RuleBasedCommandParser : CommandParser {
     }
 
     private companion object {
+        val NOTE_READ_PHRASES = setOf(
+            "read my notes",
+            "what are my notes",
+            "read my notes back"
+        )
+        val NOTE_EMBEDDED_MENTION = Regex("""\b(?:note\s+that|remember\s+that)\b""")
+        val NOTE_SAVE_PREFIXES = listOf(
+            Regex("""^take\s+a\s+note\s*:\s*""", RegexOption.IGNORE_CASE),
+            Regex("""^note\s+that(?=\s)""", RegexOption.IGNORE_CASE),
+            Regex("""^take\s+a\s+note(?=\s)""", RegexOption.IGNORE_CASE),
+            Regex("""^remember\s+that(?=\s)""", RegexOption.IGNORE_CASE)
+        )
         val UNIT_CONVERSION_FORWARD = Regex(
             """(?:convert\s+)?(-?\d+(?:\.\d+)?)\s+(.+?)\s+(?:to|in)\s+(.+)"""
         )

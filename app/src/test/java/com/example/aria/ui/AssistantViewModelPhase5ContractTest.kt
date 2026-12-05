@@ -29,6 +29,7 @@ import com.example.aria.actions.LaunchOutcome
 import com.example.aria.actions.LaunchSpec
 import com.example.aria.actions.MapsActionHandler
 import com.example.aria.actions.MediaActionHandler
+import com.example.aria.actions.NoteActionHandler
 import com.example.aria.actions.MediaKey
 import com.example.aria.actions.SettingsActionHandler
 import com.example.aria.actions.SettingsActions
@@ -43,6 +44,8 @@ import com.example.aria.command.RejectionReason
 import com.example.aria.command.RuleBasedCommandParser
 import com.example.aria.command.UnitType
 import com.example.aria.history.FakeHistoryStore
+import com.example.aria.notes.FakeNoteStore
+import com.example.aria.notes.NoteEntry
 import com.example.aria.permissions.MicrophonePermissionChecker
 import com.example.aria.voice.FakeSpeechRecognizerManager
 import com.example.aria.voice.FakeTextToSpeechManager
@@ -103,6 +106,8 @@ class AssistantViewModelPhase5ContractTest {
         AUTO_ROTATE_WRITE,
         SCREEN_TIMEOUT_WRITE,
         CONVERSION,
+        NOTE_SAVE,
+        NOTE_READ,
         WRITE_SETTINGS_NOT_GRANTED,
         WRITE_SETTINGS_REFUSED,
         FIXED_VOLUME_CHECK,
@@ -131,7 +136,8 @@ class AssistantViewModelPhase5ContractTest {
         val flashAvailable: Boolean = true,
         val torchCallbackAvailable: Boolean = true,
         val pendingSettingsAction: String? = null,
-        val launchOutcomes: List<LaunchOutcome> = emptyList()
+        val launchOutcomes: List<LaunchOutcome> = emptyList(),
+        val noteEntries: List<NoteEntry> = emptyList()
     )
 
     private data class Fixture(
@@ -141,6 +147,7 @@ class AssistantViewModelPhase5ContractTest {
         val speech: FakeSpeechRecognizerManager,
         val tts: FakeTextToSpeechManager,
         val history: FakeHistoryStore,
+        val notes: FakeNoteStore,
         val volume: FakeVolumeController,
         val ringer: FakeRingerController,
         val launcher: FakeLauncher,
@@ -265,6 +272,35 @@ class AssistantViewModelPhase5ContractTest {
             commandType = "CONVERT_UNIT",
             handler = "UnitConverterActionHandler",
             deviceEffect = ExpectedDeviceEffect.CONVERSION
+        ),
+        MatrixCase(
+            name = "note save is a local note-store append",
+            input = "note that buy milk and bread",
+            command = AssistantCommand.SaveNote("buy milk and bread"),
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Saved your note."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SAVE_NOTE",
+            handler = "NoteActionHandler",
+            deviceEffect = ExpectedDeviceEffect.NOTE_SAVE
+        ),
+        MatrixCase(
+            name = "note read lists the latest notes from local storage",
+            input = "read my notes",
+            command = AssistantCommand.ReadNotes,
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success(
+                "You have 3 notes. The latest three: 1. coffee 2. dentist 3. old reminder"
+            ),
+            status = AssistantStatus.SUCCESS,
+            commandType = "READ_NOTES",
+            handler = "NoteActionHandler",
+            deviceEffect = ExpectedDeviceEffect.NOTE_READ,
+            noteEntries = listOf(
+                NoteEntry(1L, 1_000L, "old reminder"),
+                NoteEntry(3L, 3_000L, "coffee"),
+                NoteEntry(2L, 2_000L, "dentist")
+            )
         ),
         // Owner-approved V1.2 Package 3 behavior supersedes V1.1's SUCCESS
         // mapping for new NotUnderstood results; the contract row pins TTS too.
@@ -765,6 +801,7 @@ class AssistantViewModelPhase5ContractTest {
         val speech = FakeSpeechRecognizerManager().apply { recognitionAvailable = true }
         val tts = FakeTextToSpeechManager(readyInitially = ttsReady)
         val history = FakeHistoryStore()
+        val notes = FakeNoteStore(stored = case.noteEntries.toMutableList())
         val volume = FakeVolumeController(
             fixed = case.volumeFixed,
             honoursChanges = case.volumeHonoursChanges
@@ -807,6 +844,7 @@ class AssistantViewModelPhase5ContractTest {
             connectivityHandler = ConnectivityActionHandler(launcher),
             deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
             conversionHandler = UnitConverterActionHandler(),
+            noteHandler = NoteActionHandler(notes, clockMillis = { 1_000L }),
             unknownHandler = UnknownActionHandler()
         )
         val executor = RecordingActionExecutor(delegate)
@@ -830,6 +868,7 @@ class AssistantViewModelPhase5ContractTest {
             speech = speech,
             tts = tts,
             history = history,
+            notes = notes,
             volume = volume,
             ringer = ringer,
             launcher = launcher,
@@ -852,6 +891,13 @@ class AssistantViewModelPhase5ContractTest {
             }
             InputSource.TEXT -> viewModel.onSubmitTextInput(input)
         }
+    }
+
+    private fun assertNoNonNoteEffects(fixture: Fixture, context: String) {
+        assertNoMutatingActionEffects(fixture, context)
+        assertTrue("$context battery port", fixture.battery.calls.isEmpty())
+        assertTrue("$context network port", fixture.network.calls.isEmpty())
+        assertTrue("$context clock port", fixture.clock.calls.isEmpty())
     }
 
     private fun assertDeviceEffects(effect: ExpectedDeviceEffect, fixture: Fixture, context: String) {
@@ -945,6 +991,18 @@ class AssistantViewModelPhase5ContractTest {
                 assertTrue("$context battery port", fixture.battery.calls.isEmpty())
                 assertTrue("$context network port", fixture.network.calls.isEmpty())
                 assertTrue("$context clock port", fixture.clock.calls.isEmpty())
+            }
+            ExpectedDeviceEffect.NOTE_SAVE -> {
+                val saved = NoteEntry(1_000L, 1_000L, "buy milk and bread")
+                assertEquals("$context appended note", listOf(saved), fixture.notes.appended)
+                assertEquals("$context persisted note", listOf(saved), fixture.notes.stored)
+                assertEquals("$context did not read notes", 0, fixture.notes.readCalls)
+                assertNoNonNoteEffects(fixture, context)
+            }
+            ExpectedDeviceEffect.NOTE_READ -> {
+                assertEquals("$context read notes once", 1, fixture.notes.readCalls)
+                assertEquals("$context did not append", emptyList<NoteEntry>(), fixture.notes.appended)
+                assertNoNonNoteEffects(fixture, context)
             }
             ExpectedDeviceEffect.BATTERY_STATUS -> {
                 assertEquals(listOf("level", "isCharging"), fixture.battery.calls)

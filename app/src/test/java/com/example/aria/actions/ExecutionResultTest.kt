@@ -125,6 +125,8 @@ class ExecutionResultTest {
         assertEquals("NETWORK_STATUS", CommandTypeNaming.toUpperSnakeCase("NetworkStatus"))
         assertEquals("CURRENT_TIME", CommandTypeNaming.toUpperSnakeCase("CurrentTime"))
         assertEquals("CURRENT_DATE", CommandTypeNaming.toUpperSnakeCase("CurrentDate"))
+        assertEquals("save note id", "SAVE_NOTE", CommandTypeNaming.toUpperSnakeCase("SaveNote"))
+        assertEquals("read notes id", "READ_NOTES", CommandTypeNaming.toUpperSnakeCase("ReadNotes"))
         assertEquals("UNKNOWN", CommandTypeNaming.toUpperSnakeCase("Unknown"))
     }
 
@@ -201,6 +203,16 @@ class ExecutionResultTest {
             "UnitConverterActionHandler",
             HandlerNames.forCommand(AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT))
         )
+        assertEquals(
+            "save note handler",
+            "NoteActionHandler",
+            HandlerNames.forCommand(AssistantCommand.SaveNote("note"))
+        )
+        assertEquals(
+            "read notes handler",
+            "NoteActionHandler",
+            HandlerNames.forCommand(AssistantCommand.ReadNotes)
+        )
         assertEquals("UnknownActionHandler", HandlerNames.forCommand(AssistantCommand.Unknown("blah")))
     }
 
@@ -254,6 +266,9 @@ class ExecutionResultTest {
             "ARIA needs Write Settings access to change screen settings.",
             ActionMessages.WRITE_SETTINGS_REQUIRED
         )
+        assertEquals("note success wording", "Saved your note.", ActionMessages.NOTE_SAVED)
+        assertEquals("note failure wording", "Could not save your note.", ActionMessages.NOTE_SAVE_FAILED)
+        assertEquals("empty notes wording", "You have no notes yet.", ActionMessages.NO_NOTES_YET)
     }
 
     @Test
@@ -311,6 +326,8 @@ class ExecutionResultTest {
         AssistantCommand.SetAutoRotateEnabled(true),
         AssistantCommand.SetScreenTimeout(300_000),
         AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
+        AssistantCommand.SaveNote("note"),
+        AssistantCommand.ReadNotes,
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE),
         AssistantCommand.Rejected(RejectionReason.VOLUME_OUT_OF_RANGE)

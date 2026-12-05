@@ -14,4 +14,7 @@
         them asking, which is not a decision a debug log should make for them.
     -->
     <exclude domain="file" path="history.json" />
+    <!-- PHASE 13 Package 3: note data, including an interrupted-write temp, stays local. -->
+    <exclude domain="file" path="notes.json" />
+    <exclude domain="file" path="notes.json.tmp" />
 </full-backup-content>

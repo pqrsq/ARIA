@@ -34,6 +34,7 @@ object HandlerNames {
     private const val CONNECTIVITY = "ConnectivityActionHandler"
     private const val DEVICE_SETTINGS = "DeviceSettingsActionHandler"
     private const val CONVERSION = "UnitConverterActionHandler"
+    private const val NOTES = "NoteActionHandler"
     private const val UNKNOWN = "UnknownActionHandler"
 
     /** The handler that will serve [command]. */
@@ -86,6 +87,9 @@ object HandlerNames {
 
         is AssistantCommand.ConvertUnit -> CONVERSION
 
+        is AssistantCommand.SaveNote,
+        AssistantCommand.ReadNotes -> NOTES
+
         is AssistantCommand.Unknown,
         is AssistantCommand.Rejected -> UNKNOWN
     }
@@ -93,6 +97,6 @@ object HandlerNames {
     /** Every label this object can produce; used by tests and the docs. */
     val ALL: List<String> = listOf(
         VOLUME, SOUND_MODE, MEDIA, MAPS, APP, SETTINGS,
-        DEVICE_STATUS, TORCH, ALARM, CONNECTIVITY, DEVICE_SETTINGS, CONVERSION, UNKNOWN
+        DEVICE_STATUS, TORCH, ALARM, CONNECTIVITY, DEVICE_SETTINGS, CONVERSION, NOTES, UNKNOWN
     )
 }
