@@ -8,11 +8,14 @@ import com.example.aria.actions.AlarmActionHandler
 import com.example.aria.actions.AndroidActionExecutor
 import com.example.aria.actions.AppActionHandler
 import com.example.aria.actions.AppEntry
+import com.example.aria.actions.CallActionHandler
 import com.example.aria.actions.ConnectivityActionHandler
+import com.example.aria.actions.ContactMatch
 import com.example.aria.actions.DeviceSettingsActionHandler
 import com.example.aria.actions.ExecutionResult
 import com.example.aria.actions.DeviceStatusActionHandler
 import com.example.aria.actions.FakeBatteryProvider
+import com.example.aria.actions.FakeContactsProvider
 import com.example.aria.actions.FakeClockProvider
 import com.example.aria.actions.FakeInstalledAppsProvider
 import com.example.aria.actions.FakeLauncher
@@ -20,6 +23,8 @@ import com.example.aria.actions.FakeMediaKeyController
 import com.example.aria.actions.FakeNetworkProvider
 import com.example.aria.actions.FakePolicyAccessChecker
 import com.example.aria.actions.FakeRingerController
+import com.example.aria.actions.FakeRuntimePermissionChecker
+import com.example.aria.actions.FakeSmsController
 import com.example.aria.actions.FakeSystemSettingsController
 import com.example.aria.actions.FakeTorchController
 import com.example.aria.actions.FakeVolumeController
@@ -33,6 +38,7 @@ import com.example.aria.actions.NoteActionHandler
 import com.example.aria.actions.MediaKey
 import com.example.aria.actions.SettingsActionHandler
 import com.example.aria.actions.SettingsActions
+import com.example.aria.actions.SmsActionHandler
 import com.example.aria.actions.SoundModeActionHandler
 import com.example.aria.actions.TorchActionHandler
 import com.example.aria.actions.UnitConverterActionHandler
@@ -66,7 +72,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Contract matrix introduced in V1.1 Phase 5 and extended for V1.2 Packages 1–3.
+ * Contract matrix introduced in V1.1 Phase 5 and extended through V1.3 Package 4.
  * The parser and action ports are injected so it exercises the real ViewModel →
  * executor → handler → history/TTS path without Android system services.
  */
@@ -108,6 +114,8 @@ class AssistantViewModelPhase5ContractTest {
         CONVERSION,
         NOTE_SAVE,
         NOTE_READ,
+        CALL_CONTACT,
+        SEND_MESSAGE,
         WRITE_SETTINGS_NOT_GRANTED,
         WRITE_SETTINGS_REFUSED,
         FIXED_VOLUME_CHECK,
@@ -137,7 +145,8 @@ class AssistantViewModelPhase5ContractTest {
         val torchCallbackAvailable: Boolean = true,
         val pendingSettingsAction: String? = null,
         val launchOutcomes: List<LaunchOutcome> = emptyList(),
-        val noteEntries: List<NoteEntry> = emptyList()
+        val noteEntries: List<NoteEntry> = emptyList(),
+        val contactMatches: List<ContactMatch> = emptyList()
     )
 
     private data class Fixture(
@@ -148,6 +157,9 @@ class AssistantViewModelPhase5ContractTest {
         val tts: FakeTextToSpeechManager,
         val history: FakeHistoryStore,
         val notes: FakeNoteStore,
+        val contacts: FakeContactsProvider,
+        val sms: FakeSmsController,
+        val runtimePermissions: FakeRuntimePermissionChecker,
         val volume: FakeVolumeController,
         val ringer: FakeRingerController,
         val launcher: FakeLauncher,
@@ -301,6 +313,30 @@ class AssistantViewModelPhase5ContractTest {
                 NoteEntry(3L, 3_000L, "coffee"),
                 NoteEntry(2L, 2_000L, "dentist")
             )
+        ),
+        MatrixCase(
+            name = "call resolves one contact and dispatches the dial intent",
+            input = "call Alex",
+            command = AssistantCommand.CallContact("Alex"),
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Calling Alex."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "CALL_CONTACT",
+            handler = "CallActionHandler",
+            deviceEffect = ExpectedDeviceEffect.CALL_CONTACT,
+            contactMatches = listOf(ContactMatch("Alex", "5550100"))
+        ),
+        MatrixCase(
+            name = "SMS dispatch uses the message and selected contact",
+            input = "text Alex Hello there.",
+            command = AssistantCommand.SendMessage("Alex", "Hello there."),
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Sent your message to Alex."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "SEND_MESSAGE",
+            handler = "SmsActionHandler",
+            deviceEffect = ExpectedDeviceEffect.SEND_MESSAGE,
+            contactMatches = listOf(ContactMatch("Alex", "5550100"))
         ),
         // Owner-approved V1.2 Package 3 behavior supersedes V1.1's SUCCESS
         // mapping for new NotUnderstood results; the contract row pins TTS too.
@@ -802,6 +838,9 @@ class AssistantViewModelPhase5ContractTest {
         val tts = FakeTextToSpeechManager(readyInitially = ttsReady)
         val history = FakeHistoryStore()
         val notes = FakeNoteStore(stored = case.noteEntries.toMutableList())
+        val contacts = FakeContactsProvider(case.contactMatches)
+        val sms = FakeSmsController()
+        val runtimePermissions = FakeRuntimePermissionChecker()
         val volume = FakeVolumeController(
             fixed = case.volumeFixed,
             honoursChanges = case.volumeHonoursChanges
@@ -845,6 +884,8 @@ class AssistantViewModelPhase5ContractTest {
             deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
             conversionHandler = UnitConverterActionHandler(),
             noteHandler = NoteActionHandler(notes, clockMillis = { 1_000L }),
+            callHandler = CallActionHandler(contacts, launcher, runtimePermissions),
+            smsHandler = SmsActionHandler(contacts, sms, runtimePermissions),
             unknownHandler = UnknownActionHandler()
         )
         val executor = RecordingActionExecutor(delegate)
@@ -869,6 +910,9 @@ class AssistantViewModelPhase5ContractTest {
             tts = tts,
             history = history,
             notes = notes,
+            contacts = contacts,
+            sms = sms,
+            runtimePermissions = runtimePermissions,
             volume = volume,
             ringer = ringer,
             launcher = launcher,
@@ -1003,6 +1047,56 @@ class AssistantViewModelPhase5ContractTest {
                 assertEquals("$context read notes once", 1, fixture.notes.readCalls)
                 assertEquals("$context did not append", emptyList<NoteEntry>(), fixture.notes.appended)
                 assertNoNonNoteEffects(fixture, context)
+            }
+            ExpectedDeviceEffect.CALL_CONTACT -> {
+                assertEquals("$context contact query", listOf("Alex"), fixture.contacts.queries)
+                assertEquals(
+                    "$context permission checks",
+                    listOf("READ_CONTACTS", "CALL_PHONE"),
+                    fixture.runtimePermissions.checks
+                )
+                assertEquals(
+                    "$context dial request",
+                    listOf(LaunchSpec.Call("5550100")),
+                    fixture.launcher.launched
+                )
+                assertTrue("$context no SMS dispatch", fixture.sms.sent.isEmpty())
+                assertTrue("$context volume port", fixture.volume.calls.isEmpty())
+                assertNoOtherActionEffects(
+                    fixture,
+                    context,
+                    allowLauncher = true,
+                    allowContacts = true,
+                    allowRuntimePermissionChecks = true
+                )
+                assertTrue("$context battery port", fixture.battery.calls.isEmpty())
+                assertTrue("$context network port", fixture.network.calls.isEmpty())
+                assertTrue("$context clock port", fixture.clock.calls.isEmpty())
+            }
+            ExpectedDeviceEffect.SEND_MESSAGE -> {
+                assertEquals("$context contact query", listOf("Alex"), fixture.contacts.queries)
+                assertEquals(
+                    "$context permission checks",
+                    listOf("READ_CONTACTS", "SEND_SMS"),
+                    fixture.runtimePermissions.checks
+                )
+                assertTrue("$context no call launch", fixture.launcher.launched.isEmpty())
+                assertEquals(
+                    "$context SMS dispatch",
+                    listOf(FakeSmsController.SentMessage("5550100", "Hello there.")),
+                    fixture.sms.sent
+                )
+                assertTrue("$context volume port", fixture.volume.calls.isEmpty())
+                assertNoOtherActionEffects(
+                    fixture,
+                    context,
+                    allowContacts = true,
+                    allowSms = true,
+                    allowRuntimePermissionChecks = true
+                )
+                assertTrue("$context battery port", fixture.battery.calls.isEmpty())
+                assertTrue("$context network port", fixture.network.calls.isEmpty())
+                assertTrue("$context clock port", fixture.clock.calls.isEmpty())
             }
             ExpectedDeviceEffect.BATTERY_STATUS -> {
                 assertEquals(listOf("level", "isCharging"), fixture.battery.calls)
@@ -1162,7 +1256,10 @@ class AssistantViewModelPhase5ContractTest {
         allowLauncher: Boolean = false,
         allowTorch: Boolean = false,
         allowSystemSettings: Boolean = false,
-        allowWriteSettingsCheck: Boolean = false
+        allowWriteSettingsCheck: Boolean = false,
+        allowContacts: Boolean = false,
+        allowSms: Boolean = false,
+        allowRuntimePermissionChecks: Boolean = false
     ) {
         assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
         assertTrue("$context media port", fixture.keys.presses.isEmpty())
@@ -1170,6 +1267,11 @@ class AssistantViewModelPhase5ContractTest {
         if (!allowTorch) assertTrue("$context torch port", fixture.torch.requests.isEmpty())
         if (!allowSystemSettings) assertTrue("$context Settings.System port", fixture.systemSettings.calls.isEmpty())
         if (!allowWriteSettingsCheck) assertEquals("$context WRITE_SETTINGS checker", 0, fixture.writeSettings.checkCount)
+        if (!allowContacts) assertTrue("$context contacts provider", fixture.contacts.queries.isEmpty())
+        if (!allowSms) assertTrue("$context SMS controller", fixture.sms.sent.isEmpty())
+        if (!allowRuntimePermissionChecks) {
+            assertTrue("$context runtime permissions", fixture.runtimePermissions.checks.isEmpty())
+        }
         assertEquals("$context app lookup", 0, fixture.apps.queryCount)
     }
 

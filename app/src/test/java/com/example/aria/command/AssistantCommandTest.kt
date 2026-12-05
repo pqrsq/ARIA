@@ -105,6 +105,16 @@ class AssistantCommandTest {
     }
 
     @Test
+    fun `call and message commands have stable display names`() {
+        assertEquals("call display name", "Call Sam", AssistantCommand.CallContact("Sam").displayName)
+        assertEquals(
+            "message display name",
+            "Text Sam",
+            AssistantCommand.SendMessage("Sam", "private text").displayName
+        )
+    }
+
+    @Test
     fun `unknown command has a neutral display name and keeps the raw text`() {
         val command = AssistantCommand.Unknown("do the thing with the stuff")
 
@@ -156,12 +166,14 @@ class AssistantCommandTest {
             AssistantCommand.ConvertUnit(5.5, UnitType.METER, UnitType.FOOT),
             AssistantCommand.SaveNote("x"),
             AssistantCommand.ReadNotes,
+            AssistantCommand.CallContact("x"),
+            AssistantCommand.SendMessage("x", "y"),
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
 
-        // 33 V1.2 commands, four V1.3 status queries, and three V1.3 Package 2–3 commands.
-        assertEquals("The model contains all 40 command types", 40, all.size)
+        // 33 V1.2 commands, four V1.3 status queries, and five V1.3 Package 2–4 commands.
+        assertEquals("The model contains all 42 command types", 42, all.size)
         all.forEach { command ->
             assertTrue(
                 "Blank display name for ${command::class.simpleName}",
@@ -324,6 +336,7 @@ class AssistantCommandTest {
             AssistantCommand.SetAutoRotateEnabled(true), AssistantCommand.SetScreenTimeout(300_000),
             AssistantCommand.ConvertUnit(5.5, UnitType.METER, UnitType.FOOT),
             AssistantCommand.SaveNote("x"), AssistantCommand.ReadNotes,
+            AssistantCommand.CallContact("x"), AssistantCommand.SendMessage("x", "y"),
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
@@ -331,10 +344,10 @@ class AssistantCommandTest {
         val categories = all.map { it.category() }.toSet()
 
         assertEquals(
-            "Expected V1.2 capabilities, V1.3 status, unit conversion, and notes categories",
+            "Expected V1.2 capabilities, V1.3 status, conversion, notes, and communication categories",
             setOf(
                 "Media", "Volume", "Sound mode", "Maps", "App", "Settings",
-                "Device capabilities", "Device status", "Unit conversion", "Notes", "Fallback"
+                "Device capabilities", "Device status", "Unit conversion", "Notes", "Communication", "Fallback"
             ),
             categories
         )
@@ -385,6 +398,9 @@ class AssistantCommandTest {
 
         is AssistantCommand.SaveNote,
         AssistantCommand.ReadNotes -> "Notes"
+
+        is AssistantCommand.CallContact,
+        is AssistantCommand.SendMessage -> "Communication"
 
         is AssistantCommand.SetTorch,
         is AssistantCommand.SetAlarm,

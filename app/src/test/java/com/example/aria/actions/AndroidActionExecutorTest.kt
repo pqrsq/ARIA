@@ -38,6 +38,11 @@ class AndroidActionExecutorTest {
     private val conversionHandler = UnitConverterActionHandler()
     private val noteStore = FakeNoteStore()
     private val noteHandler = NoteActionHandler(noteStore, clockMillis = { 1_000L })
+    private val contacts = FakeContactsProvider(listOf(ContactMatch("Alex", "5550100")))
+    private val sms = FakeSmsController()
+    private val runtimePermissions = FakeRuntimePermissionChecker()
+    private val callHandler = CallActionHandler(contacts, launcher, runtimePermissions)
+    private val smsHandler = SmsActionHandler(contacts, sms, runtimePermissions)
 
     private fun executor() = AndroidActionExecutor(
         volumeHandler = VolumeActionHandler(volume),
@@ -53,6 +58,8 @@ class AndroidActionExecutorTest {
         deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
         conversionHandler = conversionHandler,
         noteHandler = noteHandler,
+        callHandler = callHandler,
+        smsHandler = smsHandler,
         unknownHandler = UnknownActionHandler()
     )
 
@@ -169,6 +176,35 @@ class AndroidActionExecutorTest {
     }
 
     @Test
+    fun `call and SMS commands reach only their communication ports`() = runTest {
+        val call = executor().execute(AssistantCommand.CallContact("Alex"))
+        val message = executor().execute(AssistantCommand.SendMessage("Alex", "Hello there"))
+
+        assertEquals("call result", ExecutionResult.Success("Calling Alex."), call)
+        assertEquals("message result", ExecutionResult.Success("Sent your message to Alex."), message)
+        assertEquals("call uses the dial launcher", listOf(LaunchSpec.Call("5550100")), launcher.launched)
+        assertEquals(
+            "message is dispatched through SMS",
+            listOf(FakeSmsController.SentMessage("5550100", "Hello there")),
+            sms.sent
+        )
+        assertEquals(
+            "each command checks only its required permissions",
+            listOf("READ_CONTACTS", "CALL_PHONE", "READ_CONTACTS", "SEND_SMS"),
+            runtimePermissions.checks
+        )
+        assertTrue("no volume action", volume.calls.isEmpty())
+        assertTrue("no ringer action", ringer.requestedModes.isEmpty())
+        assertTrue("no media action", keys.presses.isEmpty())
+        assertTrue("no torch action", torch.requests.isEmpty())
+        assertTrue("no settings action", systemSettings.calls.isEmpty())
+        assertEquals("no app lookup", 0, apps.queryCount)
+        assertTrue("no battery read", battery.calls.isEmpty())
+        assertTrue("no network read", network.calls.isEmpty())
+        assertTrue("no device clock read", clock.calls.isEmpty())
+    }
+
+    @Test
     fun `torch commands reach only the torch controller`() = runTest {
         executor().execute(AssistantCommand.SetTorch(true))
 
@@ -272,6 +308,16 @@ class AndroidActionExecutorTest {
             deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
             conversionHandler = UnitConverterActionHandler(),
             noteHandler = NoteActionHandler(FakeNoteStore(), clockMillis = { 1_000L }),
+            callHandler = CallActionHandler(
+                FakeContactsProvider(),
+                launcher,
+                FakeRuntimePermissionChecker()
+            ),
+            smsHandler = SmsActionHandler(
+                FakeContactsProvider(),
+                FakeSmsController(),
+                FakeRuntimePermissionChecker()
+            ),
             unknownHandler = UnknownActionHandler()
         )
 
@@ -340,6 +386,8 @@ class AndroidActionExecutorTest {
         AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
         AssistantCommand.SaveNote("note"),
         AssistantCommand.ReadNotes,
+        AssistantCommand.CallContact("Alex"),
+        AssistantCommand.SendMessage("Alex", "Hello"),
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(com.example.aria.command.RejectionReason.COMPOUND_SENTENCE)
     )

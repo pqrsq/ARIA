@@ -127,6 +127,8 @@ class ExecutionResultTest {
         assertEquals("CURRENT_DATE", CommandTypeNaming.toUpperSnakeCase("CurrentDate"))
         assertEquals("save note id", "SAVE_NOTE", CommandTypeNaming.toUpperSnakeCase("SaveNote"))
         assertEquals("read notes id", "READ_NOTES", CommandTypeNaming.toUpperSnakeCase("ReadNotes"))
+        assertEquals("call contact id", "CALL_CONTACT", CommandTypeNaming.toUpperSnakeCase("CallContact"))
+        assertEquals("send message id", "SEND_MESSAGE", CommandTypeNaming.toUpperSnakeCase("SendMessage"))
         assertEquals("UNKNOWN", CommandTypeNaming.toUpperSnakeCase("Unknown"))
     }
 
@@ -213,6 +215,16 @@ class ExecutionResultTest {
             "NoteActionHandler",
             HandlerNames.forCommand(AssistantCommand.ReadNotes)
         )
+        assertEquals(
+            "call contact handler",
+            "CallActionHandler",
+            HandlerNames.forCommand(AssistantCommand.CallContact("Alex"))
+        )
+        assertEquals(
+            "send message handler",
+            "SmsActionHandler",
+            HandlerNames.forCommand(AssistantCommand.SendMessage("Alex", "Hello"))
+        )
         assertEquals("UnknownActionHandler", HandlerNames.forCommand(AssistantCommand.Unknown("blah")))
     }
 
@@ -233,6 +245,11 @@ class ExecutionResultTest {
             SettingsActions.MANAGE_WRITE_SETTINGS
         )
         assertEquals("android.settings.LOCATION_SOURCE_SETTINGS", SettingsActions.LOCATION)
+        assertEquals(
+            "app details settings action",
+            "android.settings.APPLICATION_DETAILS_SETTINGS",
+            SettingsActions.APPLICATION_DETAILS_SETTINGS
+        )
     }
 
     @Test
@@ -269,6 +286,33 @@ class ExecutionResultTest {
         assertEquals("note success wording", "Saved your note.", ActionMessages.NOTE_SAVED)
         assertEquals("note failure wording", "Could not save your note.", ActionMessages.NOTE_SAVE_FAILED)
         assertEquals("empty notes wording", "You have no notes yet.", ActionMessages.NO_NOTES_YET)
+        assertEquals(
+            "ambiguous contact wording",
+            "Several contacts match \"Alex\". Please say the full name.",
+            ActionMessages.ambiguousContact("Alex")
+        )
+        assertEquals(
+            "not-found contact wording",
+            "I couldn't find a contact named \"Alex\".",
+            ActionMessages.contactNotFound("Alex")
+        )
+        assertEquals("call success wording", "Calling Alex.", ActionMessages.callingContact("Alex"))
+        assertEquals("SMS success wording", "Sent your message to Alex.", ActionMessages.messageSent("Alex"))
+        assertEquals(
+            "READ_CONTACTS missing wording",
+            "ARIA needs Contacts access to look up a contact.",
+            ActionMessages.READ_CONTACTS_REQUIRED
+        )
+        assertEquals(
+            "CALL_PHONE missing wording",
+            "ARIA needs Phone permission to place this call.",
+            ActionMessages.CALL_PHONE_REQUIRED
+        )
+        assertEquals(
+            "SEND_SMS missing wording",
+            "ARIA needs SMS permission to send this message.",
+            ActionMessages.SEND_SMS_REQUIRED
+        )
     }
 
     @Test
@@ -328,6 +372,8 @@ class ExecutionResultTest {
         AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
         AssistantCommand.SaveNote("note"),
         AssistantCommand.ReadNotes,
+        AssistantCommand.CallContact("Alex"),
+        AssistantCommand.SendMessage("Alex", "Hello"),
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE),
         AssistantCommand.Rejected(RejectionReason.VOLUME_OUT_OF_RANGE)

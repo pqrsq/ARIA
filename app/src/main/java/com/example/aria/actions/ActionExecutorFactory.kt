@@ -2,6 +2,7 @@ package com.example.aria.actions
 
 import android.content.Context
 import com.example.aria.notes.FileNoteStore
+import com.example.aria.permissions.AndroidRuntimePermissionChecker
 import com.example.aria.permissions.DndAccessChecker
 import com.example.aria.permissions.WriteSettingsAccessChecker
 
@@ -34,6 +35,9 @@ fun createAndroidActionExecutor(context: Context): AndroidActionExecutor {
     val torch = AndroidTorchController(context)
     val systemSettings = AndroidSystemSettingsController(context)
     val writeSettings = WriteSettingsAccessChecker.create(context)
+    val contacts = AndroidContactsProvider(context)
+    val runtimePermissions = AndroidRuntimePermissionChecker(context)
+    val sms = AndroidSmsController(context)
 
     return AndroidActionExecutor(
         volumeHandler = VolumeActionHandler(AndroidAudioVolumeController(context)),
@@ -58,6 +62,16 @@ fun createAndroidActionExecutor(context: Context): AndroidActionExecutor {
         noteHandler = NoteActionHandler(
             noteStore = FileNoteStore(directory = context.filesDir),
             clockMillis = { System.currentTimeMillis() }
+        ),
+        callHandler = CallActionHandler(
+            contacts = contacts,
+            launcher = launcher,
+            permissions = runtimePermissions
+        ),
+        smsHandler = SmsActionHandler(
+            contacts = contacts,
+            sms = sms,
+            permissions = runtimePermissions
         ),
         unknownHandler = UnknownActionHandler()
     )
