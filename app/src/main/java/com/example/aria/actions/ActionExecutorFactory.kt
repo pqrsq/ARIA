@@ -53,6 +53,7 @@ fun createAndroidActionExecutor(context: Context): AndroidActionExecutor {
         alarmHandler = AlarmActionHandler(launcher),
         connectivityHandler = ConnectivityActionHandler(launcher),
         deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+        conversionHandler = UnitConverterActionHandler(),
         unknownHandler = UnknownActionHandler()
     )
 }

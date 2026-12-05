@@ -28,9 +28,11 @@ package com.example.aria.command
  * 10. **Volume** — level-changing phrases.
  * 11. **Music** (transport, then play).
  * 12. **Device status** — exact whole-utterance queries only.
- * 13. **Capability compound guard** — reject recognized capability heads
+ * 13. **Unit conversion** — exact whole-utterance requests; this stage only
+ *     resolves a numeric value and two known units into a typed command.
+ * 14. **Capability compound guard** — reject recognized capability heads
  *     when the utterance also requests a second action.
- * 14. **Fallback** — [AssistantCommand.Unknown].
+ * 15. **Fallback** — [AssistantCommand.Unknown].
  *
  * Priority is not used to paper over sloppy patterns: every rule additionally
  * demands a strict shape (anchor + required tail), so an unrelated sentence that
@@ -67,6 +69,7 @@ class RuleBasedCommandParser : CommandParser {
             ?: parseMusicTransport(text)
             ?: parsePlayMusic(text)
             ?: parseDeviceStatus(text)
+            ?: parseUnitConversion(text)
             // Capability commands stay whole-utterance rules. This fallback only
             // detects a recognizable compound and returns Rejected, never a head
             // command for partial execution.
@@ -909,6 +912,53 @@ class RuleBasedCommandParser : CommandParser {
         return AssistantCommand.PlayMusic(trimmed)
     }
 
+    /**
+     * Parse only the contracted whole-utterance conversion shapes. The captured
+     * value is parsed as a number, but no unit calculation is performed here.
+     */
+    private fun parseUnitConversion(text: NormalizedText): AssistantCommand? {
+        val phrase = unitConversionMatchable(text.entitySource)
+        UNIT_CONVERSION_FORWARD.matchEntire(phrase)?.let { match ->
+            return createConversionCommand(
+                rawValue = match.groupValues[1],
+                rawFrom = match.groupValues[2],
+                rawTo = match.groupValues[3]
+            )
+        }
+
+        UNIT_CONVERSION_HOW_MANY.matchEntire(phrase)?.let { match ->
+            return createConversionCommand(
+                rawValue = match.groupValues[2],
+                rawFrom = match.groupValues[3],
+                rawTo = match.groupValues[1]
+            )
+        }
+        return null
+    }
+
+    private fun createConversionCommand(
+        rawValue: String,
+        rawFrom: String,
+        rawTo: String
+    ): AssistantCommand.ConvertUnit? {
+        val value = rawValue.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+        val from = UnitType.fromAlias(rawFrom) ?: return null
+        val to = UnitType.fromAlias(rawTo) ?: return null
+        return AssistantCommand.ConvertUnit(value, from, to)
+    }
+
+    /** Normalize conversion wording without stripping decimal points or unit slashes. */
+    private fun unitConversionMatchable(source: String): String =
+        TextNormalizer.stripTrailingFillers(source)
+            .lowercase()
+            .trimEnd { it in TextNormalizer.PUNCTUATION }
+            .map { character ->
+                if (character in TextNormalizer.PUNCTUATION && character != '.') ' ' else character
+            }
+            .joinToString("")
+            .replace(WHITESPACE, " ")
+            .trim()
+
     /** Exact whole-utterance anchors for read-only V1.3 status questions. */
     private fun parseDeviceStatus(text: NormalizedText): AssistantCommand? = when (text.normalized) {
         "how much battery do i have",
@@ -927,6 +977,12 @@ class RuleBasedCommandParser : CommandParser {
     }
 
     private companion object {
+        val UNIT_CONVERSION_FORWARD = Regex(
+            """(?:convert\s+)?(-?\d+(?:\.\d+)?)\s+(.+?)\s+(?:to|in)\s+(.+)"""
+        )
+        val UNIT_CONVERSION_HOW_MANY = Regex(
+            """how many\s+(.+?)\s+is\s+(-?\d+(?:\.\d+)?)\s+(.+)"""
+        )
         val WHITESPACE = Regex("\\s+")
 
         /** Words that can never be an entity on their own. */

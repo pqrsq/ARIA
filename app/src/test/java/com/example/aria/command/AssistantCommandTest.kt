@@ -83,6 +83,14 @@ class AssistantCommandTest {
     }
 
     @Test
+    fun `unit conversion command has a readable display name`() {
+        assertEquals(
+            "Convert 5.5 meters to feet",
+            AssistantCommand.ConvertUnit(5.5, UnitType.METER, UnitType.FOOT).displayName
+        )
+    }
+
+    @Test
     fun `unknown command has a neutral display name and keeps the raw text`() {
         val command = AssistantCommand.Unknown("do the thing with the stuff")
 
@@ -131,12 +139,13 @@ class AssistantCommandTest {
             AssistantCommand.AdjustBrightness(BrightnessDirection.UP),
             AssistantCommand.SetAutoRotateEnabled(true),
             AssistantCommand.SetScreenTimeout(300_000),
+            AssistantCommand.ConvertUnit(5.5, UnitType.METER, UnitType.FOOT),
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
 
-        // The V1.2 command inventory contributes 33 command types; V1.3 adds four status queries.
-        assertEquals("The model contains all 37 command types", 37, all.size)
+        // 33 V1.2 commands, four V1.3 status queries, and this conversion command.
+        assertEquals("The model contains all 38 command types", 38, all.size)
         all.forEach { command ->
             assertTrue(
                 "Blank display name for ${command::class.simpleName}",
@@ -161,6 +170,14 @@ class AssistantCommandTest {
         assertNotEquals(
             AssistantCommand.NavigateTo("Rome"),
             AssistantCommand.NavigateTo("Milan")
+        )
+        assertEquals(
+            AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
+            AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT)
+        )
+        assertNotEquals(
+            AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
+            AssistantCommand.ConvertUnit(6.0, UnitType.METER, UnitType.FOOT)
         )
     }
 
@@ -289,6 +306,7 @@ class AssistantCommandTest {
             AssistantCommand.SetBrightness(50),
             AssistantCommand.AdjustBrightness(BrightnessDirection.UP),
             AssistantCommand.SetAutoRotateEnabled(true), AssistantCommand.SetScreenTimeout(300_000),
+            AssistantCommand.ConvertUnit(5.5, UnitType.METER, UnitType.FOOT),
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
@@ -296,10 +314,10 @@ class AssistantCommandTest {
         val categories = all.map { it.category() }.toSet()
 
         assertEquals(
-            "Expected V1.2 capabilities and V1.3 status categories",
+            "Expected V1.2 capabilities, V1.3 status, and unit conversion categories",
             setOf(
                 "Media", "Volume", "Sound mode", "Maps", "App", "Settings",
-                "Device capabilities", "Device status", "Fallback"
+                "Device capabilities", "Device status", "Unit conversion", "Fallback"
             ),
             categories
         )
@@ -345,6 +363,8 @@ class AssistantCommandTest {
         AssistantCommand.NetworkStatus,
         AssistantCommand.CurrentTime,
         AssistantCommand.CurrentDate -> "Device status"
+
+        is AssistantCommand.ConvertUnit -> "Unit conversion"
 
         is AssistantCommand.SetTorch,
         is AssistantCommand.SetAlarm,
