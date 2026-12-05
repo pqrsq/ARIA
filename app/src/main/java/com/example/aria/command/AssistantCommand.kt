@@ -344,6 +344,25 @@ sealed interface AssistantCommand {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // V1.3 PACKAGE 2 — pure unit conversion
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Describe a conversion request; calculation belongs to the action handler. */
+    data class ConvertUnit(
+        val value: Double,
+        val from: UnitType,
+        val to: UnitType
+    ) : AssistantCommand {
+        init {
+            require(value.isFinite()) { "Conversion value must be finite, was $value" }
+        }
+
+        override val displayName: String
+            get() = "Convert ${value.toString().removeSuffix(".0")} " +
+                "${from.labelFor(value)} to ${to.pluralLabel}"
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // FALLBACK
     // ─────────────────────────────────────────────────────────────────────────
 

@@ -308,6 +308,77 @@ class RuleBasedCommandParserTest {
         ).forEach { assertUnknown(it) }
     }
 
+    // --- V1.3 Package 2 unit conversion -------------------------------------
+
+    @Test
+    fun `unit conversion recognizes each whole utterance form`() {
+        val metersToFeet = AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT)
+
+        assertParses("convert 5 meters to feet", metersToFeet)
+        assertParses("5 meters to feet", metersToFeet)
+        assertParses("5 m in ft", metersToFeet)
+        assertParses("how many feet is 5 meters", metersToFeet)
+    }
+
+    @Test
+    fun `unit conversion preserves decimals and recognizes aliases`() {
+        assertParses(
+            "convert 12.5 km/h to mph",
+            AssistantCommand.ConvertUnit(
+                12.5,
+                UnitType.KILOMETERS_PER_HOUR,
+                UnitType.MILES_PER_HOUR
+            )
+        )
+        assertParses(
+            "how many degrees F is -40 degrees C",
+            AssistantCommand.ConvertUnit(-40.0, UnitType.CELSIUS, UnitType.FAHRENHEIT)
+        )
+        assertParses(
+            "convert 2500 mg to g",
+            AssistantCommand.ConvertUnit(2500.0, UnitType.MILLIGRAM, UnitType.GRAM)
+        )
+    }
+
+    @Test
+    fun `unit conversion recognizes the supported unit aliases`() {
+        fun command(from: UnitType, to: UnitType) = AssistantCommand.ConvertUnit(1.0, from, to)
+
+        listOf(
+            "1 mm to centimeters" to command(UnitType.MILLIMETER, UnitType.CENTIMETER),
+            "1 cm to m" to command(UnitType.CENTIMETER, UnitType.METER),
+            "1 km to meters" to command(UnitType.KILOMETER, UnitType.METER),
+            "1 in to foot" to command(UnitType.INCH, UnitType.FOOT),
+            "1 ft to yard" to command(UnitType.FOOT, UnitType.YARD),
+            "1 mile to km" to command(UnitType.MILE, UnitType.KILOMETER),
+            "1 mg to grams" to command(UnitType.MILLIGRAM, UnitType.GRAM),
+            "1 g to kg" to command(UnitType.GRAM, UnitType.KILOGRAM),
+            "1 kg to tonne" to command(UnitType.KILOGRAM, UnitType.TONNE),
+            "1 oz to pound" to command(UnitType.OUNCE, UnitType.POUND),
+            "1 celsius to fahrenheit" to command(UnitType.CELSIUS, UnitType.FAHRENHEIT),
+            "1 °F in kelvin" to command(UnitType.FAHRENHEIT, UnitType.KELVIN),
+            "1 km/h to mph" to command(UnitType.KILOMETERS_PER_HOUR, UnitType.MILES_PER_HOUR),
+            "1 kmh to m/s" to command(UnitType.KILOMETERS_PER_HOUR, UnitType.METERS_PER_SECOND),
+            "1 mph to ms" to command(UnitType.MILES_PER_HOUR, UnitType.METERS_PER_SECOND)
+        ).forEach { (input, expected) -> assertParses(input, expected) }
+    }
+
+    @Test
+    fun `unit conversion refuses unknown units and sentence mentions`() {
+        listOf(
+            "convert 5 meters to parsecs",
+            "the note says convert 5 meters to feet",
+            "do not convert 5 meters to feet",
+            "convert 5 meters to feet tomorrow",
+            "how many feet is 5 meters today",
+            "convert .5 meters to feet",
+            "convert 5. meters to feet",
+            "convert five meters to feet",
+            "convert 1e3 meters to feet",
+            "convert +5 meters to feet"
+        ).forEach { assertUnknown(it) }
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     // B. NEGATIVE MATCHING — precision over recall
     // ═════════════════════════════════════════════════════════════════════════

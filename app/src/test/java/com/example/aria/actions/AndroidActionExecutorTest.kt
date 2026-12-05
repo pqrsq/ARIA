@@ -1,6 +1,7 @@
 package com.example.aria.actions
 
 import com.example.aria.command.AssistantCommand
+import com.example.aria.command.UnitType
 import com.example.aria.permissions.PolicyAccessChecker
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -32,6 +33,7 @@ class AndroidActionExecutorTest {
     private val torch = FakeTorchController()
     private val systemSettings = FakeSystemSettingsController()
     private val writeSettings = FakeWriteSettingsChecker(granted = true)
+    private val conversionHandler = UnitConverterActionHandler()
 
     private fun executor() = AndroidActionExecutor(
         volumeHandler = VolumeActionHandler(volume),
@@ -45,6 +47,7 @@ class AndroidActionExecutorTest {
         alarmHandler = AlarmActionHandler(launcher),
         connectivityHandler = ConnectivityActionHandler(launcher),
         deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+        conversionHandler = conversionHandler,
         unknownHandler = UnknownActionHandler()
     )
 
@@ -116,6 +119,19 @@ class AndroidActionExecutorTest {
         assertEquals(listOf("level", "isCharging"), battery.calls)
         assertTrue(network.calls.isEmpty())
         assertTrue(clock.calls.isEmpty())
+    }
+
+    @Test
+    fun `unit conversion commands reach the pure conversion handler`() = runTest {
+        val result = executor().execute(
+            AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT)
+        )
+
+        assertEquals(ExecutionResult.Success("5 meters is 16.4 feet."), result)
+        assertTrue(volume.calls.isEmpty())
+        assertTrue(ringer.requestedModes.isEmpty())
+        assertTrue(keys.presses.isEmpty())
+        assertTrue(launcher.launched.isEmpty())
     }
 
     @Test
@@ -220,6 +236,7 @@ class AndroidActionExecutorTest {
             alarmHandler = AlarmActionHandler(launcher),
             connectivityHandler = ConnectivityActionHandler(launcher),
             deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+            conversionHandler = UnitConverterActionHandler(),
             unknownHandler = UnknownActionHandler()
         )
 
@@ -285,6 +302,7 @@ class AndroidActionExecutorTest {
         AssistantCommand.AdjustBrightness(com.example.aria.command.BrightnessDirection.UP),
         AssistantCommand.SetAutoRotateEnabled(true),
         AssistantCommand.SetScreenTimeout(300_000),
+        AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(com.example.aria.command.RejectionReason.COMPOUND_SENTENCE)
     )

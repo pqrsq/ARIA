@@ -34,12 +34,14 @@ import com.example.aria.actions.SettingsActionHandler
 import com.example.aria.actions.SettingsActions
 import com.example.aria.actions.SoundModeActionHandler
 import com.example.aria.actions.TorchActionHandler
+import com.example.aria.actions.UnitConverterActionHandler
 import com.example.aria.actions.UnknownActionHandler
 import com.example.aria.actions.VolumeActionHandler
 import com.example.aria.command.AssistantCommand
 import com.example.aria.command.CommandParser
 import com.example.aria.command.RejectionReason
 import com.example.aria.command.RuleBasedCommandParser
+import com.example.aria.command.UnitType
 import com.example.aria.history.FakeHistoryStore
 import com.example.aria.permissions.MicrophonePermissionChecker
 import com.example.aria.voice.FakeSpeechRecognizerManager
@@ -100,6 +102,7 @@ class AssistantViewModelPhase5ContractTest {
         BRIGHTNESS_WRITE,
         AUTO_ROTATE_WRITE,
         SCREEN_TIMEOUT_WRITE,
+        CONVERSION,
         WRITE_SETTINGS_NOT_GRANTED,
         WRITE_SETTINGS_REFUSED,
         FIXED_VOLUME_CHECK,
@@ -251,6 +254,17 @@ class AssistantViewModelPhase5ContractTest {
             commandType = "NAVIGATE_TO",
             handler = "MapsActionHandler",
             deviceEffect = ExpectedDeviceEffect.MAPS_NAVIGATION
+        ),
+        MatrixCase(
+            name = "unit conversion is a pure local calculation",
+            input = "convert 5 meters to feet",
+            command = AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("5 meters is 16.4 feet."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "CONVERT_UNIT",
+            handler = "UnitConverterActionHandler",
+            deviceEffect = ExpectedDeviceEffect.CONVERSION
         ),
         // Owner-approved V1.2 Package 3 behavior supersedes V1.1's SUCCESS
         // mapping for new NotUnderstood results; the contract row pins TTS too.
@@ -792,6 +806,7 @@ class AssistantViewModelPhase5ContractTest {
             alarmHandler = AlarmActionHandler(launcher),
             connectivityHandler = ConnectivityActionHandler(launcher),
             deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+            conversionHandler = UnitConverterActionHandler(),
             unknownHandler = UnknownActionHandler()
         )
         val executor = RecordingActionExecutor(delegate)
@@ -924,6 +939,12 @@ class AssistantViewModelPhase5ContractTest {
                 assertTrue("$context media port", fixture.keys.presses.isEmpty())
                 assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
                 assertEquals("$context app lookup", 0, fixture.apps.queryCount)
+            }
+            ExpectedDeviceEffect.CONVERSION -> {
+                assertNoMutatingActionEffects(fixture, context)
+                assertTrue("$context battery port", fixture.battery.calls.isEmpty())
+                assertTrue("$context network port", fixture.network.calls.isEmpty())
+                assertTrue("$context clock port", fixture.clock.calls.isEmpty())
             }
             ExpectedDeviceEffect.BATTERY_STATUS -> {
                 assertEquals(listOf("level", "isCharging"), fixture.battery.calls)

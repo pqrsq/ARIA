@@ -2,6 +2,7 @@ package com.example.aria.actions
 
 import com.example.aria.command.AssistantCommand
 import com.example.aria.command.RejectionReason
+import com.example.aria.command.UnitType
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -196,6 +197,10 @@ class ExecutionResultTest {
         assertEquals("AlarmActionHandler", HandlerNames.forCommand(AssistantCommand.SetAlarm(7, 0)))
         assertEquals("ConnectivityActionHandler", HandlerNames.forCommand(AssistantCommand.SetWifiEnabled(false)))
         assertEquals("DeviceSettingsActionHandler", HandlerNames.forCommand(AssistantCommand.SetBrightness(50)))
+        assertEquals(
+            "UnitConverterActionHandler",
+            HandlerNames.forCommand(AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT))
+        )
         assertEquals("UnknownActionHandler", HandlerNames.forCommand(AssistantCommand.Unknown("blah")))
     }
 
@@ -305,6 +310,7 @@ class ExecutionResultTest {
         AssistantCommand.AdjustBrightness(com.example.aria.command.BrightnessDirection.UP),
         AssistantCommand.SetAutoRotateEnabled(true),
         AssistantCommand.SetScreenTimeout(300_000),
+        AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE),
         AssistantCommand.Rejected(RejectionReason.VOLUME_OUT_OF_RANGE)
