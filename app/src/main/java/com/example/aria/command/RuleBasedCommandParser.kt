@@ -12,8 +12,8 @@ package com.example.aria.command
  * ── PRIORITY (and why) ───────────────────────────────────────────────────────
  *  1. **Sound-mode with an explicit phone target** ("mute the phone") — must beat
  *     media muting, which shares the word "mute".
- *  2. **Specific settings** ("open wifi settings") — must beat generic settings
- *     and must beat app launching ("open …").
+ *  2. **Specific settings** ("open wifi settings") — before generic settings and
+ *     app launching, so those rules cannot steal a targeted settings request.
  *  3. **Device capabilities** — explicit torch, alarm/timer, connectivity and
  *     system-setting commands before general phrase matchers.
  *  4. **Maps** — "open maps" must beat `OpenApp("maps")`.
@@ -22,17 +22,15 @@ package com.example.aria.command
  *  6. **Location search** ("find X") — after navigation, so "find the airport"
  *     stays a search.
  *  7. **App launching** — after maps/settings so those are never an app name.
- *  8. **Sound modes** (generic) — after volume, so "silent mode" style phrases
- *     resolve here while "volume" phrases never do.
-<<<<<<< HEAD
- *  8. **Volume** — level-changing phrases.
- *  9. **Music** (transport, then play).
- * 10. **Device status** — exact whole-utterance queries only.
-=======
- *  9. **Volume** — level-changing phrases.
- * 10. **Music** (transport, then play).
->>>>>>> master
- * 11. **Fallback** — [AssistantCommand.Unknown].
+ *  8. **Generic settings** — after app launching, while targeted settings were
+ *     already claimed by the earlier specific-settings stage.
+ *  9. **Sound modes** (generic) — before volume and music rules.
+ * 10. **Volume** — level-changing phrases.
+ * 11. **Music** (transport, then play).
+ * 12. **Device status** — exact whole-utterance queries only.
+ * 13. **Capability compound guard** — reject recognized capability heads
+ *     when the utterance also requests a second action.
+ * 14. **Fallback** — [AssistantCommand.Unknown].
  *
  * Priority is not used to paper over sloppy patterns: every rule additionally
  * demands a strict shape (anchor + required tail), so an unrelated sentence that
@@ -68,14 +66,11 @@ class RuleBasedCommandParser : CommandParser {
             ?: parseVolume(text)
             ?: parseMusicTransport(text)
             ?: parsePlayMusic(text)
-<<<<<<< HEAD
             ?: parseDeviceStatus(text)
-=======
             // Capability commands stay whole-utterance rules. This fallback only
             // detects a recognizable compound and returns Rejected, never a head
             // command for partial execution.
             ?: parseCapabilityCompoundHead(text)
->>>>>>> master
             ?: return AssistantCommand.Unknown(rawText)
 
         // PHASE 6.5 (D10): a recognised command whose sentence also asks for a

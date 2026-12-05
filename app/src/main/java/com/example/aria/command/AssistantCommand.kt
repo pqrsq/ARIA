@@ -238,7 +238,6 @@ sealed interface AssistantCommand {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-<<<<<<< HEAD
     // V1.3 PACKAGE 1 — read-only device status queries
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -260,7 +259,8 @@ sealed interface AssistantCommand {
     /** Read the current local date. */
     data object CurrentDate : AssistantCommand {
         override val displayName: String get() = "Current Date"
-=======
+    }
+
     // V1.2 PACKAGE 2 — flashlight, alarm/timer, connectivity and device settings
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -341,7 +341,6 @@ sealed interface AssistantCommand {
         }
 
         override val displayName: String get() = "Set Screen Timeout to $timeoutMillis ms"
->>>>>>> master
     }
 
     // ─────────────────────────────────────────────────────────────────────────

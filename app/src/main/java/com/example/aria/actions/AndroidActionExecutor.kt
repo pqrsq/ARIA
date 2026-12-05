@@ -8,18 +8,11 @@ import kotlinx.coroutines.CancellationException
  *
  * ── WHY A ROUTER INSTEAD OF PUTTING `when` IN EACH HANDLER ──────────────────
  * Each handler owns one *area* (volume, sound modes, media, maps, apps,
-<<<<<<< HEAD
- * settings, read-only device status, fallback) and should not know the other
- * areas exist. The router is the only class that knows the whole map. Adding a
- * command means adding it to [AssistantCommand], adding a branch here (the
- * compiler demands it), and adding a branch to [HandlerNames] (asserted by test).
-=======
- * generic settings, torch, clock hand-offs, connectivity hand-offs, device
- * settings, or fallback) and should not know the other areas exist. The router is
- * the only class that knows the whole map, so adding a command means: add it to
- * [AssistantCommand], add a branch here (the compiler demands it), and add a
- * branch to [HandlerNames] (asserted by test).
->>>>>>> master
+ * generic settings, read-only device status, torch, alarms/timers, connectivity
+ * hand-offs, device settings, fallback) and should not know the other areas
+ * exist. The router is the only class that knows the whole map. Adding a command
+ * means adding it to [AssistantCommand], adding a branch here (compiler-enforced),
+ * and adding a branch to [HandlerNames] (asserted by test).
  *
  * ── THREADING ───────────────────────────────────────────────────────────────
  * [execute] is suspending and does no thread switching of its own: the caller
@@ -43,14 +36,11 @@ class AndroidActionExecutor(
     private val mapsHandler: MapsActionHandler,
     private val appHandler: AppActionHandler,
     private val settingsHandler: SettingsActionHandler,
-<<<<<<< HEAD
     private val deviceStatusHandler: DeviceStatusActionHandler,
-=======
     private val torchHandler: TorchActionHandler,
     private val alarmHandler: AlarmActionHandler,
     private val connectivityHandler: ConnectivityActionHandler,
     private val deviceSettingsHandler: DeviceSettingsActionHandler,
->>>>>>> master
     private val unknownHandler: UnknownActionHandler
 ) : ActionExecutor {
 
@@ -96,12 +86,11 @@ class AndroidActionExecutor(
         is AssistantCommand.OpenBluetoothSettings,
         is AssistantCommand.OpenBatterySettings -> settingsHandler.handle(command)
 
-<<<<<<< HEAD
         AssistantCommand.BatteryLevel,
         AssistantCommand.NetworkStatus,
         AssistantCommand.CurrentTime,
         AssistantCommand.CurrentDate -> deviceStatusHandler.handle(command)
-=======
+
         is AssistantCommand.SetTorch -> torchHandler.handle(command)
 
         is AssistantCommand.SetAlarm,
@@ -115,7 +104,6 @@ class AndroidActionExecutor(
         is AssistantCommand.AdjustBrightness,
         is AssistantCommand.SetAutoRotateEnabled,
         is AssistantCommand.SetScreenTimeout -> deviceSettingsHandler.handle(command)
->>>>>>> master
 
         is AssistantCommand.Unknown,
         is AssistantCommand.Rejected -> unknownHandler.handle(command)
