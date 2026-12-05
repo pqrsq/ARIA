@@ -433,6 +433,53 @@ class RuleBasedCommandParserTest {
         )
     }
 
+    // --- V1.3 Package 4 calls and SMS ---------------------------------------
+
+    @Test
+    fun `call anchor preserves the full contact name`() {
+        assertParses("call Mom", AssistantCommand.CallContact("Mom"))
+        assertParses("call John Smith", AssistantCommand.CallContact("John Smith"))
+        assertParses("call Dr. Jane Smith", AssistantCommand.CallContact("Dr. Jane Smith"))
+    }
+
+    @Test
+    fun `text sms and send-message forms preserve the message`() {
+        assertParses(
+            "text Alice I'm running late, see you at 5!",
+            AssistantCommand.SendMessage("Alice", "I'm running late, see you at 5!")
+        )
+        assertParses(
+            "sms Bob Call me when you arrive.",
+            AssistantCommand.SendMessage("Bob", "Call me when you arrive.")
+        )
+        assertParses(
+            "send a message to Jane Smith saying Meet me at 6:30.",
+            AssistantCommand.SendMessage("Jane Smith", "Meet me at 6:30.")
+        )
+        assertParses(
+            "text Alex turn the volume up and open maps",
+            AssistantCommand.SendMessage("Alex", "turn the volume up and open maps")
+        )
+    }
+
+    @Test
+    fun `bare incomplete and embedded communication forms remain unknown`() {
+        listOf(
+            "call",
+            "text",
+            "sms",
+            "text Alice",
+            "sms Bob",
+            "send a message",
+            "send a message to",
+            "send a message to Alice saying",
+            "I want to call Alex",
+            "I want to text Alex hello",
+            "I am sending a message to Alex saying hello",
+            "call Alex and turn the volume up"
+        ).forEach { assertUnknown(it) }
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     // B. NEGATIVE MATCHING — precision over recall
     // ═════════════════════════════════════════════════════════════════════════

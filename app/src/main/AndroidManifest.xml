@@ -33,6 +33,11 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- V1.3 Package 4: checked at use time before calls, contacts lookup, or SMS dispatch. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+
     <!--
         Makes this app one of the "speech recognition services" Android can pick
         from (API 30+). It is required for the package visibility rules: without

@@ -64,7 +64,10 @@ class RuleBasedCommandParser : CommandParser {
         parseNotes(text)?.let { noteCommand ->
             return parseCompoundTail(text) ?: noteCommand
         }
-        if (isEmbeddedNoteMention(text)) return AssistantCommand.Unknown(rawText)
+        parseCommunication(text)?.let { return it }
+        if (isEmbeddedNoteMention(text) || isEmbeddedCommunicationMention(text)) {
+            return AssistantCommand.Unknown(rawText)
+        }
 
         // Each stage: first definitive answer wins.
         val command = parsPhoneSoundMode(text)
@@ -962,6 +965,45 @@ class RuleBasedCommandParser : CommandParser {
     private fun isEmbeddedNoteMention(text: NormalizedText): Boolean =
         NOTE_EMBEDDED_MENTION.containsMatchIn(text.normalized)
 
+    /** Unsupported mentions are not allowed to fall through into another command rule. */
+    private fun isEmbeddedCommunicationMention(text: NormalizedText): Boolean =
+        COMMUNICATION_MENTION.containsMatchIn(text.normalized)
+
+    /** Parse only the whole-utterance call and message forms. */
+    private fun parseCommunication(text: NormalizedText): AssistantCommand? {
+        val source = text.entitySource
+
+        SEND_MESSAGE_TO.matchEntire(source)?.let { match ->
+            val name = cleanContactName(match.groupValues[1])
+            val message = match.groupValues[2].trim()
+            if (name.isNotEmpty() && message.isNotEmpty()) {
+                return AssistantCommand.SendMessage(name, message)
+            }
+        }
+
+        TEXT_MESSAGE.matchEntire(source)?.let { match ->
+            val name = cleanContactName(match.groupValues[1])
+            val message = match.groupValues[2].trim()
+            if (name.isNotEmpty() && message.isNotEmpty()) {
+                return AssistantCommand.SendMessage(name, message)
+            }
+        }
+
+        CALL_CONTACT.matchEntire(source)?.let { match ->
+            val name = cleanContactName(match.groupValues[1])
+            if (name.isNotEmpty() && parseCompoundTail(text) == null) {
+                return AssistantCommand.CallContact(name)
+            }
+        }
+        return null
+    }
+
+    private fun cleanContactName(rawName: String): String = rawName.trim()
+        .trimEnd { character -> character in TextNormalizer.PUNCTUATION }
+        .trim()
+        .takeIf { TextNormalizer.toMatchable(it).isNotEmpty() }
+        .orEmpty()
+
     /** Detect note intent while leaving storage and note text interpretation to the handler. */
     private fun parseNotes(text: NormalizedText): AssistantCommand? {
         if (text.normalized in NOTE_READ_PHRASES) return AssistantCommand.ReadNotes
@@ -1018,6 +1060,18 @@ class RuleBasedCommandParser : CommandParser {
             Regex("""^note\s+that(?=\s)""", RegexOption.IGNORE_CASE),
             Regex("""^take\s+a\s+note(?=\s)""", RegexOption.IGNORE_CASE),
             Regex("""^remember\s+that(?=\s)""", RegexOption.IGNORE_CASE)
+        )
+        val SEND_MESSAGE_TO = Regex(
+            """^send\s+a\s+message\s+to\s+(.+?)\s+saying\s+(.+)$""",
+            RegexOption.IGNORE_CASE
+        )
+        val TEXT_MESSAGE = Regex(
+            """^(?:text|sms)\s+(\S+)\s+(.+)$""",
+            RegexOption.IGNORE_CASE
+        )
+        val CALL_CONTACT = Regex("""^call\s+(.+)$""", RegexOption.IGNORE_CASE)
+        val COMMUNICATION_MENTION = Regex(
+            """\b(?:call|text|sms)\b|\b(?:send|sending)\s+a\s+message\b"""
         )
         val UNIT_CONVERSION_FORWARD = Regex(
             """(?:convert\s+)?(-?\d+(?:\.\d+)?)\s+(.+?)\s+(?:to|in)\s+(.+)"""

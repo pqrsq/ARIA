@@ -377,6 +377,20 @@ sealed interface AssistantCommand {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // V1.3 PACKAGE 4 — calls and SMS
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Request a direct call to one uniquely resolved contact. */
+    data class CallContact(val name: String) : AssistantCommand {
+        override val displayName: String get() = "Call $name"
+    }
+
+    /** Dispatch a plain-text SMS to one uniquely resolved contact. */
+    data class SendMessage(val name: String, val text: String) : AssistantCommand {
+        override val displayName: String get() = "Text $name"
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // FALLBACK
     // ─────────────────────────────────────────────────────────────────────────
 

@@ -9,7 +9,7 @@ import kotlinx.coroutines.CancellationException
  * ── WHY A ROUTER INSTEAD OF PUTTING `when` IN EACH HANDLER ──────────────────
  * Each handler owns one *area* (volume, sound modes, media, maps, apps,
  * generic settings, read-only device status, torch, alarms/timers, connectivity
- * hand-offs, device settings, unit conversion, quick notes, fallback) without
+ * hand-offs, device settings, unit conversion, quick notes, calls, SMS, fallback) without
  * knowing the other areas exist. The router alone knows the whole map. Adding a
  * command means adding it to [AssistantCommand], adding a compiler-enforced
  * branch here, and adding a branch to [HandlerNames] (asserted by test).
@@ -43,6 +43,8 @@ class AndroidActionExecutor(
     private val deviceSettingsHandler: DeviceSettingsActionHandler,
     private val conversionHandler: UnitConverterActionHandler,
     private val noteHandler: NoteActionHandler,
+    private val callHandler: CallActionHandler,
+    private val smsHandler: SmsActionHandler,
     private val unknownHandler: UnknownActionHandler
 ) : ActionExecutor {
 
@@ -111,6 +113,10 @@ class AndroidActionExecutor(
 
         is AssistantCommand.SaveNote,
         AssistantCommand.ReadNotes -> noteHandler.handle(command)
+
+        is AssistantCommand.CallContact -> callHandler.handle(command)
+
+        is AssistantCommand.SendMessage -> smsHandler.handle(command)
 
         is AssistantCommand.Unknown,
         is AssistantCommand.Rejected -> unknownHandler.handle(command)
