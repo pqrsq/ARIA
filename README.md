@@ -15,8 +15,8 @@ Android action, and says **what actually happened** — including when the answe
 
 | | |
 |---|---|
-| **Unit tests** | **390 passing** — `:app:testDebugUnitTest --rerun-tasks` |
-| **Instrumented tests** | **30 / 30 passing** on a **Samsung SM-A566B (Android 17)** |
+| **Unit tests** | **454 passing** — `:app:testDebugUnitTest --rerun-tasks` |
+| **Instrumented tests** | **36 / 36 passing** on a **Samsung SM-A566B (Android 17)** |
 | **Manual checklist** | passed — speech, TTS, permissions, history, rotation, force-stop persistence |
 
 Counted from source today: `grep -rc "@Test" app/src/test` → 390, `app/src/androidTest` → 30.
