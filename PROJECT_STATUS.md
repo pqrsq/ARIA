@@ -298,3 +298,12 @@ is preserved in history for a controlled V1.1 experiment.
 - A51: no regression; path=[...] · normal round-trip OK on both
 - Fallback: creation-time only; residual edge (available-but-model-missing) recorded.
 - Privacy copy update deferred to V1.1 release.
+
+## V1.2 capabilities
+
+- **Real music control:** play specific queries, pause, next/previous with play
+- **Device capabilities:** flashlight (with read-back), alarm/timer hand-offs, 
+  connectivity hand-offs (Wi-Fi/Bluetooth/Location), settings writes 
+  (brightness, auto-rotate, timeout) with explicit WRITE_SETTINGS grant flow
+- **Neutral UI:** "NOT UNDERSTOOD" card for unrecognized commands
+- **Robust time parsing:** handles both "7 am" and STT-formatted "7:00 am"
