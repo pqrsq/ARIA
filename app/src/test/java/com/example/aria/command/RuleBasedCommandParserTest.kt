@@ -224,6 +224,31 @@ class RuleBasedCommandParserTest {
         assertParses("open battery settings", AssistantCommand.OpenBatterySettings)
     }
 
+    // --- V1.3 device status --------------------------------------------------
+
+    @Test
+    fun `device status phrases map to their dedicated commands`() {
+        assertParses("how much battery do I have", AssistantCommand.BatteryLevel)
+        assertParses("what's my battery level", AssistantCommand.BatteryLevel)
+        assertParses("am I connected to the internet", AssistantCommand.NetworkStatus)
+        assertParses("is wifi on", AssistantCommand.NetworkStatus)
+        assertParses("what time is it", AssistantCommand.CurrentTime)
+        assertParses("what's the time", AssistantCommand.CurrentTime)
+        assertParses("what's today's date", AssistantCommand.CurrentDate)
+        assertParses("what day is it", AssistantCommand.CurrentDate)
+    }
+
+    @Test
+    fun `device status anchors must cover the whole utterance`() {
+        listOf(
+            "my battery is low",
+            "tell me how much battery do I have",
+            "I am connected to the internet",
+            "what time is it in Milan",
+            "today's date is sunny"
+        ).forEach { assertUnknown(it) }
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     // B. NEGATIVE MATCHING — precision over recall
     // ═════════════════════════════════════════════════════════════════════════

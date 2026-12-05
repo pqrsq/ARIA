@@ -8,9 +8,13 @@ import com.example.aria.actions.AndroidActionExecutor
 import com.example.aria.actions.AppActionHandler
 import com.example.aria.actions.AppEntry
 import com.example.aria.actions.ExecutionResult
+import com.example.aria.actions.DeviceStatusActionHandler
+import com.example.aria.actions.FakeBatteryProvider
+import com.example.aria.actions.FakeClockProvider
 import com.example.aria.actions.FakeInstalledAppsProvider
 import com.example.aria.actions.FakeLauncher
 import com.example.aria.actions.FakeMediaKeyController
+import com.example.aria.actions.FakeNetworkProvider
 import com.example.aria.actions.FakePolicyAccessChecker
 import com.example.aria.actions.FakeRingerController
 import com.example.aria.actions.FakeVolumeController
@@ -68,6 +72,10 @@ class AssistantViewModelPhase5ContractTest {
         VOLUME_UP,
         PAUSE_REQUEST,
         MAPS_NAVIGATION,
+        BATTERY_STATUS,
+        NETWORK_STATUS,
+        CURRENT_TIME,
+        CURRENT_DATE,
         FIXED_VOLUME_CHECK,
         REFUSED_VOLUME_UP
     }
@@ -99,7 +107,10 @@ class AssistantViewModelPhase5ContractTest {
         val ringer: FakeRingerController,
         val launcher: FakeLauncher,
         val keys: FakeMediaKeyController,
-        val apps: FakeInstalledAppsProvider
+        val apps: FakeInstalledAppsProvider,
+        val battery: FakeBatteryProvider,
+        val network: FakeNetworkProvider,
+        val clock: FakeClockProvider
     )
 
     private fun matrix(): List<MatrixCase> = listOf(
@@ -135,6 +146,50 @@ class AssistantViewModelPhase5ContractTest {
             commandType = "NAVIGATE_TO",
             handler = "MapsActionHandler",
             deviceEffect = ExpectedDeviceEffect.MAPS_NAVIGATION
+        ),
+        MatrixCase(
+            name = "battery status query",
+            input = "how much battery do I have",
+            command = AssistantCommand.BatteryLevel,
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Battery is at 73 percent and charging."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "BATTERY_LEVEL",
+            handler = "DeviceStatusActionHandler",
+            deviceEffect = ExpectedDeviceEffect.BATTERY_STATUS
+        ),
+        MatrixCase(
+            name = "network status query",
+            input = "am I connected to the internet",
+            command = AssistantCommand.NetworkStatus,
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("You are connected to Wi-Fi."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "NETWORK_STATUS",
+            handler = "DeviceStatusActionHandler",
+            deviceEffect = ExpectedDeviceEffect.NETWORK_STATUS
+        ),
+        MatrixCase(
+            name = "current time query",
+            input = "what time is it",
+            command = AssistantCommand.CurrentTime,
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("It is 3:45 PM."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "CURRENT_TIME",
+            handler = "DeviceStatusActionHandler",
+            deviceEffect = ExpectedDeviceEffect.CURRENT_TIME
+        ),
+        MatrixCase(
+            name = "current date query",
+            input = "what's today's date",
+            command = AssistantCommand.CurrentDate,
+            parserMode = ParserMode.RULE_BASED,
+            result = ExecutionResult.Success("Today is Saturday, December 5th."),
+            status = AssistantStatus.SUCCESS,
+            commandType = "CURRENT_DATE",
+            handler = "DeviceStatusActionHandler",
+            deviceEffect = ExpectedDeviceEffect.CURRENT_DATE
         ),
         MatrixCase(
             name = "unknown",
@@ -423,6 +478,9 @@ class AssistantViewModelPhase5ContractTest {
         val launcher = FakeLauncher()
         val keys = FakeMediaKeyController()
         val apps = FakeInstalledAppsProvider(listOf(AppEntry("com.example.maps", "Maps")))
+        val battery = FakeBatteryProvider()
+        val network = FakeNetworkProvider()
+        val clock = FakeClockProvider()
         val parserDelegate = when (case.parserMode) {
             ParserMode.FIXED_COMMAND -> FixedCommandParser(case.command)
             ParserMode.RULE_BASED -> RuleBasedCommandParser()
@@ -435,6 +493,7 @@ class AssistantViewModelPhase5ContractTest {
             mapsHandler = MapsActionHandler(launcher),
             appHandler = AppActionHandler(apps, launcher),
             settingsHandler = SettingsActionHandler(launcher),
+            deviceStatusHandler = DeviceStatusActionHandler(battery, network, clock),
             unknownHandler = UnknownActionHandler()
         )
         val executor = RecordingActionExecutor(delegate)
@@ -461,7 +520,10 @@ class AssistantViewModelPhase5ContractTest {
             ringer = ringer,
             launcher = launcher,
             keys = keys,
-            apps = apps
+            apps = apps,
+            battery = battery,
+            network = network,
+            clock = clock
         )
     }
 
@@ -480,6 +542,9 @@ class AssistantViewModelPhase5ContractTest {
             ExpectedDeviceEffect.NONE -> {
                 assertTrue("$context volume port", fixture.volume.calls.isEmpty())
                 assertNoOtherActionEffects(fixture, context)
+                assertTrue("$context battery port", fixture.battery.calls.isEmpty())
+                assertTrue("$context network port", fixture.network.calls.isEmpty())
+                assertTrue("$context clock port", fixture.clock.calls.isEmpty())
             }
             ExpectedDeviceEffect.VOLUME_UP -> {
                 assertOnlyVolumeUpMutation(fixture, context)
@@ -504,6 +569,30 @@ class AssistantViewModelPhase5ContractTest {
                 assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
                 assertEquals("$context app lookup", 0, fixture.apps.queryCount)
             }
+            ExpectedDeviceEffect.BATTERY_STATUS -> {
+                assertEquals(listOf("level", "isCharging"), fixture.battery.calls)
+                assertTrue("$context network port", fixture.network.calls.isEmpty())
+                assertTrue("$context clock port", fixture.clock.calls.isEmpty())
+                assertNoMutatingActionEffects(fixture, context)
+            }
+            ExpectedDeviceEffect.NETWORK_STATUS -> {
+                assertEquals(listOf("isConnected", "networkType"), fixture.network.calls)
+                assertTrue("$context battery port", fixture.battery.calls.isEmpty())
+                assertTrue("$context clock port", fixture.clock.calls.isEmpty())
+                assertNoMutatingActionEffects(fixture, context)
+            }
+            ExpectedDeviceEffect.CURRENT_TIME -> {
+                assertEquals(listOf("currentTime"), fixture.clock.calls)
+                assertTrue("$context battery port", fixture.battery.calls.isEmpty())
+                assertTrue("$context network port", fixture.network.calls.isEmpty())
+                assertNoMutatingActionEffects(fixture, context)
+            }
+            ExpectedDeviceEffect.CURRENT_DATE -> {
+                assertEquals(listOf("currentDate"), fixture.clock.calls)
+                assertTrue("$context battery port", fixture.battery.calls.isEmpty())
+                assertTrue("$context network port", fixture.network.calls.isEmpty())
+                assertNoMutatingActionEffects(fixture, context)
+            }
             ExpectedDeviceEffect.FIXED_VOLUME_CHECK -> {
                 assertEquals("$context fixed-volume check only", listOf("isVolumeFixed"), fixture.volume.calls)
                 assertNoVolumeMutation(fixture, context)
@@ -515,6 +604,11 @@ class AssistantViewModelPhase5ContractTest {
                 assertNoOtherActionEffects(fixture, context)
             }
         }
+    }
+
+    private fun assertNoMutatingActionEffects(fixture: Fixture, context: String) {
+        assertTrue("$context volume port", fixture.volume.calls.isEmpty())
+        assertNoOtherActionEffects(fixture, context)
     }
 
     private fun assertOnlyVolumeUpMutation(fixture: Fixture, context: String) {

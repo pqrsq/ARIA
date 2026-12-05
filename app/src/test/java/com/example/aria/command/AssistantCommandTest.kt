@@ -69,6 +69,14 @@ class AssistantCommandTest {
     }
 
     @Test
+    fun `device status commands have stable display names`() {
+        assertEquals("Battery Level", AssistantCommand.BatteryLevel.displayName)
+        assertEquals("Network Status", AssistantCommand.NetworkStatus.displayName)
+        assertEquals("Current Time", AssistantCommand.CurrentTime.displayName)
+        assertEquals("Current Date", AssistantCommand.CurrentDate.displayName)
+    }
+
+    @Test
     fun `unknown command has a neutral display name and keeps the raw text`() {
         val command = AssistantCommand.Unknown("do the thing with the stuff")
 
@@ -103,12 +111,17 @@ class AssistantCommandTest {
             AssistantCommand.OpenWifiSettings,
             AssistantCommand.OpenBluetoothSettings,
             AssistantCommand.OpenBatterySettings,
+            AssistantCommand.BatteryLevel,
+            AssistantCommand.NetworkStatus,
+            AssistantCommand.CurrentTime,
+            AssistantCommand.CurrentDate,
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
 
-        // PHASE 6.5: UnmuteMedia (A3) and Rejected (D10/D11) join the vocabulary.
-        assertEquals("The spec requires exactly these 23 commands", 23, all.size)
+        // PHASE 6.5 added UnmuteMedia/Rejected; V1.3 Package 1 adds four
+        // read-only device status queries.
+        assertEquals("The spec requires exactly these 27 commands", 27, all.size)
         all.forEach { command ->
             assertTrue(
                 "Blank display name for ${command::class.simpleName}",
@@ -253,6 +266,8 @@ class AssistantCommandTest {
             AssistantCommand.NavigateTo("x"), AssistantCommand.OpenApp("x"),
             AssistantCommand.OpenSettings, AssistantCommand.OpenWifiSettings,
             AssistantCommand.OpenBluetoothSettings, AssistantCommand.OpenBatterySettings,
+            AssistantCommand.BatteryLevel, AssistantCommand.NetworkStatus,
+            AssistantCommand.CurrentTime, AssistantCommand.CurrentDate,
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
@@ -260,8 +275,11 @@ class AssistantCommandTest {
         val categories = all.map { it.category() }.toSet()
 
         assertEquals(
-            "Expected one command per category in the spec",
-            setOf("Media", "Volume", "Sound mode", "Maps", "App", "Settings", "Fallback"),
+            "Expected all command categories in the spec",
+            setOf(
+                "Media", "Volume", "Sound mode", "Maps", "App", "Settings",
+                "Device status", "Fallback"
+            ),
             categories
         )
     }
@@ -301,6 +319,11 @@ class AssistantCommandTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings -> "Settings"
+
+        AssistantCommand.BatteryLevel,
+        AssistantCommand.NetworkStatus,
+        AssistantCommand.CurrentTime,
+        AssistantCommand.CurrentDate -> "Device status"
 
         is AssistantCommand.Unknown,
         is AssistantCommand.Rejected -> "Fallback"

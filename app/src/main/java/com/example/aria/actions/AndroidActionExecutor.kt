@@ -7,10 +7,10 @@ import com.example.aria.command.AssistantCommand
  *
  * ── WHY A ROUTER INSTEAD OF PUTTING `when` IN EACH HANDLER ──────────────────
  * Each handler owns one *area* (volume, sound modes, media, maps, apps,
- * settings, fallback) and should not know the other areas exist. The router is
- * the only class that knows the whole map, so adding a command means: add it to
- * [AssistantCommand], add a branch here (the compiler demands it), and add a
- * branch to [HandlerNames] (asserted by test).
+ * settings, read-only device status, fallback) and should not know the other
+ * areas exist. The router is the only class that knows the whole map. Adding a
+ * command means adding it to [AssistantCommand], adding a branch here (the
+ * compiler demands it), and adding a branch to [HandlerNames] (asserted by test).
  *
  * ── THREADING ───────────────────────────────────────────────────────────────
  * [execute] is suspending and does no thread switching of its own: the caller
@@ -34,6 +34,7 @@ class AndroidActionExecutor(
     private val mapsHandler: MapsActionHandler,
     private val appHandler: AppActionHandler,
     private val settingsHandler: SettingsActionHandler,
+    private val deviceStatusHandler: DeviceStatusActionHandler,
     private val unknownHandler: UnknownActionHandler
 ) : ActionExecutor {
 
@@ -76,6 +77,11 @@ class AndroidActionExecutor(
         is AssistantCommand.OpenWifiSettings,
         is AssistantCommand.OpenBluetoothSettings,
         is AssistantCommand.OpenBatterySettings -> settingsHandler.handle(command)
+
+        AssistantCommand.BatteryLevel,
+        AssistantCommand.NetworkStatus,
+        AssistantCommand.CurrentTime,
+        AssistantCommand.CurrentDate -> deviceStatusHandler.handle(command)
 
         is AssistantCommand.Unknown,
         is AssistantCommand.Rejected -> unknownHandler.handle(command)

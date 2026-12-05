@@ -25,6 +25,10 @@ class AndroidActionExecutorTest {
     private val launcher = FakeLauncher()
     private val keys = FakeMediaKeyController()
     private val apps = FakeInstalledAppsProvider(listOf(AppEntry("com.maps", "Maps")))
+    private val battery = FakeBatteryProvider()
+    private val network = FakeNetworkProvider()
+    private val clock = FakeClockProvider()
+    private val deviceStatusHandler = DeviceStatusActionHandler(battery, network, clock)
 
     private fun executor() = AndroidActionExecutor(
         volumeHandler = VolumeActionHandler(volume),
@@ -33,6 +37,7 @@ class AndroidActionExecutorTest {
         mapsHandler = MapsActionHandler(launcher),
         appHandler = AppActionHandler(apps, launcher),
         settingsHandler = SettingsActionHandler(launcher),
+        deviceStatusHandler = deviceStatusHandler,
         unknownHandler = UnknownActionHandler()
     )
 
@@ -81,6 +86,22 @@ class AndroidActionExecutorTest {
             listOf(LaunchSpec.SettingsScreen(SettingsActions.WIFI)),
             launcher.launched
         )
+    }
+
+    @Test
+    fun `device status command reaches the status handler and read ports`() = runTest {
+        battery.levelValue = 73
+        battery.chargingValue = true
+
+        val result = executor().execute(AssistantCommand.BatteryLevel)
+
+        assertEquals(
+            ExecutionResult.Success("Battery is at 73 percent and charging."),
+            result
+        )
+        assertEquals(listOf("level", "isCharging"), battery.calls)
+        assertTrue(network.calls.isEmpty())
+        assertTrue(clock.calls.isEmpty())
     }
 
     @Test
@@ -151,6 +172,7 @@ class AndroidActionExecutorTest {
             mapsHandler = MapsActionHandler(launcher),
             appHandler = AppActionHandler(apps, launcher),
             settingsHandler = SettingsActionHandler(launcher),
+            deviceStatusHandler = deviceStatusHandler,
             unknownHandler = UnknownActionHandler()
         )
 
@@ -202,6 +224,10 @@ class AndroidActionExecutorTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings,
+        AssistantCommand.BatteryLevel,
+        AssistantCommand.NetworkStatus,
+        AssistantCommand.CurrentTime,
+        AssistantCommand.CurrentDate,
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(com.example.aria.command.RejectionReason.COMPOUND_SENTENCE)
     )

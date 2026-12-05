@@ -120,6 +120,10 @@ class ExecutionResultTest {
         assertEquals("VOLUME_DOWN", CommandTypeNaming.toUpperSnakeCase("VolumeDown"))
         assertEquals("SET_VOLUME", CommandTypeNaming.toUpperSnakeCase("SetVolume"))
         assertEquals("OPEN_WIFI_SETTINGS", CommandTypeNaming.toUpperSnakeCase("OpenWifiSettings"))
+        assertEquals("BATTERY_LEVEL", CommandTypeNaming.toUpperSnakeCase("BatteryLevel"))
+        assertEquals("NETWORK_STATUS", CommandTypeNaming.toUpperSnakeCase("NetworkStatus"))
+        assertEquals("CURRENT_TIME", CommandTypeNaming.toUpperSnakeCase("CurrentTime"))
+        assertEquals("CURRENT_DATE", CommandTypeNaming.toUpperSnakeCase("CurrentDate"))
         assertEquals("UNKNOWN", CommandTypeNaming.toUpperSnakeCase("Unknown"))
     }
 
@@ -184,6 +188,10 @@ class ExecutionResultTest {
         assertEquals("MapsActionHandler", HandlerNames.forCommand(AssistantCommand.OpenMaps))
         assertEquals("AppActionHandler", HandlerNames.forCommand(AssistantCommand.OpenApp("Maps")))
         assertEquals("SettingsActionHandler", HandlerNames.forCommand(AssistantCommand.OpenSettings))
+        assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.BatteryLevel))
+        assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.NetworkStatus))
+        assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.CurrentTime))
+        assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.CurrentDate))
         assertEquals("UnknownActionHandler", HandlerNames.forCommand(AssistantCommand.Unknown("blah")))
     }
 
@@ -261,6 +269,10 @@ class ExecutionResultTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings,
+        AssistantCommand.BatteryLevel,
+        AssistantCommand.NetworkStatus,
+        AssistantCommand.CurrentTime,
+        AssistantCommand.CurrentDate,
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE),
         AssistantCommand.Rejected(RejectionReason.VOLUME_OUT_OF_RANGE)
