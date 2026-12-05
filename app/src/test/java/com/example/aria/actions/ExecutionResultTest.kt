@@ -188,17 +188,14 @@ class ExecutionResultTest {
         assertEquals("MapsActionHandler", HandlerNames.forCommand(AssistantCommand.OpenMaps))
         assertEquals("AppActionHandler", HandlerNames.forCommand(AssistantCommand.OpenApp("Maps")))
         assertEquals("SettingsActionHandler", HandlerNames.forCommand(AssistantCommand.OpenSettings))
-<<<<<<< HEAD
         assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.BatteryLevel))
         assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.NetworkStatus))
         assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.CurrentTime))
         assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.CurrentDate))
-=======
         assertEquals("TorchActionHandler", HandlerNames.forCommand(AssistantCommand.SetTorch(true)))
         assertEquals("AlarmActionHandler", HandlerNames.forCommand(AssistantCommand.SetAlarm(7, 0)))
         assertEquals("ConnectivityActionHandler", HandlerNames.forCommand(AssistantCommand.SetWifiEnabled(false)))
         assertEquals("DeviceSettingsActionHandler", HandlerNames.forCommand(AssistantCommand.SetBrightness(50)))
->>>>>>> master
         assertEquals("UnknownActionHandler", HandlerNames.forCommand(AssistantCommand.Unknown("blah")))
     }
 
@@ -294,12 +291,10 @@ class ExecutionResultTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings,
-<<<<<<< HEAD
         AssistantCommand.BatteryLevel,
         AssistantCommand.NetworkStatus,
         AssistantCommand.CurrentTime,
         AssistantCommand.CurrentDate,
-=======
         AssistantCommand.SetTorch(true),
         AssistantCommand.SetAlarm(7, 0),
         AssistantCommand.SetTimer(600),
@@ -310,7 +305,6 @@ class ExecutionResultTest {
         AssistantCommand.AdjustBrightness(com.example.aria.command.BrightnessDirection.UP),
         AssistantCommand.SetAutoRotateEnabled(true),
         AssistantCommand.SetScreenTimeout(300_000),
->>>>>>> master
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE),
         AssistantCommand.Rejected(RejectionReason.VOLUME_OUT_OF_RANGE)

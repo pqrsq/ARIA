@@ -85,12 +85,10 @@ class AssistantViewModelPhase5ContractTest {
         MUSIC_SEARCH_REQUEST,
         MUSIC_SEARCH_FALLBACK,
         MAPS_NAVIGATION,
-<<<<<<< HEAD
         BATTERY_STATUS,
         NETWORK_STATUS,
         CURRENT_TIME,
         CURRENT_DATE,
-=======
         TORCH_ON,
         TORCH_UNVERIFIED_REQUEST,
         TORCH_NO_FLASH,
@@ -104,7 +102,6 @@ class AssistantViewModelPhase5ContractTest {
         SCREEN_TIMEOUT_WRITE,
         WRITE_SETTINGS_NOT_GRANTED,
         WRITE_SETTINGS_REFUSED,
->>>>>>> master
         FIXED_VOLUME_CHECK,
         REFUSED_VOLUME_UP
     }
@@ -146,15 +143,12 @@ class AssistantViewModelPhase5ContractTest {
         val launcher: FakeLauncher,
         val keys: FakeMediaKeyController,
         val apps: FakeInstalledAppsProvider,
-<<<<<<< HEAD
         val battery: FakeBatteryProvider,
         val network: FakeNetworkProvider,
-        val clock: FakeClockProvider
-=======
+        val clock: FakeClockProvider,
         val torch: FakeTorchController,
         val systemSettings: FakeSystemSettingsController,
         val writeSettings: FakeWriteSettingsChecker
->>>>>>> master
     )
 
     private fun matrix(): List<MatrixCase> = listOf(
@@ -261,7 +255,6 @@ class AssistantViewModelPhase5ContractTest {
         // Owner-approved V1.2 Package 3 behavior supersedes V1.1's SUCCESS
         // mapping for new NotUnderstood results; the contract row pins TTS too.
         MatrixCase(
-<<<<<<< HEAD
             name = "battery status query",
             input = "how much battery do I have",
             command = AssistantCommand.BatteryLevel,
@@ -306,10 +299,7 @@ class AssistantViewModelPhase5ContractTest {
             deviceEffect = ExpectedDeviceEffect.CURRENT_DATE
         ),
         MatrixCase(
-            name = "unknown",
-=======
             name = "unknown result stays neutral during the spoken reply",
->>>>>>> master
             input = "make me a sandwich",
             command = AssistantCommand.Unknown("make me a sandwich"),
             parserMode = ParserMode.RULE_BASED,
@@ -770,11 +760,9 @@ class AssistantViewModelPhase5ContractTest {
         val launcher = FakeLauncher(launchOutcomes = case.launchOutcomes.toMutableList())
         val keys = FakeMediaKeyController()
         val apps = FakeInstalledAppsProvider(listOf(AppEntry("com.example.maps", "Maps")))
-<<<<<<< HEAD
         val battery = FakeBatteryProvider()
         val network = FakeNetworkProvider()
         val clock = FakeClockProvider()
-=======
         val torch = FakeTorchController(
             flashAvailable = case.flashAvailable,
             callbackAvailable = case.torchCallbackAvailable
@@ -787,7 +775,6 @@ class AssistantViewModelPhase5ContractTest {
             honoursWrites = case.honoursSettingsWrites
         )
         val writeSettings = FakeWriteSettingsChecker(granted = case.writeSettingsGranted)
->>>>>>> master
         val parserDelegate = when (case.parserMode) {
             ParserMode.FIXED_COMMAND -> FixedCommandParser(case.command)
             ParserMode.RULE_BASED -> RuleBasedCommandParser()
@@ -800,14 +787,11 @@ class AssistantViewModelPhase5ContractTest {
             mapsHandler = MapsActionHandler(launcher),
             appHandler = AppActionHandler(apps, launcher),
             settingsHandler = SettingsActionHandler(launcher),
-<<<<<<< HEAD
             deviceStatusHandler = DeviceStatusActionHandler(battery, network, clock),
-=======
             torchHandler = TorchActionHandler(torch),
             alarmHandler = AlarmActionHandler(launcher),
             connectivityHandler = ConnectivityActionHandler(launcher),
             deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
->>>>>>> master
             unknownHandler = UnknownActionHandler()
         )
         val executor = RecordingActionExecutor(delegate)
@@ -836,15 +820,12 @@ class AssistantViewModelPhase5ContractTest {
             launcher = launcher,
             keys = keys,
             apps = apps,
-<<<<<<< HEAD
             battery = battery,
             network = network,
-            clock = clock
-=======
+            clock = clock,
             torch = torch,
             systemSettings = systemSettings,
             writeSettings = writeSettings
->>>>>>> master
         )
     }
 
@@ -944,7 +925,6 @@ class AssistantViewModelPhase5ContractTest {
                 assertTrue("$context ringer port", fixture.ringer.requestedModes.isEmpty())
                 assertEquals("$context app lookup", 0, fixture.apps.queryCount)
             }
-<<<<<<< HEAD
             ExpectedDeviceEffect.BATTERY_STATUS -> {
                 assertEquals(listOf("level", "isCharging"), fixture.battery.calls)
                 assertTrue("$context network port", fixture.network.calls.isEmpty())
@@ -968,7 +948,7 @@ class AssistantViewModelPhase5ContractTest {
                 assertTrue("$context battery port", fixture.battery.calls.isEmpty())
                 assertTrue("$context network port", fixture.network.calls.isEmpty())
                 assertNoMutatingActionEffects(fixture, context)
-=======
+            }
             ExpectedDeviceEffect.TORCH_ON -> {
                 assertEquals("$context torch request", listOf(true), fixture.torch.requests)
                 assertEquals("$context torch read back", true, fixture.torch.enabled)
@@ -1054,7 +1034,6 @@ class AssistantViewModelPhase5ContractTest {
                 assertNoOtherActionEffects(
                     fixture, context, allowSystemSettings = true, allowWriteSettingsCheck = true
                 )
->>>>>>> master
             }
             ExpectedDeviceEffect.FIXED_VOLUME_CHECK -> {
                 assertEquals("$context fixed-volume check only", listOf("isVolumeFixed"), fixture.volume.calls)
