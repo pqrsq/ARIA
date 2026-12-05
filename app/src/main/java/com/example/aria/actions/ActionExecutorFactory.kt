@@ -7,7 +7,7 @@ import com.example.aria.permissions.DndAccessChecker
  * PHASE 6 — builds the real executor from an Application context.
  *
  * ── WHY A FACTORY FUNCTION AND NOT MORE CONSTRUCTOR ARGUMENTS ───────────────
- * The graph is: one Application context → six thin Android adapters → seven
+ * The graph is: one Application context → thin Android adapters → focused
  * handlers → one executor. Writing that by hand at the call site would put a page
  * of wiring inside `AriaApplication`; keeping it here means the wiring lives next
  * to the classes it wires and can be read once.
@@ -40,6 +40,11 @@ fun createAndroidActionExecutor(context: Context): AndroidActionExecutor {
         mapsHandler = MapsActionHandler(launcher = launcher),
         appHandler = AppActionHandler(apps = apps, launcher = launcher),
         settingsHandler = SettingsActionHandler(launcher = launcher),
+        deviceStatusHandler = DeviceStatusActionHandler(
+            batteryProvider = AndroidBatteryProvider(context),
+            networkProvider = AndroidNetworkProvider(context),
+            clockProvider = SystemClockProvider()
+        ),
         unknownHandler = UnknownActionHandler()
     )
 }

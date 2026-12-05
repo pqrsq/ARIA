@@ -232,6 +232,30 @@ sealed interface AssistantCommand {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // V1.3 PACKAGE 1 — read-only device status queries
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Read the current battery percentage and charging state. */
+    data object BatteryLevel : AssistantCommand {
+        override val displayName: String get() = "Battery Level"
+    }
+
+    /** Read whether the default network has validated internet connectivity. */
+    data object NetworkStatus : AssistantCommand {
+        override val displayName: String get() = "Network Status"
+    }
+
+    /** Read the current local time. */
+    data object CurrentTime : AssistantCommand {
+        override val displayName: String get() = "Current Time"
+    }
+
+    /** Read the current local date. */
+    data object CurrentDate : AssistantCommand {
+        override val displayName: String get() = "Current Date"
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // FALLBACK
     // ─────────────────────────────────────────────────────────────────────────
 

@@ -24,7 +24,8 @@ package com.example.aria.command
  *     resolve here while "volume" phrases never do.
  *  8. **Volume** — level-changing phrases.
  *  9. **Music** (transport, then play).
- * 10. **Fallback** — [AssistantCommand.Unknown].
+ * 10. **Device status** — exact whole-utterance queries only.
+ * 11. **Fallback** — [AssistantCommand.Unknown].
  *
  * Priority is not used to paper over sloppy patterns: every rule additionally
  * demands a strict shape (anchor + required tail), so an unrelated sentence that
@@ -59,6 +60,7 @@ class RuleBasedCommandParser : CommandParser {
             ?: parseVolume(text)
             ?: parseMusicTransport(text)
             ?: parsePlayMusic(text)
+            ?: parseDeviceStatus(text)
             ?: return AssistantCommand.Unknown(rawText)
 
         // PHASE 6.5 (D10): a recognised command whose sentence also asks for a
@@ -674,6 +676,23 @@ class RuleBasedCommandParser : CommandParser {
 
         if (trimmed.lowercase() in NON_ENTITIES) return null
         return AssistantCommand.PlayMusic(trimmed)
+    }
+
+    /** Exact whole-utterance anchors for read-only V1.3 status questions. */
+    private fun parseDeviceStatus(text: NormalizedText): AssistantCommand? = when (text.normalized) {
+        "how much battery do i have",
+        "what's my battery level" -> AssistantCommand.BatteryLevel
+
+        "am i connected to the internet",
+        "is wifi on" -> AssistantCommand.NetworkStatus
+
+        "what time is it",
+        "what's the time" -> AssistantCommand.CurrentTime
+
+        "what's today's date",
+        "what day is it" -> AssistantCommand.CurrentDate
+
+        else -> null
     }
 
     private companion object {
