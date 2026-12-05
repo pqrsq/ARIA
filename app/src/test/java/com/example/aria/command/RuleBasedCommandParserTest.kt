@@ -379,6 +379,60 @@ class RuleBasedCommandParserTest {
         ).forEach { assertUnknown(it) }
     }
 
+    // --- V1.3 Package 3 quick notes -----------------------------------------
+
+    @Test
+    fun `note save prefixes preserve the spoken remainder`() {
+        assertParses(
+            "note that Buy milk and bread.",
+            AssistantCommand.SaveNote("Buy milk and bread.")
+        )
+        assertParses("take a note Call Mom", AssistantCommand.SaveNote("Call Mom"))
+        assertParses(
+            "take a note: Dentist at 4:30",
+            AssistantCommand.SaveNote("Dentist at 4:30")
+        )
+        assertParses(
+            "remember that Ask Sam about the trip",
+            AssistantCommand.SaveNote("Ask Sam about the trip")
+        )
+    }
+
+    @Test
+    fun `note read phrases map to the read command`() {
+        listOf("read my notes", "what are my notes", "read my notes back")
+            .forEach { assertParses(it, AssistantCommand.ReadNotes) }
+    }
+
+    @Test
+    fun `bare empty and embedded note phrases remain unknown`() {
+        listOf(
+            "note",
+            "remember",
+            "note that",
+            "remember that",
+            "take a note",
+            "take a note:",
+            "I note that Buy milk",
+            "I note that turn the volume up",
+            "I remember that Buy milk",
+            "I remember that mute the phone"
+        ).forEach { assertUnknown(it) }
+    }
+
+    @Test
+    fun `note text may contain and but a second command is rejected`() {
+        assertParses(
+            "note that buy milk and bread",
+            AssistantCommand.SaveNote("buy milk and bread")
+        )
+        assertEquals(
+            "a second command is rejected rather than saved as note text",
+            AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE),
+            parser.parse("note that call dad and turn off wifi")
+        )
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     // B. NEGATIVE MATCHING — precision over recall
     // ═════════════════════════════════════════════════════════════════════════

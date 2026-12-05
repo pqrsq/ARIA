@@ -1,6 +1,7 @@
 package com.example.aria.actions
 
 import android.content.Context
+import com.example.aria.notes.FileNoteStore
 import com.example.aria.permissions.DndAccessChecker
 import com.example.aria.permissions.WriteSettingsAccessChecker
 
@@ -54,6 +55,10 @@ fun createAndroidActionExecutor(context: Context): AndroidActionExecutor {
         connectivityHandler = ConnectivityActionHandler(launcher),
         deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
         conversionHandler = UnitConverterActionHandler(),
+        noteHandler = NoteActionHandler(
+            noteStore = FileNoteStore(directory = context.filesDir),
+            clockMillis = { System.currentTimeMillis() }
+        ),
         unknownHandler = UnknownActionHandler()
     )
 }

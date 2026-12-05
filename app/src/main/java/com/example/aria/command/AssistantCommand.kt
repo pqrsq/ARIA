@@ -363,6 +363,20 @@ sealed interface AssistantCommand {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // V1.3 PACKAGE 3 — quick notes
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Store one user-authored note without interpreting its contents. */
+    data class SaveNote(val text: String) : AssistantCommand {
+        override val displayName: String get() = "Save Note"
+    }
+
+    /** Ask the local notes handler to read the latest saved entries. */
+    data object ReadNotes : AssistantCommand {
+        override val displayName: String get() = "Read Notes"
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
     // FALLBACK
     // ─────────────────────────────────────────────────────────────────────────
 

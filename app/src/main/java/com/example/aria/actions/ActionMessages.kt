@@ -160,6 +160,12 @@ object ActionMessages {
     fun screenTimeoutValue(timeoutMillis: Int): String =
         "Screen timeout is ${timeoutLabel(timeoutMillis)}."
 
+    // ── V1.3 Package 3 — quick notes ─────────────────────────────────────────
+
+    const val NOTE_SAVED = "Saved your note."
+    const val NOTE_SAVE_FAILED = "Could not save your note."
+    const val NO_NOTES_YET = "You have no notes yet."
+
     private fun timeoutLabel(timeoutMillis: Int): String = when {
         timeoutMillis % 3_600_000 == 0 -> {
             val hours = timeoutMillis / 3_600_000

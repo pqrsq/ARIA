@@ -2,6 +2,8 @@ package com.example.aria.actions
 
 import com.example.aria.command.AssistantCommand
 import com.example.aria.command.UnitType
+import com.example.aria.notes.FakeNoteStore
+import com.example.aria.notes.NoteEntry
 import com.example.aria.permissions.PolicyAccessChecker
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -34,6 +36,8 @@ class AndroidActionExecutorTest {
     private val systemSettings = FakeSystemSettingsController()
     private val writeSettings = FakeWriteSettingsChecker(granted = true)
     private val conversionHandler = UnitConverterActionHandler()
+    private val noteStore = FakeNoteStore()
+    private val noteHandler = NoteActionHandler(noteStore, clockMillis = { 1_000L })
 
     private fun executor() = AndroidActionExecutor(
         volumeHandler = VolumeActionHandler(volume),
@@ -48,6 +52,7 @@ class AndroidActionExecutorTest {
         connectivityHandler = ConnectivityActionHandler(launcher),
         deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
         conversionHandler = conversionHandler,
+        noteHandler = noteHandler,
         unknownHandler = UnknownActionHandler()
     )
 
@@ -132,6 +137,35 @@ class AndroidActionExecutorTest {
         assertTrue(ringer.requestedModes.isEmpty())
         assertTrue(keys.presses.isEmpty())
         assertTrue(launcher.launched.isEmpty())
+    }
+
+    @Test
+    fun `note commands reach only the note store`() = runTest {
+        val save = executor().execute(AssistantCommand.SaveNote("Call Dad"))
+        val read = executor().execute(AssistantCommand.ReadNotes)
+
+        assertEquals("save note result", ExecutionResult.Success("Saved your note."), save)
+        assertEquals(
+            "read note result",
+            ExecutionResult.Success("You have 1 note. The latest three: 1. Call Dad"),
+            read
+        )
+        assertEquals(
+            "saved note carries the injected id and timestamp",
+            listOf(NoteEntry(1_000L, 1_000L, "Call Dad")),
+            noteStore.appended
+        )
+        assertEquals("read uses the note port once", 1, noteStore.readCalls)
+        assertTrue("no volume action", volume.calls.isEmpty())
+        assertTrue("no ringer action", ringer.requestedModes.isEmpty())
+        assertTrue("no media action", keys.presses.isEmpty())
+        assertTrue("no launch action", launcher.launched.isEmpty())
+        assertTrue("no torch action", torch.requests.isEmpty())
+        assertTrue("no settings action", systemSettings.calls.isEmpty())
+        assertEquals("no app lookup", 0, apps.queryCount)
+        assertTrue("no battery read", battery.calls.isEmpty())
+        assertTrue("no network read", network.calls.isEmpty())
+        assertTrue("no clock port read", clock.calls.isEmpty())
     }
 
     @Test
@@ -237,6 +271,7 @@ class AndroidActionExecutorTest {
             connectivityHandler = ConnectivityActionHandler(launcher),
             deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
             conversionHandler = UnitConverterActionHandler(),
+            noteHandler = NoteActionHandler(FakeNoteStore(), clockMillis = { 1_000L }),
             unknownHandler = UnknownActionHandler()
         )
 
@@ -303,6 +338,8 @@ class AndroidActionExecutorTest {
         AssistantCommand.SetAutoRotateEnabled(true),
         AssistantCommand.SetScreenTimeout(300_000),
         AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
+        AssistantCommand.SaveNote("note"),
+        AssistantCommand.ReadNotes,
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(com.example.aria.command.RejectionReason.COMPOUND_SENTENCE)
     )
