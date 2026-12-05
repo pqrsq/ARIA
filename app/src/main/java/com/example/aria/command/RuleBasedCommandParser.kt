@@ -209,7 +209,13 @@ class RuleBasedCommandParser : CommandParser {
             .trim()
 
     private fun parseAlarmTime(rawTime: String): Pair<Int, Int>? {
-        val time = rawTime.trim()
+        val trimmedTime = rawTime.trim()
+        // STT engines may format an exact-hour spoken time as `7:00 am`. Strip
+        // only zero minutes before a meridiem; non-zero times and range checks
+        // continue through the existing strict digit-time parser unchanged.
+        val time = ALARM_ZERO_MINUTE_AM_PM.matchEntire(trimmedTime)?.let { match ->
+            "${match.groupValues[1]} ${match.groupValues[2]}"
+        } ?: trimmedTime
         val digitTime = ALARM_DIGIT_TIME.matchEntire(time)
         val hour: Int
         val minute: Int
@@ -972,6 +978,7 @@ class RuleBasedCommandParser : CommandParser {
         val ALARM_PREFIX = Regex(
             """(?:set\s+(?:(?:a|an)\s+)?alarm\s+(?:for|at)|wake\s+me\s+at)\s+(.+)"""
         )
+        val ALARM_ZERO_MINUTE_AM_PM = Regex("""(\d{1,2}):00\s*(am|pm)""")
         val ALARM_DIGIT_TIME = Regex("""(\d{1,2})(?::(\d{2}))?\s*(am|pm)?""")
         val ALARM_SPOKEN_HOUR = Regex("""(.+?)\s*(am|pm)""")
         val DURATION_PHRASE = Regex("""(.+?)\s+(seconds?|minutes?|hours?)""")

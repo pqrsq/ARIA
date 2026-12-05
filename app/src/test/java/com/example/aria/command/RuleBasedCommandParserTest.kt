@@ -614,9 +614,11 @@ class RuleBasedCommandParserTest {
     fun `alarm parsing preserves explicit time and converts am pm without guessing`() {
         assertParses("set an alarm for 7", AssistantCommand.SetAlarm(7, 0))
         assertParses("set an alarm for 7 am", AssistantCommand.SetAlarm(7, 0))
+        assertParses("set an alarm for 7:00 am", AssistantCommand.SetAlarm(7, 0))
         assertParses("set an alarm for 7 pm", AssistantCommand.SetAlarm(19, 0))
         assertParses("set an alarm for seven pm", AssistantCommand.SetAlarm(19, 0))
         assertParses("wake me at 6:30", AssistantCommand.SetAlarm(6, 30))
+        assertParses("wake me at 7:00 pm", AssistantCommand.SetAlarm(19, 0))
         assertParses("wake me at 12:05 am", AssistantCommand.SetAlarm(0, 5))
         assertParses("wake me at 12:05 pm", AssistantCommand.SetAlarm(12, 5))
     }
