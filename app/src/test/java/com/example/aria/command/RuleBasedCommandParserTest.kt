@@ -104,26 +104,85 @@ class RuleBasedCommandParserTest {
 
     @Test
     fun `pause music variants`() {
-        listOf("pause", "pause the music", "pause the song", "stop the music")
-            .forEach { assertParses(it, AssistantCommand.PauseMusic) }
+        listOf(
+            "pause", "pause the music", "pause the song", "pause the track",
+            "pause the playlist", "stop the music", "stop the playlist"
+        ).forEach { assertParses(it, AssistantCommand.PauseMusic) }
     }
 
     @Test
     fun `resume music variants`() {
-        listOf("resume", "resume the music", "continue playing", "continue the music")
-            .forEach { assertParses(it, AssistantCommand.ResumeMusic) }
+        listOf(
+            "resume", "resume the music", "resume the song", "resume the track",
+            "resume the playlist", "continue", "continue playing", "continue the music",
+            "continue the song", "continue the track", "continue the playlist"
+        ).forEach { assertParses(it, AssistantCommand.ResumeMusic) }
+    }
+
+    @Test
+    fun `bare play and noun-only play requests are generic transport`() {
+        assertParses("play", AssistantCommand.ResumeMusic)
+        listOf(
+            "play music", "play the music", "play some music", "play song", "play songs",
+            "play the song", "play a song", "play some song", "play some songs", "play track",
+            "play tracks", "play the track", "play a track", "play some track", "play some tracks",
+            "play playlist", "play playlists", "play the playlist", "play a playlist", "play some playlist",
+            "play some playlists"
+        ).forEach { assertParses(it, AssistantCommand.ResumeMusic) }
+    }
+
+    @Test
+    fun `generic play transport respects entity source after courtesy normalization`() {
+        assertParses("play please", AssistantCommand.ResumeMusic)
+        assertParses("play music please", AssistantCommand.ResumeMusic)
+        assertParses("play the song", AssistantCommand.ResumeMusic)
+        assertParses("play hello please", AssistantCommand.PlayMusic("hello please"))
+    }
+
+    @Test
+    fun `bare next or previous are transport requests`() {
+        assertParses("next", AssistantCommand.NextTrack)
+        assertParses("previous", AssistantCommand.PreviousTrack)
     }
 
     @Test
     fun `next track variants`() {
-        listOf("next song", "next track", "skip this song", "skip the track")
-            .forEach { assertParses(it, AssistantCommand.NextTrack) }
+        listOf(
+            "next song", "next track", "next music", "next playlist",
+            "skip this song", "skip the track", "play next music", "play next song",
+            "play next track", "play next playlist"
+        ).forEach { assertParses(it, AssistantCommand.NextTrack) }
     }
 
     @Test
     fun `previous track variants`() {
-        listOf("previous song", "previous track", "go back", "last song")
-            .forEach { assertParses(it, AssistantCommand.PreviousTrack) }
+        listOf(
+            "previous song", "previous track", "previous music", "previous playlist",
+            "go back", "last song", "play previous music", "play previous song",
+            "play previous track", "play previous playlist"
+        ).forEach { assertParses(it, AssistantCommand.PreviousTrack) }
+    }
+
+    @Test
+    fun `transport words inside sentences remain unknown`() {
+        listOf(
+            "i want to play",
+            "the app should resume",
+            "we can continue later",
+            "what comes next",
+            "the previous one was better"
+        ).forEach { assertUnknown(it) }
+    }
+
+    @Test
+    fun `transport nouns are equivalent for pause resume next and previous`() {
+        listOf("music", "song", "songs", "track", "tracks", "playlist", "playlists").forEach { noun ->
+            assertParses("pause the $noun", AssistantCommand.PauseMusic)
+            assertParses("resume the $noun", AssistantCommand.ResumeMusic)
+            assertParses("continue the $noun", AssistantCommand.ResumeMusic)
+            assertParses("next $noun", AssistantCommand.NextTrack)
+            assertParses("previous $noun", AssistantCommand.PreviousTrack)
+        }
     }
 
     // --- Sound modes ---------------------------------------------------------
@@ -243,8 +302,8 @@ class RuleBasedCommandParserTest {
     }
 
     @Test
-    fun `bare verbs are not commands`() {
-        listOf("play", "navigate", "search", "open", "turn", "volume").forEach {
+    fun `other bare verbs are not commands`() {
+        listOf("navigate", "search", "open", "turn", "volume").forEach {
             assertUnknown(it)
         }
     }
@@ -327,11 +386,12 @@ class RuleBasedCommandParserTest {
     }
 
     @Test
-    fun `multi-word song queries keep the filler words that belong to them`() {
-        // "my favorite song" is a query, not noise: only leading politeness goes.
+    fun `multi-word song and playlist queries keep their entity text`() {
+        // "my favorite song" and the title after a media-noun prefix are queries,
+        // not noise: only the command prefix is removed.
         assertParses("play my favorite song", AssistantCommand.PlayMusic("my favorite song"))
-        assertParses("play some music", AssistantCommand.PlayMusic("music"))
-        assertParses("play music", AssistantCommand.PlayMusic("music"))
+        assertParses("play the song Blinding Lights", AssistantCommand.PlayMusic("Blinding Lights"))
+        assertParses("play playlist Late Night", AssistantCommand.PlayMusic("Late Night"))
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -528,6 +588,94 @@ class RuleBasedCommandParserTest {
         // A ring-volume request must reach SetVolume(RING), never a sound mode.
         assertParses("set ring volume to 40", AssistantCommand.SetVolume(40, AudioStream.RING))
         assertParses("turn the ringtone back on", AssistantCommand.NormalRingMode)
+    }
+
+    // ═════════════════════════════════════════════════════════════════════════
+    // V1.2 PACKAGE 2 — device capabilities, whole-utterance only
+    // ═════════════════════════════════════════════════════════════════════════
+
+    @Test
+    fun `flashlight and torch commands require an explicit whole-utterance toggle`() {
+        listOf(
+            "turn on the flashlight" to AssistantCommand.SetTorch(true),
+            "turn off the flashlight" to AssistantCommand.SetTorch(false),
+            "switch the torch on" to AssistantCommand.SetTorch(true),
+            "torch off" to AssistantCommand.SetTorch(false)
+        ).forEach { (input, expected) -> assertParses(input, expected) }
+
+        listOf(
+            "the flashlight is off",
+            "I might turn on the flashlight later",
+            "don't turn on the torch"
+        ).forEach(::assertUnknown)
+    }
+
+    @Test
+    fun `alarm parsing preserves explicit time and converts am pm without guessing`() {
+        assertParses("set an alarm for 7", AssistantCommand.SetAlarm(7, 0))
+        assertParses("set an alarm for 7 am", AssistantCommand.SetAlarm(7, 0))
+        assertParses("set an alarm for 7:00 am", AssistantCommand.SetAlarm(7, 0))
+        assertParses("set an alarm for 7 pm", AssistantCommand.SetAlarm(19, 0))
+        assertParses("set an alarm for seven pm", AssistantCommand.SetAlarm(19, 0))
+        assertParses("wake me at 6:30", AssistantCommand.SetAlarm(6, 30))
+        assertParses("wake me at 7:00 pm", AssistantCommand.SetAlarm(19, 0))
+        assertParses("wake me at 12:05 am", AssistantCommand.SetAlarm(0, 5))
+        assertParses("wake me at 12:05 pm", AssistantCommand.SetAlarm(12, 5))
+    }
+
+    @Test
+    fun `timer parsing accepts bounded digits and spoken durations`() {
+        assertParses("set a timer for 10 minutes", AssistantCommand.SetTimer(600))
+        assertParses("set a timer for ten minutes", AssistantCommand.SetTimer(600))
+        assertParses("set timer for 30 seconds", AssistantCommand.SetTimer(30))
+        assertParses("set a timer for 2 hours", AssistantCommand.SetTimer(7_200))
+    }
+
+    @Test
+    fun `connectivity toggles parse as handoff commands and stay whole utterance`() {
+        assertParses("turn on Wi-Fi", AssistantCommand.SetWifiEnabled(true))
+        assertParses("turn the wifi off", AssistantCommand.SetWifiEnabled(false))
+        assertParses("disable bluetooth", AssistantCommand.SetBluetoothEnabled(false))
+        assertParses("turn Bluetooth on", AssistantCommand.SetBluetoothEnabled(true))
+        assertParses("enable location", AssistantCommand.SetLocationEnabled(true))
+        assertParses("turn off location", AssistantCommand.SetLocationEnabled(false))
+
+        listOf(
+            "Wi-Fi is off",
+            "I will turn on Bluetooth tomorrow",
+            "do not turn off location"
+        ).forEach(::assertUnknown)
+    }
+
+    @Test
+    fun `brightness level adjustment auto rotate and timeout use anchored forms`() {
+        assertParses("set brightness to 40 percent", AssistantCommand.SetBrightness(40))
+        assertParses("brightness level 55", AssistantCommand.SetBrightness(55))
+        assertParses("turn up the brightness", AssistantCommand.AdjustBrightness(BrightnessDirection.UP))
+        assertParses("decrease screen brightness", AssistantCommand.AdjustBrightness(BrightnessDirection.DOWN))
+        assertParses("turn on auto-rotate", AssistantCommand.SetAutoRotateEnabled(true))
+        assertParses("disable auto rotate", AssistantCommand.SetAutoRotateEnabled(false))
+        assertParses("set screen timeout to 5 minutes", AssistantCommand.SetScreenTimeout(300_000))
+        assertParses("set the screen timeout for thirty seconds", AssistantCommand.SetScreenTimeout(30_000))
+
+        listOf(
+            "the screen is bright",
+            "auto-rotate should be off",
+            "set brightness to 140 percent",
+            "set screen timeout to 0 minutes"
+        ).forEach(::assertUnknown)
+    }
+
+    @Test
+    fun `compound capability requests are rejected rather than half executed`() {
+        assertParses(
+            "turn on the flashlight and set an alarm for 7",
+            AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
+        )
+        assertParses(
+            "set screen timeout to 5 minutes then turn off Wi-Fi",
+            AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
+        )
     }
 
     // ═════════════════════════════════════════════════════════════════════════

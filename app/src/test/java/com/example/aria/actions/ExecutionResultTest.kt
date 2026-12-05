@@ -184,6 +184,10 @@ class ExecutionResultTest {
         assertEquals("MapsActionHandler", HandlerNames.forCommand(AssistantCommand.OpenMaps))
         assertEquals("AppActionHandler", HandlerNames.forCommand(AssistantCommand.OpenApp("Maps")))
         assertEquals("SettingsActionHandler", HandlerNames.forCommand(AssistantCommand.OpenSettings))
+        assertEquals("TorchActionHandler", HandlerNames.forCommand(AssistantCommand.SetTorch(true)))
+        assertEquals("AlarmActionHandler", HandlerNames.forCommand(AssistantCommand.SetAlarm(7, 0)))
+        assertEquals("ConnectivityActionHandler", HandlerNames.forCommand(AssistantCommand.SetWifiEnabled(false)))
+        assertEquals("DeviceSettingsActionHandler", HandlerNames.forCommand(AssistantCommand.SetBrightness(50)))
         assertEquals("UnknownActionHandler", HandlerNames.forCommand(AssistantCommand.Unknown("blah")))
     }
 
@@ -199,6 +203,11 @@ class ExecutionResultTest {
             "android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS",
             SettingsActions.NOTIFICATION_POLICY_ACCESS
         )
+        assertEquals(
+            "android.settings.MANAGE_WRITE_SETTINGS",
+            SettingsActions.MANAGE_WRITE_SETTINGS
+        )
+        assertEquals("android.settings.LOCATION_SOURCE_SETTINGS", SettingsActions.LOCATION)
     }
 
     @Test
@@ -218,6 +227,19 @@ class ExecutionResultTest {
         assertEquals(
             "Opening navigation to Milan in your map app.",
             ActionMessages.navigation("Milan")
+        )
+        assertEquals("This device has no flash unit.", ActionMessages.NO_FLASH_UNIT)
+        assertEquals(
+            "Setting an alarm for 7:00 in your clock app.",
+            ActionMessages.alarmHandoff(7, 0)
+        )
+        assertEquals(
+            "Opening Bluetooth settings — flip it there.",
+            ActionMessages.connectivityHandoff("Bluetooth settings", "it")
+        )
+        assertEquals(
+            "ARIA needs Write Settings access to change screen settings.",
+            ActionMessages.WRITE_SETTINGS_REQUIRED
         )
     }
 
@@ -261,6 +283,16 @@ class ExecutionResultTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings,
+        AssistantCommand.SetTorch(true),
+        AssistantCommand.SetAlarm(7, 0),
+        AssistantCommand.SetTimer(600),
+        AssistantCommand.SetWifiEnabled(true),
+        AssistantCommand.SetBluetoothEnabled(false),
+        AssistantCommand.SetLocationEnabled(true),
+        AssistantCommand.SetBrightness(50),
+        AssistantCommand.AdjustBrightness(com.example.aria.command.BrightnessDirection.UP),
+        AssistantCommand.SetAutoRotateEnabled(true),
+        AssistantCommand.SetScreenTimeout(300_000),
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE),
         AssistantCommand.Rejected(RejectionReason.VOLUME_OUT_OF_RANGE)

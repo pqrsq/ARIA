@@ -9,9 +9,13 @@
         ui/MicrophonePermissionController.kt), which is what Android's
         guidelines require for a microphone.
 
-        PHASE 6 — ACCESS_NOTIFICATION_POLICY, the second and last one. Sound
-        modes need it to change the ringer profile, and it is still not requested
-        at launch: it opens a system settings page and only the user can grant it.
+        PHASE 6 — ACCESS_NOTIFICATION_POLICY for sound modes. It is not requested
+        at launch: only the user can grant it from system settings.
+
+        V1.2 Package 2 adds exactly two declarations: SET_ALARM (normal, install-time)
+        for clock-app hand-offs, and WRITE_SETTINGS (special access, user-granted)
+        for Settings.System writes. Declaring WRITE_SETTINGS does not grant it;
+        ARIA offers the management screen only after an explicit user tap.
 
         CORRECTION (R2): this comment used to read "Phase 11 will add the
         sound-mode permissions." That phase number was retired when phases 7-11
@@ -20,6 +24,8 @@
         "Phase 11" and there is nothing left to add here.
     -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!--

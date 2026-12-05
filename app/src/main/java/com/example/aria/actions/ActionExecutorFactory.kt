@@ -2,15 +2,16 @@ package com.example.aria.actions
 
 import android.content.Context
 import com.example.aria.permissions.DndAccessChecker
+import com.example.aria.permissions.WriteSettingsAccessChecker
 
 /**
  * PHASE 6 — builds the real executor from an Application context.
  *
  * ── WHY A FACTORY FUNCTION AND NOT MORE CONSTRUCTOR ARGUMENTS ───────────────
- * The graph is: one Application context → six thin Android adapters → seven
- * handlers → one executor. Writing that by hand at the call site would put a page
- * of wiring inside `AriaApplication`; keeping it here means the wiring lives next
- * to the classes it wires and can be read once.
+ * The graph is: one Application context → thin Android adapters and capability
+ * checkers → focused handlers → one executor. Keeping the wiring here avoids
+ * putting a page of setup inside `AriaApplication` and keeps it next to the
+ * classes it wires, where it can be read once.
  *
  * ── WHEN IT RUNS ────────────────────────────────────────────────────────────
  * Called lazily by [com.example.aria.AriaApplication] the first time a command is
@@ -29,6 +30,9 @@ fun createAndroidActionExecutor(context: Context): AndroidActionExecutor {
     // trade-off.
     val apps = CachingInstalledAppsProvider(AndroidInstalledAppsProvider(context))
     val mediaKeys = AndroidMediaKeyController(context)
+    val torch = AndroidTorchController(context)
+    val systemSettings = AndroidSystemSettingsController(context)
+    val writeSettings = WriteSettingsAccessChecker.create(context)
 
     return AndroidActionExecutor(
         volumeHandler = VolumeActionHandler(AndroidAudioVolumeController(context)),
@@ -40,6 +44,10 @@ fun createAndroidActionExecutor(context: Context): AndroidActionExecutor {
         mapsHandler = MapsActionHandler(launcher = launcher),
         appHandler = AppActionHandler(apps = apps, launcher = launcher),
         settingsHandler = SettingsActionHandler(launcher = launcher),
+        torchHandler = TorchActionHandler(torch),
+        alarmHandler = AlarmActionHandler(launcher),
+        connectivityHandler = ConnectivityActionHandler(launcher),
+        deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
         unknownHandler = UnknownActionHandler()
     )
 }

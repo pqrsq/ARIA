@@ -2,6 +2,7 @@ package com.example.aria.ui
 
 import com.example.aria.MainDispatcherRule
 import com.example.aria.actions.ActionMessages
+import com.example.aria.actions.ExecutionResult
 import com.example.aria.actions.FakeActionExecutor
 import com.example.aria.command.CommandParser
 import com.example.aria.command.RuleBasedCommandParser
@@ -175,16 +176,19 @@ class AssistantViewModelHistoryTest {
     }
 
     @Test
-    fun `an unrecognised command persists too`() = runTest(dispatcher) {
-        // NotUnderstood rows are "success" rows in the UI (nothing failed), and
-        // requirement 6 says the persisted list is the in-memory list.
+    fun `an unrecognised command persists its neutral status too`() = runTest(dispatcher) {
+        // The owner-approved V1.2 Package 3 decision replaces V1.1's green
+        // SUCCESS mapping for newly created NotUnderstood results. Older stored
+        // SUCCESS rows are not rewritten; this row is new, so it is neutral.
         val store = FakeHistoryStore()
         val vm = viewModel(store)
+        executor.result = ExecutionResult.NotUnderstood(ActionMessages.NOT_UNDERSTOOD)
 
         vm.say("make me a sandwich")
 
         assertEquals(1, store.stored.size)
         assertEquals("UNKNOWN", store.stored.single().commandType)
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, store.stored.single().status)
         assertEquals(vm.uiState.value.history.single(), store.stored.single())
     }
 

@@ -11,6 +11,7 @@ import com.example.aria.command.RejectionReason
 import com.example.aria.command.RuleBasedCommandParser
 import com.example.aria.permissions.MicrophonePermissionChecker
 import com.example.aria.permissions.PolicyAccessChecker
+import com.example.aria.permissions.WriteSettingsChecker
 import com.example.aria.voice.FakeSpeechRecognizerManager
 import com.example.aria.history.FakeHistoryStore
 import com.example.aria.voice.FakeTextToSpeechManager
@@ -129,7 +130,7 @@ class AssistantViewModelPhase6Test {
     }
 
     @Test
-    fun `an unrecognised sentence is NotUnderstood and stays a success card`() = runTest(dispatcher) {
+    fun `an unrecognised sentence stays neutral while its reply is spoken`() = runTest(dispatcher) {
         executor.result = ExecutionResult.NotUnderstood(ActionMessages.NOT_UNDERSTOOD)
         val vm = viewModel()
 
@@ -139,12 +140,17 @@ class AssistantViewModelPhase6Test {
         assertEquals("UNKNOWN", state.commandType)
         assertEquals("UnknownActionHandler", state.handler)
         assertEquals(ActionMessages.NOT_UNDERSTOOD, state.message)
-        // Nothing failed, so the card is never red. While the reply is being
-        // spoken the status is SPEAKING, so the *settled* state is asserted:
-        // once the audio ends, a NotUnderstood result is a success.
-        assertNotEquals(AssistantStatus.ERROR, state.status)
+        // Owner-approved V1.2 Package 3 behavior supersedes V1.1's green SUCCESS
+        // mapping: newly created NotUnderstood results stay neutral.
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, state.status)
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, state.history.first().status)
+
+        // Re-deliver the active start after publish() has recorded its utterance.
+        // Neither SpeakStarted nor SpeakFinished may repaint this settled result.
+        tts.emit(TtsEvent.SpeakStarted(tts.lastUtteranceId()))
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, vm.uiState.value.status)
         tts.finishSpeaking()
-        assertEquals(AssistantStatus.SUCCESS, vm.uiState.value.status)
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, vm.uiState.value.status)
     }
 
     @Test
@@ -548,6 +554,47 @@ class AssistantViewModelPhase6Test {
 
         assertNull("Cleared only after the grant", vm.uiState.value.pendingSettingsAction)
         assertEquals(2, executor.executed.size)
+    }
+
+    @Test
+    fun `returning from WRITE_SETTINGS checks that grant rather than reusing the DND checker`() = runTest(dispatcher) {
+        executor.result = ExecutionResult.RequiresPermission(
+            ActionMessages.WRITE_SETTINGS_REQUIRED,
+            SettingsActions.MANAGE_WRITE_SETTINGS
+        )
+        var writeGranted = false
+        var dndGranted = true
+        val vm = AssistantViewModel(
+            speechRecognizerManager = speech,
+            permissionChecker = MicrophonePermissionChecker { true },
+            textToSpeechManager = tts,
+            commandParser = parser,
+            actionExecutor = executor,
+            computeDispatcher = dispatcher,
+            ioDispatcher = dispatcher,
+            clockMillis = { nowMillis },
+            policyAccessChecker = PolicyAccessChecker { dndGranted },
+            writeSettingsChecker = WriteSettingsChecker { writeGranted },
+            historyStore = FakeHistoryStore()
+        )
+
+        vm.say("set brightness to 50 percent")
+        assertEquals(SettingsActions.MANAGE_WRITE_SETTINGS, vm.uiState.value.pendingSettingsAction)
+
+        // DND access is present, but WRITE_SETTINGS is not: do not retry.
+        vm.onReturnedFromSettings()
+        assertEquals(1, executor.executed.size)
+        assertEquals(SettingsActions.MANAGE_WRITE_SETTINGS, vm.uiState.value.pendingSettingsAction)
+
+        // The opposite combination proves the action-specific checker is used.
+        dndGranted = false
+        writeGranted = true
+        executor.result = ExecutionResult.Success("Screen brightness is 50%.")
+        vm.onReturnedFromSettings()
+
+        assertEquals(2, executor.executed.size)
+        assertNull(vm.uiState.value.pendingSettingsAction)
+        assertEquals(AssistantCommand.SetBrightness(50), executor.executed.last())
     }
 
     // D7 — utterance ids and queueing.

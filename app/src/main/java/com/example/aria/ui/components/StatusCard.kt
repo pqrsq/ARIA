@@ -210,16 +210,18 @@ private fun AssistantStatus.displayLabel(): String = when (this) {
     AssistantStatus.LISTENING -> "LISTENING"
     AssistantStatus.PROCESSING -> "PROCESSING"
     AssistantStatus.SUCCESS -> "COMPLETED"
+    AssistantStatus.NOT_UNDERSTOOD -> "NOT UNDERSTOOD"
     AssistantStatus.ERROR -> "FAILED"
     AssistantStatus.SPEAKING -> "SPEAKING"
     AssistantStatus.REJECTED -> "NOT DONE"
 }
 
-private fun AssistantStatus.accentColor(): Color = when (this) {
+internal fun AssistantStatus.accentColor(): Color = when (this) {
     AssistantStatus.IDLE -> AriaColors.TextTertiary
     AssistantStatus.LISTENING -> AriaColors.Listening
     AssistantStatus.PROCESSING -> AriaColors.Warning
     AssistantStatus.SUCCESS -> AriaColors.Success
+    AssistantStatus.NOT_UNDERSTOOD -> AriaColors.TextSecondary
     AssistantStatus.ERROR -> AriaColors.Error
     AssistantStatus.SPEAKING -> AriaColors.Accent
     // PHASE 6.5: a deliberate refusal is neutral — neither green nor red.

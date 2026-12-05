@@ -39,4 +39,13 @@ object SettingsActions {
      */
     const val NOTIFICATION_POLICY_ACCESS: String =
         "android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS"
+
+    /**
+     * Special-access screen where the user can grant WRITE_SETTINGS. The UI opens
+     * it only after the user taps the corresponding RequiresPermission action.
+     */
+    const val MANAGE_WRITE_SETTINGS: String = "android.settings.MANAGE_WRITE_SETTINGS"
+
+    /** Location controls; connectivity commands only open this screen. */
+    const val LOCATION: String = "android.settings.LOCATION_SOURCE_SETTINGS"
 }

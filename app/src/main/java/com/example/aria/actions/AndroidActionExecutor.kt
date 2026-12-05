@@ -1,13 +1,15 @@
 package com.example.aria.actions
 
 import com.example.aria.command.AssistantCommand
+import kotlinx.coroutines.CancellationException
 
 /**
  * PHASE 6 — the router: one exhaustive `when` from command to handler.
  *
  * ── WHY A ROUTER INSTEAD OF PUTTING `when` IN EACH HANDLER ──────────────────
  * Each handler owns one *area* (volume, sound modes, media, maps, apps,
- * settings, fallback) and should not know the other areas exist. The router is
+ * generic settings, torch, clock hand-offs, connectivity hand-offs, device
+ * settings, or fallback) and should not know the other areas exist. The router is
  * the only class that knows the whole map, so adding a command means: add it to
  * [AssistantCommand], add a branch here (the compiler demands it), and add a
  * branch to [HandlerNames] (asserted by test).
@@ -34,12 +36,18 @@ class AndroidActionExecutor(
     private val mapsHandler: MapsActionHandler,
     private val appHandler: AppActionHandler,
     private val settingsHandler: SettingsActionHandler,
+    private val torchHandler: TorchActionHandler,
+    private val alarmHandler: AlarmActionHandler,
+    private val connectivityHandler: ConnectivityActionHandler,
+    private val deviceSettingsHandler: DeviceSettingsActionHandler,
     private val unknownHandler: UnknownActionHandler
 ) : ActionExecutor {
 
     override suspend fun execute(command: AssistantCommand): ExecutionResult =
         try {
             route(command)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
         } catch (error: RuntimeException) {
             // Deliberately broad: this is the outermost boundary of the action
             // layer, and no failure here may reach the user as a crash. The
@@ -76,6 +84,20 @@ class AndroidActionExecutor(
         is AssistantCommand.OpenWifiSettings,
         is AssistantCommand.OpenBluetoothSettings,
         is AssistantCommand.OpenBatterySettings -> settingsHandler.handle(command)
+
+        is AssistantCommand.SetTorch -> torchHandler.handle(command)
+
+        is AssistantCommand.SetAlarm,
+        is AssistantCommand.SetTimer -> alarmHandler.handle(command)
+
+        is AssistantCommand.SetWifiEnabled,
+        is AssistantCommand.SetBluetoothEnabled,
+        is AssistantCommand.SetLocationEnabled -> connectivityHandler.handle(command)
+
+        is AssistantCommand.SetBrightness,
+        is AssistantCommand.AdjustBrightness,
+        is AssistantCommand.SetAutoRotateEnabled,
+        is AssistantCommand.SetScreenTimeout -> deviceSettingsHandler.handle(command)
 
         is AssistantCommand.Unknown,
         is AssistantCommand.Rejected -> unknownHandler.handle(command)

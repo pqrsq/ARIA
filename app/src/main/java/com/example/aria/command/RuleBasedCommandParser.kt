@@ -14,17 +14,19 @@ package com.example.aria.command
  *     media muting, which shares the word "mute".
  *  2. **Specific settings** ("open wifi settings") — must beat generic settings
  *     and must beat app launching ("open …").
- *  3. **Maps** — "open maps" must beat `OpenApp("maps")`.
- *  4. **Navigation** ("navigate to X", "take me to X") — before search, so
+ *  3. **Device capabilities** — explicit torch, alarm/timer, connectivity and
+ *     system-setting commands before general phrase matchers.
+ *  4. **Maps** — "open maps" must beat `OpenApp("maps")`.
+ *  5. **Navigation** ("navigate to X", "take me to X") — before search, so
  *     "navigate to Starbucks" is not a search.
- *  5. **Location search** ("find X") — after navigation, so "find the airport"
+ *  6. **Location search** ("find X") — after navigation, so "find the airport"
  *     stays a search.
- *  6. **App launching** — after maps/settings so those are never an app name.
- *  7. **Sound modes** (generic) — after volume, so "silent mode" style phrases
+ *  7. **App launching** — after maps/settings so those are never an app name.
+ *  8. **Sound modes** (generic) — after volume, so "silent mode" style phrases
  *     resolve here while "volume" phrases never do.
- *  8. **Volume** — level-changing phrases.
- *  9. **Music** (transport, then play).
- * 10. **Fallback** — [AssistantCommand.Unknown].
+ *  9. **Volume** — level-changing phrases.
+ * 10. **Music** (transport, then play).
+ * 11. **Fallback** — [AssistantCommand.Unknown].
  *
  * Priority is not used to paper over sloppy patterns: every rule additionally
  * demands a strict shape (anchor + required tail), so an unrelated sentence that
@@ -50,6 +52,7 @@ class RuleBasedCommandParser : CommandParser {
         // Each stage: first definitive answer wins.
         val command = parsPhoneSoundMode(text)
             ?: parseSpecificSettings(text)
+            ?: parseDeviceCapabilities(text)
             ?: parseMapsOpen(text)
             ?: parseNavigate(text)
             ?: parseLocationSearch(text)
@@ -59,6 +62,10 @@ class RuleBasedCommandParser : CommandParser {
             ?: parseVolume(text)
             ?: parseMusicTransport(text)
             ?: parsePlayMusic(text)
+            // Capability commands stay whole-utterance rules. This fallback only
+            // detects a recognizable compound and returns Rejected, never a head
+            // command for partial execution.
+            ?: parseCapabilityCompoundHead(text)
             ?: return AssistantCommand.Unknown(rawText)
 
         // PHASE 6.5 (D10): a recognised command whose sentence also asks for a
@@ -131,6 +138,192 @@ class RuleBasedCommandParser : CommandParser {
             BATTERY_SETTINGS.containsMatchIn(phrase) -> AssistantCommand.OpenBatterySettings
             else -> null
         }
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // V1.2 Package 2 — explicit device capability requests
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private fun parseDeviceCapabilities(text: NormalizedText): AssistantCommand? {
+        val phrase = text.normalized
+        return parseTorchToggle(phrase)
+            ?: parseConnectivityToggle(phrase)
+            ?: parseAlarmOrTimer(text)
+            ?: parseDeviceSetting(phrase)
+    }
+
+    private fun parseTorchToggle(phrase: String): AssistantCommand? = when {
+        TORCH_ON_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.SetTorch(true)
+        TORCH_OFF_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.SetTorch(false)
+        else -> null
+    }
+
+    private fun parseConnectivityToggle(phrase: String): AssistantCommand? {
+        WIFI_TOGGLE.matchEntire(phrase)?.let {
+            return AssistantCommand.SetWifiEnabled(toggleIsOn(it))
+        }
+        BLUETOOTH_TOGGLE.matchEntire(phrase)?.let {
+            return AssistantCommand.SetBluetoothEnabled(toggleIsOn(it))
+        }
+        LOCATION_TOGGLE.matchEntire(phrase)?.let {
+            return AssistantCommand.SetLocationEnabled(toggleIsOn(it))
+        }
+        return null
+    }
+
+    /** The first populated capture is on/off or enable/disable. */
+    private fun toggleIsOn(match: MatchResult): Boolean {
+        val state = match.groupValues.drop(1).firstOrNull { it.isNotEmpty() } ?: return false
+        return state == "on" || state == "enable"
+    }
+
+    private fun parseAlarmOrTimer(text: NormalizedText): AssistantCommand? {
+        val phrase = clockMatchable(text.entitySource)
+
+        TIMER_PREFIX.matchEntire(phrase)?.let { timerMatch ->
+            val seconds = parseDurationSeconds(timerMatch.groupValues[1]) ?: return null
+            return AssistantCommand.SetTimer(seconds)
+        }
+
+        ALARM_PREFIX.matchEntire(phrase)?.let { alarmMatch ->
+            val (hour, minute) = parseAlarmTime(alarmMatch.groupValues[1]) ?: return null
+            return AssistantCommand.SetAlarm(hour, minute)
+        }
+
+        return null
+    }
+
+    /**
+     * Keeps `:` for clock times while normalizing sentence punctuation. The
+     * ordinary matching view intentionally strips colons, so parsing `6:30` from
+     * it would lose the separator and could invent a different time.
+     */
+    private fun clockMatchable(source: String): String =
+        TextNormalizer.stripTrailingFillers(source)
+            .lowercase()
+            .map { character ->
+                if (character in TextNormalizer.PUNCTUATION && character != ':') ' ' else character
+            }
+            .joinToString("")
+            .replace(WHITESPACE, " ")
+            .trim()
+
+    private fun parseAlarmTime(rawTime: String): Pair<Int, Int>? {
+        val trimmedTime = rawTime.trim()
+        // STT engines may format an exact-hour spoken time as `7:00 am`. Strip
+        // only zero minutes before a meridiem; non-zero times and range checks
+        // continue through the existing strict digit-time parser unchanged.
+        val time = ALARM_ZERO_MINUTE_AM_PM.matchEntire(trimmedTime)?.let { match ->
+            "${match.groupValues[1]} ${match.groupValues[2]}"
+        } ?: trimmedTime
+        val digitTime = ALARM_DIGIT_TIME.matchEntire(time)
+        val hour: Int
+        val minute: Int
+        val meridiem: String
+        if (digitTime != null) {
+            hour = digitTime.groupValues[1].toIntOrNull() ?: return null
+            minute = digitTime.groupValues[2].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: 0
+            meridiem = digitTime.groupValues[3]
+        } else {
+            val spokenTime = ALARM_SPOKEN_HOUR.matchEntire(time)
+            if (spokenTime != null) {
+                hour = parseWholeNumber(spokenTime.groupValues[1].trim()) ?: return null
+                minute = 0
+                meridiem = spokenTime.groupValues[2]
+            } else {
+                hour = parseWholeNumber(time) ?: return null
+                minute = 0
+                meridiem = ""
+            }
+        }
+
+        if (minute !in 0..59) return null
+        val hour24 = when (meridiem) {
+            "am" -> if (hour in 1..12) hour % 12 else return null
+            "pm" -> if (hour in 1..12) hour % 12 + 12 else return null
+            else -> hour.takeIf { it in 0..23 } ?: return null
+        }
+        return hour24 to minute
+    }
+
+    private fun parseDurationSeconds(rawDuration: String): Int? {
+        val duration = DURATION_PHRASE.matchEntire(rawDuration.trim()) ?: return null
+        val amount = parseWholeNumber(duration.groupValues[1]) ?: return null
+        if (amount <= 0) return null
+        val multiplier = when (duration.groupValues[2]) {
+            "second", "seconds" -> 1L
+            "minute", "minutes" -> 60L
+            "hour", "hours" -> 3_600L
+            else -> return null
+        }
+        val seconds = amount.toLong() * multiplier
+        return seconds.takeIf { it in 1L..86_400L }?.toInt()
+    }
+
+    private fun parseDeviceSetting(phrase: String): AssistantCommand? {
+        AUTO_ROTATE_TOGGLE.matchEntire(phrase)?.let { match ->
+            return AssistantCommand.SetAutoRotateEnabled(toggleIsOn(match))
+        }
+
+        SCREEN_TIMEOUT_PATTERN.matchEntire(phrase)?.let { match ->
+            val amount = parseWholeNumber(match.groupValues[1]) ?: return null
+            if (amount <= 0) return null
+            val multiplier = when (match.groupValues[2]) {
+                "second", "seconds" -> 1_000L
+                "minute", "minutes" -> 60_000L
+                "hour", "hours" -> 3_600_000L
+                else -> return null
+            }
+            val timeoutMillis = amount.toLong() * multiplier
+            if (timeoutMillis !in 1L..86_400_000L) return null
+            return AssistantCommand.SetScreenTimeout(timeoutMillis.toInt())
+        }
+
+        BRIGHTNESS_SET_PATTERN.matchEntire(phrase)?.let { match ->
+            val percentage = parseWholeNumber(match.groupValues[1]) ?: return null
+            if (percentage !in 0..100) return null
+            return AssistantCommand.SetBrightness(percentage)
+        }
+
+        if (BRIGHTNESS_UP_PATTERNS.any { it.matches(phrase) }) {
+            return AssistantCommand.AdjustBrightness(BrightnessDirection.UP)
+        }
+        if (BRIGHTNESS_DOWN_PATTERNS.any { it.matches(phrase) }) {
+            return AssistantCommand.AdjustBrightness(BrightnessDirection.DOWN)
+        }
+        return null
+    }
+
+    private fun parseWholeNumber(raw: String): Int? =
+        raw.trim().toIntOrNull() ?: parseSpokenNumber(raw.trim())
+
+    /**
+     * Detect a capability command followed by another command and reject the
+     * whole utterance; never return the parsed head for execution. This fallback
+     * exists because capability matchers are whole-utterance anchored. It does
+     * not treat a trailing non-command clause ("turn on the torch later") as a
+     * second request.
+     */
+    private fun parseCapabilityCompoundHead(text: NormalizedText): AssistantCommand? {
+        val phrase = clockMatchable(text.entitySource)
+        val boundary = CONJUNCTION.find(phrase) ?: return null
+        val head = phrase.substring(0, boundary.range.first).trim()
+        val tail = phrase.substring(boundary.range.last + 1).trim()
+        if (head.isEmpty() || tail.isEmpty()) return null
+
+        val tailCommand = parse(tail)
+        val hasCommandTail = tailCommand !is AssistantCommand.Unknown &&
+            tailCommand !is AssistantCommand.Rejected
+        val hasVerbTail = COMPOUND_ANCHORS.any { tail.startsWithWord(it) }
+        if (!hasCommandTail && !hasVerbTail) return null
+
+        val headText = NormalizedText(
+            original = head,
+            entitySource = head,
+            normalized = TextNormalizer.toMatchable(head)
+        )
+        if (parseDeviceCapabilities(headText) == null) return null
+        return AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -632,13 +825,14 @@ class RuleBasedCommandParser : CommandParser {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // 10. Music — transport first, then "play"
+    // 10. Music — whole-utterance transport first, then a real search query
     // ─────────────────────────────────────────────────────────────────────────
 
     private fun parseMusicTransport(text: NormalizedText): AssistantCommand? {
         val phrase = text.normalized
 
         return when {
+            isGenericPlayTransport(text) -> AssistantCommand.ResumeMusic
             PAUSE_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.PauseMusic
             RESUME_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.ResumeMusic
             NEXT_PATTERNS.any { it.matches(phrase) } -> AssistantCommand.NextTrack
@@ -648,11 +842,46 @@ class RuleBasedCommandParser : CommandParser {
     }
 
     /**
-     * "play X" → [AssistantCommand.PlayMusic].
+     * The matching view strips trailing courtesy, but the entity view deliberately
+     * keeps it to protect titles such as "Please Please Please". A bare/generic
+     * PLAY transport match must therefore validate the entity after "play" in
+     * [NormalizedText.entitySource], not trust [NormalizedText.normalized] alone.
      *
-     * The bare word "play" is [AssistantCommand.Unknown] (the brief is explicit):
-     * there is no query and no clear intent, so guessing would be a false
-     * positive. The entity keeps the user's capitalisation.
+     * A single courtesy-only entity ("play please") and pure article/media-noun
+     * syntax ("play the song") are generic transport. If any real query text
+     * remains (including the no-comma title "hello please"), decline here so
+     * [parsePlayMusic] can preserve it.
+     */
+    private fun isGenericPlayTransport(text: NormalizedText): Boolean {
+        val phrase = text.normalized
+        if (phrase != "play" && GENERIC_PLAY_PATTERNS.none { it.matches(phrase) }) {
+            return false
+        }
+
+        var entity = TextNormalizer.entityAfterPrefix(text, "play")
+            ?.let { TextNormalizer.toMatchable(it) }
+            ?: return true
+
+        // Only an exact courtesy phrase is courtesy-only. Repeated "please" words
+        // may be a title, so don't strip them all into an empty entity.
+        if (entity in TRAILING_COURTESY) return true
+
+        // Allow courtesy after pure transport syntax ("play music please"), while
+        // ensuring that stripping courtesy can never turn a real query into one.
+        while (true) {
+            if (GENERIC_PLAY_ENTITY_PATTERNS.any { it.matches(entity) }) return true
+
+            val courtesy = TRAILING_COURTESY.firstOrNull { entity.endsWith(" $it") }
+                ?: return false
+            entity = entity.removeSuffix(" $courtesy").trimEnd()
+        }
+    }
+
+    /**
+     * "play <query>" → [AssistantCommand.PlayMusic].
+     *
+     * Generic noun-only requests are classified as [AssistantCommand.ResumeMusic]
+     * before this matcher. A real query keeps the user's capitalization.
      */
     private fun parsePlayMusic(text: NormalizedText): AssistantCommand? {
         val phrase = text.normalized
@@ -660,12 +889,11 @@ class RuleBasedCommandParser : CommandParser {
 
         val query = TextNormalizer.entityAfterPrefix(text, "play") ?: return null
 
-        // "play the song X" / "play song X" / "play the track X": the leading
-        // article + noun is command syntax, not part of the song title.
+        // "play the song X" / "play song X" / "play playlist X": the leading
+        // article and media noun are command syntax, not part of the query.
         val trimmed = SONG_PREFIXES.fold(query) { entity, prefix ->
             if (entity.lowercase().startsWithWord(prefix)) {
-                // Drop the phrase; if it was the whole query ("play some music"),
-                // keep the query as said rather than an empty title.
+                // Drop command syntax only when a non-empty query remains.
                 stripLeadingPhrase(entity, prefix) ?: entity
             } else {
                 entity
@@ -712,6 +940,74 @@ class RuleBasedCommandParser : CommandParser {
         val NUMBER_WORDS_TENS = mapOf(
             "twenty" to 20, "thirty" to 30, "forty" to 40, "fifty" to 50,
             "sixty" to 60, "seventy" to 70, "eighty" to 80, "ninety" to 90
+        )
+
+        val TORCH_ON_PATTERNS = listOf(
+            Regex("""(?:turn|switch)\s+on\s+(?:the\s+)?(?:flashlight|torch)"""),
+            Regex("""(?:turn|switch)\s+(?:the\s+)?(?:flashlight|torch)\s+on"""),
+            Regex("""enable\s+(?:the\s+)?(?:flashlight|torch)"""),
+            Regex("""(?:flashlight|torch)\s+on""")
+        )
+        val TORCH_OFF_PATTERNS = listOf(
+            Regex("""(?:turn|switch)\s+off\s+(?:the\s+)?(?:flashlight|torch)"""),
+            Regex("""(?:turn|switch)\s+(?:the\s+)?(?:flashlight|torch)\s+off"""),
+            Regex("""disable\s+(?:the\s+)?(?:flashlight|torch)"""),
+            Regex("""(?:flashlight|torch)\s+off""")
+        )
+
+        val WIFI_TOGGLE = Regex(
+            """(?:(?:turn|switch)\s+(on|off)\s+(?:the\s+)?(?:wi[\s-]?fi|wireless)|""" +
+                """(?:turn|switch)\s+(?:the\s+)?(?:wi[\s-]?fi|wireless)\s+(on|off)|""" +
+                """(enable|disable)\s+(?:the\s+)?(?:wi[\s-]?fi|wireless)|""" +
+                """(?:wi[\s-]?fi|wireless)\s+(on|off))"""
+        )
+        val BLUETOOTH_TOGGLE = Regex(
+            """(?:(?:turn|switch)\s+(on|off)\s+(?:the\s+)?bluetooth|""" +
+                """(?:turn|switch)\s+(?:the\s+)?bluetooth\s+(on|off)|""" +
+                """(enable|disable)\s+(?:the\s+)?bluetooth|""" +
+                """bluetooth\s+(on|off))"""
+        )
+        val LOCATION_TOGGLE = Regex(
+            """(?:(?:turn|switch)\s+(on|off)\s+(?:the\s+)?location(?:\s+services?)?|""" +
+                """(?:turn|switch)\s+(?:the\s+)?location(?:\s+services?)?\s+(on|off)|""" +
+                """(enable|disable)\s+(?:the\s+)?location(?:\s+services?)?|""" +
+                """location(?:\s+services?)?\s+(on|off))"""
+        )
+
+        val TIMER_PREFIX = Regex("""(?:set\s+(?:a\s+)?timer\s+for|timer\s+for)\s+(.+)""")
+        val ALARM_PREFIX = Regex(
+            """(?:set\s+(?:(?:a|an)\s+)?alarm\s+(?:for|at)|wake\s+me\s+at)\s+(.+)"""
+        )
+        val ALARM_ZERO_MINUTE_AM_PM = Regex("""(\d{1,2}):00\s*(am|pm)""")
+        val ALARM_DIGIT_TIME = Regex("""(\d{1,2})(?::(\d{2}))?\s*(am|pm)?""")
+        val ALARM_SPOKEN_HOUR = Regex("""(.+?)\s*(am|pm)""")
+        val DURATION_PHRASE = Regex("""(.+?)\s+(seconds?|minutes?|hours?)""")
+
+        val AUTO_ROTATE_TOGGLE = Regex(
+            """(?:(?:turn|switch)\s+(on|off)\s+(?:the\s+)?auto[-\s]?rotate|""" +
+                """(?:turn|switch)\s+(?:the\s+)?auto[-\s]?rotate\s+(on|off)|""" +
+                """(enable|disable)\s+(?:the\s+)?auto[-\s]?rotate|""" +
+                """auto[-\s]?rotate\s+(on|off))"""
+        )
+        val SCREEN_TIMEOUT_PATTERN = Regex(
+            """(?:(?:set\s+)?(?:the\s+)?(?:screen\s+)?timeout(?:\s+(?:to|for))?)\s+(.+?)\s+(seconds?|minutes?|hours?)"""
+        )
+        val BRIGHTNESS_SET_PATTERN = Regex(
+            """(?:(?:set|change)\s+)?(?:the\s+)?(?:screen\s+)?brightness(?:\s+level)?(?:\s+(?:to|at))?\s+(.+?)(?:\s+(?:percent|%)|%)?"""
+        )
+        val BRIGHTNESS_UP_PATTERNS = listOf(
+            Regex("""(?:turn|switch)\s+up\s+(?:the\s+)?(?:screen\s+)?brightness"""),
+            Regex("""(?:turn|switch)\s+(?:the\s+)?(?:screen\s+)?brightness\s+up"""),
+            Regex("""(?:increase|raise|boost)\s+(?:the\s+)?(?:screen\s+)?brightness"""),
+            Regex("""make\s+(?:the\s+)?screen\s+brighter"""),
+            Regex("""brightness\s+up""")
+        )
+        val BRIGHTNESS_DOWN_PATTERNS = listOf(
+            Regex("""(?:turn|switch)\s+down\s+(?:the\s+)?(?:screen\s+)?brightness"""),
+            Regex("""(?:turn|switch)\s+(?:the\s+)?(?:screen\s+)?brightness\s+down"""),
+            Regex("""(?:decrease|lower|reduce|dim)\s+(?:the\s+)?(?:screen\s+)?brightness"""),
+            Regex("""make\s+(?:the\s+)?screen\s+dimmer"""),
+            Regex("""brightness\s+down""")
         )
 
         val OPEN_VERBS = listOf("open", "launch", "start", "go to", "show")
@@ -894,60 +1190,85 @@ class RuleBasedCommandParser : CommandParser {
         val PERCENT_VOLUME_LEVEL = Regex("(?:set\\s+)?(.+?)\\s+percent\\s+volume")
         val PERCENT_VOLUME_LEVEL_PREFIX = Regex("^(?:set\\s+)?(.+?)\\s+percent\\s+volume(?:\\s|$)")
 
+        private const val MEDIA_OBJECT = "(music|songs?|tracks?|playlists?|playback)"
+        private const val PLAYABLE_OBJECT = "(music|songs?|tracks?|playlists?)"
+
+        /** A noun-only play phrase is transport, not a search query. */
+        val GENERIC_PLAY_PATTERNS = listOf(
+            Regex("play\\s+(?:(?:some|the|a)\\s+)?$PLAYABLE_OBJECT")
+        )
+
+        /** The entity-only form lets the transport rule validate entitySource. */
+        val GENERIC_PLAY_ENTITY_PATTERNS = listOf(
+            Regex("(?:(?:some|the|a)\\s+)?$PLAYABLE_OBJECT")
+        )
+
         val PAUSE_PATTERNS = listOf(
             Regex("pause"),
-            Regex("pause\\s+(the\\s+)?(music|song|track|playback)"),
-            Regex("stop\\s+(the\\s+)?(music|song|track|playback)")
+            Regex("pause\\s+(the\\s+)?$MEDIA_OBJECT"),
+            Regex("stop\\s+(the\\s+)?$MEDIA_OBJECT")
         )
 
         val RESUME_PATTERNS = listOf(
             Regex("resume"),
-            Regex("resume\\s+(the\\s+)?(music|song|track|playback)"),
-            Regex("continue\\s+(playing|the\\s+music|the\\s+song|playback)")
+            Regex("resume\\s+(the\\s+)?$MEDIA_OBJECT"),
+            Regex("continue"),
+            Regex("continue\\s+playing"),
+            Regex("continue\\s+(the\\s+)?$MEDIA_OBJECT")
         )
 
         val NEXT_PATTERNS = listOf(
-            // PHASE 6.5 (D5): "play next song" is transport, not a music search.
-            // Transport is evaluated before parsePlayMusic, so these win.
-            Regex("play\\s+(the\\s+)?next\\s+(song|track)"),
-            Regex("next\\s+(song|track)"),
-            Regex("(skip|play)\\s+(this\\s+|the\\s+)?(song|track)"),
-            Regex("skip\\s+(this|the|to\\s+the)\\s+(song|track|next)"),
-            // PHASE P1.5: the bare imperative. "skip track"/"skip song" already
-            // matched the pattern above; only the one-word form was missing.
-            // Transport is matched with [Regex.matches] (the whole utterance), so
-            // "I want to skip" still does not match — precision is unchanged.
+            // PHASE 6.5 (D5): explicit next-song/track phrases remain transport,
+            // and the same nouns now cover music and playlists as well.
+            Regex("play\\s+(the\\s+)?next\\s+$PLAYABLE_OBJECT"),
+            Regex("next\\s+(the\\s+)?$PLAYABLE_OBJECT"),
+            Regex("(skip|play)\\s+(this\\s+|the\\s+)?$PLAYABLE_OBJECT"),
+            Regex("skip\\s+(this|the|to\\s+the)\\s+(next\\s+)?$PLAYABLE_OBJECT"),
+            Regex("next"),
+            // The whole-utterance rule means "I want to skip" remains Unknown.
             Regex("skip")
         )
 
         val PREVIOUS_PATTERNS = listOf(
-            // PHASE 6.5 (D5): "play previous track" is transport, not a search.
-            Regex("play\\s+(the\\s+)?previous\\s+(song|track)"),
-            Regex("play\\s+(the\\s+)?last\\s+(song|track)"),
-            Regex("previous\\s+(song|track)"),
-            Regex("(go\\s+)?back\\s+(one\\s+)?(song|track)"),
-            // PHASE P1.5: bare "go back" (already present as a live entry since
-            // Phase 5 — kept here, deliberately, because the transport list is
-            // matched with [Regex.matches], so "I want to go back" stays Unknown.
+            // PHASE 6.5 (D5): previous/last-song and track rules are unchanged in
+            // shape; the transport vocabulary is shared across all media nouns.
+            Regex("play\\s+(the\\s+)?previous\\s+$PLAYABLE_OBJECT"),
+            Regex("play\\s+(the\\s+)?last\\s+$PLAYABLE_OBJECT"),
+            Regex("previous\\s+(the\\s+)?$PLAYABLE_OBJECT"),
+            Regex("(go\\s+)?back\\s+(one\\s+)?$PLAYABLE_OBJECT"),
             Regex("go\\s+back"),
-            Regex("last\\s+(song|track)"),
-            Regex("replay\\s+(the\\s+)?(previous|last)\\s+(song|track)")
+            Regex("last\\s+$PLAYABLE_OBJECT"),
+            Regex("replay\\s+(the\\s+)?(previous|last)\\s+$PLAYABLE_OBJECT"),
+            Regex("previous")
         )
 
         /**
-         * Leading noise inside a play query, longest first.
+         * Leading media-noun syntax inside a play query, longest first.
          *
-         * "the song", "some", "a" and "my favorite" are *how people ask*, not
-         * what they asked for. "the" alone is NOT stripped: "play the Beatles"
-         * must keep its article-as-name.
+         * A noun-only phrase was already consumed as generic playback above; when
+         * a real entity follows, remove the syntax and preserve the entity text.
+         * "the" alone is NOT stripped: "play the Beatles" keeps its name.
          */
         val SONG_PREFIXES = listOf(
-            "the song",
-            "some music",
+            "some playlists",
+            "some playlist",
+            "the playlists",
+            "the playlist",
             "some songs",
+            "some song",
+            "the songs",
+            "the song",
+            "some tracks",
+            "some track",
+            "the tracks",
             "the track",
+            "some music",
             "the music",
+            "playlists",
+            "playlist",
+            "songs",
             "song",
+            "tracks",
             "track",
             "some",
             "a"

@@ -44,7 +44,9 @@ class MapsActionHandler(
     }
 
     private suspend fun launch(uri: String, successMessage: String): ExecutionResult =
-        if (launcher.launch(LaunchSpec.ViewUri(uri))) {
+        if (
+            launcher.launch(LaunchSpec.ViewUri(uri)) == LaunchOutcome.ACCEPTED
+        ) {
             ExecutionResult.Success(successMessage)
         } else {
             // The Phase 6 spec fixes this wording verbatim.

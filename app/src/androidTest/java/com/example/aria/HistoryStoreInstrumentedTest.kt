@@ -92,6 +92,30 @@ class HistoryStoreInstrumentedTest {
     }
 
     @Test
+    fun notUnderstoodStatus_roundTripsByEnumName() = runBlocking {
+        val store = newStore()
+        store.save(listOf(record(1, status = AssistantStatus.NOT_UNDERSTOOD)))
+
+        assertTrue(store.file.readText().contains("\"status\":\"NOT_UNDERSTOOD\""))
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, newStore().load().single().status)
+    }
+
+    @Test
+    fun historicalSuccessRows_areNotRewrittenOnLoad() = runBlocking {
+        // Before V1.2 Package 3, a NotUnderstood outcome was serialized as
+        // SUCCESS. Loading history is intentionally not a migration path: keep
+        // the stored enum value and leave the file bytes alone.
+        val legacyJson = """[{"id":1,"timestampMillis":1000,"rawSpeech":"make me a sandwich","normalizedText":"make me a sandwich","commandType":"UNKNOWN","handler":"UnknownActionHandler","status":"SUCCESS","message":"I did not understand that command.","source":"VOICE"}]"""
+        val store = newStore()
+        store.file.writeText(legacyJson)
+
+        val loaded = store.load()
+
+        assertEquals(AssistantStatus.SUCCESS, loaded.single().status)
+        assertEquals(legacyJson, store.file.readText())
+    }
+
+    @Test
     fun load_returnsNewestFirstEvenIfTheFileDoesNot() = runBlocking {
         // The UI renders list order directly, so ordering must not depend on the
         // writer having stored the rows in the right order.
