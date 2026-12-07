@@ -256,3 +256,16 @@ The Galaxy A51 (Android 13) is unaffected in either state. Recorded as a device/
 interaction, not an established ARIA-wide defect. ARIA does not depend on this
 workaround. The untested audio-focus mitigation (027fe1e, reverted in 82ff55d)
 is preserved in history for a controlled V1.1 experiment.
+
+
+## OWNER VERIFICATION — V1.3 (2026-12-06)
+- JVM: 516/516 passing (`:app:testDebugUnitTest --rerun-tasks`)
+- Instrumented: 44/44 on Samsung SM-A566B (Android 17)
+- Release: `assembleRelease` green
+- Device smokes (owner, real device):
+  - P1 status: battery/network/time/date correct; embedded phrase → Unknown. PASS
+  - P2 conversion: 5 m→16.4 ft; 0 C→32 F; incompatible→Failure; embedded→Unknown. PASS
+  - P3 notes: save/read newest-first; text preserved; compound refused. PASS
+  - P4 calls/SMS: permission order; direct call/SMS dispatch; ambiguous→Failure, no action. PASS
+- This owner record supersedes the authoring agent's "not recorded" table (the agent
+  never observed owner runs). Real calendar dates are Dec 2026.
