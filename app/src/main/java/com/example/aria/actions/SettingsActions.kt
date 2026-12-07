@@ -48,4 +48,8 @@ object SettingsActions {
 
     /** Location controls; connectivity commands only open this screen. */
     const val LOCATION: String = "android.settings.LOCATION_SOURCE_SETTINGS"
+
+    /** App details; runtime-permission hints route users here to grant access manually. */
+    const val APPLICATION_DETAILS_SETTINGS: String =
+        "android.settings.APPLICATION_DETAILS_SETTINGS"
 }

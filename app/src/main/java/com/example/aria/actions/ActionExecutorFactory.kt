@@ -1,6 +1,8 @@
 package com.example.aria.actions
 
 import android.content.Context
+import com.example.aria.notes.FileNoteStore
+import com.example.aria.permissions.AndroidRuntimePermissionChecker
 import com.example.aria.permissions.DndAccessChecker
 import com.example.aria.permissions.WriteSettingsAccessChecker
 
@@ -8,10 +10,10 @@ import com.example.aria.permissions.WriteSettingsAccessChecker
  * PHASE 6 — builds the real executor from an Application context.
  *
  * ── WHY A FACTORY FUNCTION AND NOT MORE CONSTRUCTOR ARGUMENTS ───────────────
- * The graph is: one Application context → thin Android adapters and capability
- * checkers → focused handlers → one executor. Keeping the wiring here avoids
- * putting a page of setup inside `AriaApplication` and keeps it next to the
- * classes it wires, where it can be read once.
+ * The graph is: one Application context → thin Android adapters, capability
+ * checkers, and focused handlers → one executor. Keeping the wiring here
+ * avoids putting a page of setup inside `AriaApplication`; it stays next to
+ * the classes it wires and can be read once.
  *
  * ── WHEN IT RUNS ────────────────────────────────────────────────────────────
  * Called lazily by [com.example.aria.AriaApplication] the first time a command is
@@ -33,6 +35,9 @@ fun createAndroidActionExecutor(context: Context): AndroidActionExecutor {
     val torch = AndroidTorchController(context)
     val systemSettings = AndroidSystemSettingsController(context)
     val writeSettings = WriteSettingsAccessChecker.create(context)
+    val contacts = AndroidContactsProvider(context)
+    val runtimePermissions = AndroidRuntimePermissionChecker(context)
+    val sms = AndroidSmsController(context)
 
     return AndroidActionExecutor(
         volumeHandler = VolumeActionHandler(AndroidAudioVolumeController(context)),
@@ -44,10 +49,30 @@ fun createAndroidActionExecutor(context: Context): AndroidActionExecutor {
         mapsHandler = MapsActionHandler(launcher = launcher),
         appHandler = AppActionHandler(apps = apps, launcher = launcher),
         settingsHandler = SettingsActionHandler(launcher = launcher),
+        deviceStatusHandler = DeviceStatusActionHandler(
+            batteryProvider = AndroidBatteryProvider(context),
+            networkProvider = AndroidNetworkProvider(context),
+            clockProvider = SystemClockProvider()
+        ),
         torchHandler = TorchActionHandler(torch),
         alarmHandler = AlarmActionHandler(launcher),
         connectivityHandler = ConnectivityActionHandler(launcher),
         deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+        conversionHandler = UnitConverterActionHandler(),
+        noteHandler = NoteActionHandler(
+            noteStore = FileNoteStore(directory = context.filesDir),
+            clockMillis = { System.currentTimeMillis() }
+        ),
+        callHandler = CallActionHandler(
+            contacts = contacts,
+            launcher = launcher,
+            permissions = runtimePermissions
+        ),
+        smsHandler = SmsActionHandler(
+            contacts = contacts,
+            sms = sms,
+            permissions = runtimePermissions
+        ),
         unknownHandler = UnknownActionHandler()
     )
 }

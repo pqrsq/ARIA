@@ -123,11 +123,14 @@ fun AssistantScreen(
             val action = state.pendingSettingsAction
             if (action != null) {
                 try {
-                    val permissionIntent = if (action == SettingsActions.MANAGE_WRITE_SETTINGS) {
-                        // Android presents this special grant for the named package.
-                        Intent(action, Uri.parse("package:${context.packageName}"))
-                    } else {
-                        Intent(action)
+                    val permissionIntent = when (action) {
+                        SettingsActions.MANAGE_WRITE_SETTINGS ->
+                            // Android presents this special grant for the named package.
+                            Intent(action, Uri.parse("package:${context.packageName}"))
+                        SettingsActions.APPLICATION_DETAILS_SETTINGS ->
+                            // Runtime permissions are granted manually from this app page.
+                            appDetailsIntent(context)
+                        else -> Intent(action)
                     }
                     context.startActivity(
                         permissionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -238,6 +238,29 @@ sealed interface AssistantCommand {
     }
 
     // ─────────────────────────────────────────────────────────────────────────
+    // V1.3 PACKAGE 1 — read-only device status queries
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Read the current battery percentage and charging state. */
+    data object BatteryLevel : AssistantCommand {
+        override val displayName: String get() = "Battery Level"
+    }
+
+    /** Read whether the default network has validated internet connectivity. */
+    data object NetworkStatus : AssistantCommand {
+        override val displayName: String get() = "Network Status"
+    }
+
+    /** Read the current local time. */
+    data object CurrentTime : AssistantCommand {
+        override val displayName: String get() = "Current Time"
+    }
+
+    /** Read the current local date. */
+    data object CurrentDate : AssistantCommand {
+        override val displayName: String get() = "Current Date"
+    }
+
     // V1.2 PACKAGE 2 — flashlight, alarm/timer, connectivity and device settings
     // ─────────────────────────────────────────────────────────────────────────
 
@@ -318,6 +341,53 @@ sealed interface AssistantCommand {
         }
 
         override val displayName: String get() = "Set Screen Timeout to $timeoutMillis ms"
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // V1.3 PACKAGE 2 — pure unit conversion
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Describe a conversion request; calculation belongs to the action handler. */
+    data class ConvertUnit(
+        val value: Double,
+        val from: UnitType,
+        val to: UnitType
+    ) : AssistantCommand {
+        init {
+            require(value.isFinite()) { "Conversion value must be finite, was $value" }
+        }
+
+        override val displayName: String
+            get() = "Convert ${value.toString().removeSuffix(".0")} " +
+                "${from.labelFor(value)} to ${to.pluralLabel}"
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // V1.3 PACKAGE 3 — quick notes
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Store one user-authored note without interpreting its contents. */
+    data class SaveNote(val text: String) : AssistantCommand {
+        override val displayName: String get() = "Save Note"
+    }
+
+    /** Ask the local notes handler to read the latest saved entries. */
+    data object ReadNotes : AssistantCommand {
+        override val displayName: String get() = "Read Notes"
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // V1.3 PACKAGE 4 — calls and SMS
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Request a direct call to one uniquely resolved contact. */
+    data class CallContact(val name: String) : AssistantCommand {
+        override val displayName: String get() = "Call $name"
+    }
+
+    /** Dispatch a plain-text SMS to one uniquely resolved contact. */
+    data class SendMessage(val name: String, val text: String) : AssistantCommand {
+        override val displayName: String get() = "Text $name"
     }
 
     // ─────────────────────────────────────────────────────────────────────────

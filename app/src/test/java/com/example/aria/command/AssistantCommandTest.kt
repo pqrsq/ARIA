@@ -69,13 +69,49 @@ class AssistantCommandTest {
     }
 
     @Test
-    fun `Package 2 capability commands have concise display names`() {
+    fun `device status and capability commands have stable display names`() {
+        assertEquals("Battery Level", AssistantCommand.BatteryLevel.displayName)
+        assertEquals("Network Status", AssistantCommand.NetworkStatus.displayName)
+        assertEquals("Current Time", AssistantCommand.CurrentTime.displayName)
+        assertEquals("Current Date", AssistantCommand.CurrentDate.displayName)
         assertEquals("Turn Flashlight On", AssistantCommand.SetTorch(true).displayName)
         assertEquals("Set Alarm for 7:00", AssistantCommand.SetAlarm(7, 0).displayName)
         assertEquals("Set Timer for 600 seconds", AssistantCommand.SetTimer(600).displayName)
         assertEquals("Turn Wi-Fi Off", AssistantCommand.SetWifiEnabled(false).displayName)
         assertEquals("Set Screen Brightness to 40%", AssistantCommand.SetBrightness(40).displayName)
         assertEquals("Brightness Up", AssistantCommand.AdjustBrightness(BrightnessDirection.UP).displayName)
+    }
+
+    @Test
+    fun `unit conversion command has a readable display name`() {
+        assertEquals(
+            "Convert 5.5 meters to feet",
+            AssistantCommand.ConvertUnit(5.5, UnitType.METER, UnitType.FOOT).displayName
+        )
+    }
+
+    @Test
+    fun `note commands have stable display names`() {
+        assertEquals(
+            "save note display name",
+            "Save Note",
+            AssistantCommand.SaveNote("private text").displayName
+        )
+        assertEquals(
+            "read notes display name",
+            "Read Notes",
+            AssistantCommand.ReadNotes.displayName
+        )
+    }
+
+    @Test
+    fun `call and message commands have stable display names`() {
+        assertEquals("call display name", "Call Sam", AssistantCommand.CallContact("Sam").displayName)
+        assertEquals(
+            "message display name",
+            "Text Sam",
+            AssistantCommand.SendMessage("Sam", "private text").displayName
+        )
     }
 
     @Test
@@ -113,6 +149,10 @@ class AssistantCommandTest {
             AssistantCommand.OpenWifiSettings,
             AssistantCommand.OpenBluetoothSettings,
             AssistantCommand.OpenBatterySettings,
+            AssistantCommand.BatteryLevel,
+            AssistantCommand.NetworkStatus,
+            AssistantCommand.CurrentTime,
+            AssistantCommand.CurrentDate,
             AssistantCommand.SetTorch(true),
             AssistantCommand.SetAlarm(7, 0),
             AssistantCommand.SetTimer(600),
@@ -123,12 +163,17 @@ class AssistantCommandTest {
             AssistantCommand.AdjustBrightness(BrightnessDirection.UP),
             AssistantCommand.SetAutoRotateEnabled(true),
             AssistantCommand.SetScreenTimeout(300_000),
+            AssistantCommand.ConvertUnit(5.5, UnitType.METER, UnitType.FOOT),
+            AssistantCommand.SaveNote("x"),
+            AssistantCommand.ReadNotes,
+            AssistantCommand.CallContact("x"),
+            AssistantCommand.SendMessage("x", "y"),
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
 
-        // PHASE 6.5: UnmuteMedia (A3) and Rejected (D10/D11) join the vocabulary.
-        assertEquals("The model contains the 33 contracted commands", 33, all.size)
+        // 33 V1.2 commands, four V1.3 status queries, and five V1.3 Package 2–4 commands.
+        assertEquals("The model contains all 42 command types", 42, all.size)
         all.forEach { command ->
             assertTrue(
                 "Blank display name for ${command::class.simpleName}",
@@ -153,6 +198,14 @@ class AssistantCommandTest {
         assertNotEquals(
             AssistantCommand.NavigateTo("Rome"),
             AssistantCommand.NavigateTo("Milan")
+        )
+        assertEquals(
+            AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
+            AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT)
+        )
+        assertNotEquals(
+            AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
+            AssistantCommand.ConvertUnit(6.0, UnitType.METER, UnitType.FOOT)
         )
     }
 
@@ -273,12 +326,17 @@ class AssistantCommandTest {
             AssistantCommand.NavigateTo("x"), AssistantCommand.OpenApp("x"),
             AssistantCommand.OpenSettings, AssistantCommand.OpenWifiSettings,
             AssistantCommand.OpenBluetoothSettings, AssistantCommand.OpenBatterySettings,
+            AssistantCommand.BatteryLevel, AssistantCommand.NetworkStatus,
+            AssistantCommand.CurrentTime, AssistantCommand.CurrentDate,
             AssistantCommand.SetTorch(true), AssistantCommand.SetAlarm(7, 0),
             AssistantCommand.SetTimer(600), AssistantCommand.SetWifiEnabled(true),
             AssistantCommand.SetBluetoothEnabled(false), AssistantCommand.SetLocationEnabled(true),
             AssistantCommand.SetBrightness(50),
             AssistantCommand.AdjustBrightness(BrightnessDirection.UP),
             AssistantCommand.SetAutoRotateEnabled(true), AssistantCommand.SetScreenTimeout(300_000),
+            AssistantCommand.ConvertUnit(5.5, UnitType.METER, UnitType.FOOT),
+            AssistantCommand.SaveNote("x"), AssistantCommand.ReadNotes,
+            AssistantCommand.CallContact("x"), AssistantCommand.SendMessage("x", "y"),
             AssistantCommand.Unknown("x"),
             AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE)
         )
@@ -286,8 +344,11 @@ class AssistantCommandTest {
         val categories = all.map { it.category() }.toSet()
 
         assertEquals(
-            "Expected one command per category in the spec",
-            setOf("Media", "Volume", "Sound mode", "Maps", "App", "Settings", "Device capabilities", "Fallback"),
+            "Expected V1.2 capabilities, V1.3 status, conversion, notes, and communication categories",
+            setOf(
+                "Media", "Volume", "Sound mode", "Maps", "App", "Settings",
+                "Device capabilities", "Device status", "Unit conversion", "Notes", "Communication", "Fallback"
+            ),
             categories
         )
     }
@@ -327,6 +388,19 @@ class AssistantCommandTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings -> "Settings"
+
+        AssistantCommand.BatteryLevel,
+        AssistantCommand.NetworkStatus,
+        AssistantCommand.CurrentTime,
+        AssistantCommand.CurrentDate -> "Device status"
+
+        is AssistantCommand.ConvertUnit -> "Unit conversion"
+
+        is AssistantCommand.SaveNote,
+        AssistantCommand.ReadNotes -> "Notes"
+
+        is AssistantCommand.CallContact,
+        is AssistantCommand.SendMessage -> "Communication"
 
         is AssistantCommand.SetTorch,
         is AssistantCommand.SetAlarm,

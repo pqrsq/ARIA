@@ -22,11 +22,21 @@
         were folded into Phase 6, so the note pointed at work that had already
         shipped and made the declared permission look accidental. There is no
         "Phase 11" and there is nothing left to add here.
+
+        V1.3 — ACCESS_NETWORK_STATE is a normal, install-time permission used
+        only to read the active network for the NetworkStatus query. It causes no
+        runtime prompt and does not allow ARIA to alter connectivity.
     -->
     <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <!-- V1.3 Package 4: checked at use time before calls, contacts lookup, or SMS dispatch. -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
 
     <!--
         Makes this app one of the "speech recognition services" Android can pick

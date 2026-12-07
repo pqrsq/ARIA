@@ -1,5 +1,6 @@
 package com.example.aria.actions
 
+import android.annotation.SuppressLint
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -36,6 +37,7 @@ class AndroidLauncher(
 
     private val applicationContext = context.applicationContext
 
+    @SuppressLint("MissingPermission") // CallActionHandler checks CALL_PHONE before this hand-off.
     override suspend fun launch(spec: LaunchSpec): LaunchOutcome {
         val intent = buildIntent(spec) ?: return LaunchOutcome.ACTIVITY_NOT_FOUND
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -62,7 +64,13 @@ class AndroidLauncher(
         is LaunchSpec.MusicApp ->
             Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC)
 
-        is LaunchSpec.SettingsScreen -> Intent(spec.action)
+        is LaunchSpec.Call -> Intent(Intent.ACTION_CALL, Uri.parse("tel:${spec.number}"))
+
+        is LaunchSpec.SettingsScreen -> Intent(spec.action).apply {
+            if (spec.action == Settings.ACTION_APPLICATION_DETAILS_SETTINGS) {
+                data = Uri.parse("package:${applicationContext.packageName}")
+            }
+        }
 
         LaunchSpec.InternetConnectivityPanel ->
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

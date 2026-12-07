@@ -5,21 +5,30 @@ If any other document disagrees with it — including `docs/PROJECT_GUIDE.md`, w
 keeps the phase table purely as a summary — **this file wins.** Update it at the end
 of every phase, before anything else.
 
-## OWNER VERIFICATION — V1.3 (2026-12-06)
-- JVM: 516/516 passing (`:app:testDebugUnitTest --rerun-tasks`)
-- Instrumented: 44/44 on Samsung SM-A566B (Android 17)
-- Release: `assembleRelease` green
-- Device smokes (owner, real device):
-  - P1 status: battery/network/time/date correct; embedded phrase → Unknown. PASS
-  - P2 conversion: 5 m→16.4 ft; 0 C→32 F; incompatible→Failure; embedded→Unknown. PASS
-  - P3 notes: save/read newest-first; text preserved; compound refused. PASS
-  - P4 calls/SMS: permission order; direct call/SMS dispatch; ambiguous→Failure, no action. PASS
-- This owner record supersedes the authoring agent's "not recorded" table (the agent
-  never observed owner runs). Real calendar dates are Dec 2026.
-
 Version: **1.1.0** (`versionName`), `versionCode` 2.
 
-## V1.1 release prep
+### V1.3 four-package device-smoke record
+
+The phase documents contain procedures, not outcomes. No owner result for any of these four device-smoke checks is present in this authoritative record, so all four remain **not recorded / not claimed as passed** here.
+
+| Package | Smoke scope | Owner-verified outcome in this record |
+|---|---|---|
+| **P1 — device status** | Battery/charging; validated internet and transport; local time/date; reject an embedded status phrase. | **Not recorded.** The package document explicitly says its script is a checklist, not a device-run claim. |
+| **P2 — unit conversion** | Length and temperature examples; incompatible dimensions; reject an embedded conversion. | **Not recorded.** The package document says this delivery was not compiled or executed. |
+| **P3 — quick notes** | Save/read ordering, preserved note text, local persistence, and compound-command refusal. | **Not recorded.** The package document says this delivery was not compiled or executed. |
+| **P4 — calls/SMS** | Permission order, direct call/SMS dispatch, not-found/ambiguous contacts, and no action on ambiguity. | **Not recorded.** A smoke procedure is documented; no owner result is present in this status file. |
+
+### Date integrity note
+
+The current task date is **2026-11-11**, the same date as the V1.3 source/version record above. The preserved V1.0.0 owner-verification entry and related records below retain their source dates (**2026-11-16** and **2026-11-19**), which are later than this task date. They are retained unchanged as source history, but their chronology requires owner reconciliation; they are not treated as events verified by this task date or as evidence of V1.3 verification/publication.
+
+---
+
+## HISTORICAL SNAPSHOT — V1.1 release prep (superseded)
+
+Version at the time of that snapshot: **1.1.0** (`versionName`), `versionCode` 2.
+
+## V1.1 release prep (historical)
 
 - **Source test inventory:** 420 JVM `@Test` annotations and 30 instrumented
   `@Test` annotations. These are source counts, not test-run results; owner results
@@ -31,7 +40,7 @@ Version: **1.1.0** (`versionName`), `versionCode` 2.
 
 ---
 
-## THE SPLIT THAT MATTERS
+## HISTORICAL CONTEXT — owner verification vs. agent execution (V1.1-era)
 
 There are **two separate records** in this project, and they must never be merged
 into one sentence:
@@ -41,9 +50,11 @@ into one sentence:
 | **A. Environment verified** | the **owner**, on real hardware | built the app, ran the unit suite, ran the instrumented suite on a device, walked the manual checklist |
 | **B. Agent execution status** | the **authoring agent**, in a sandbox | read and wrote code; **could not compile or execute anything** |
 
-Both are true at the same time. The project is **built, tested and device-verified**,
-*and* the agent that wrote most of it never ran a compiler. Every "⚠️ not executed"
-note in `docs/PHASE*.md` refers to **B**. It does **not** mean the phase is unverified.
+Both statements describe that historical record. The preserved V1.0.0 baseline was
+owner-built, tested and device-verified; that does not verify V1.3. The V1.1-era
+"⚠️ not executed" notes in `docs/PHASE*.md` referred to the authoring agent's
+sandbox, not to owner runs. The current V1.3 documentation delivery's execution
+status is recorded separately at the top of this file.
 
 > **This is exactly the confusion this file exists to prevent.** An external reviewer
 > read the "not executed" warnings in the phase documents, concluded that device
@@ -55,10 +66,10 @@ note in `docs/PHASE*.md` refers to **B**. It does **not** mean the phase is unve
 
 ---
 
-## 1. A — ENVIRONMENT VERIFIED (what the owner actually ran)
+## 1. HISTORICAL OWNER VERIFICATION — V1.0.0 baseline
 
-The owner-run results below are the **1.0.0 baseline**. They are not verification
-of the V1.1 Phase 7 recognizer path.
+The owner-run results below are the preserved **1.0.0 baseline**. They are not
+verification of V1.1 Phase 7, V1.3, or this documentation delivery.
 
 | | |
 |---|---|
@@ -68,7 +79,7 @@ of the V1.1 Phase 7 recognizer path.
 | **Manual regression checklist A–F** | **PASSED** |
 | **R1 device checks** | **PASSED** — cold-start persistence · clear-during-load · rotation · barge-in |
 | **Date of last verification** | **2026-11-16** |
-| **Merged state** | `master` at `ccb20c7` — R1 (PR #21), R2 (PR #22) and R3a (PR #23) merged; R3-final (this branch) is open and not merged |
+| **Repo state at the time of this historical entry** | `master` at `ccb20c7` — R1 (PR #21), R2 (PR #22) and R3a (PR #23) merged; R3-final was open and not merged |
 
 ### R1 device checks, item by item
 
@@ -131,7 +142,7 @@ plus non-vacuity `onRoot().assertExists()` guards).
 
 ---
 
-## 2. B — AGENT EXECUTION STATUS (what the authoring environment could not do)
+## 2. HISTORICAL AGENT EXECUTION STATUS — V1.1-era authoring environment
 
 - **No JDK, no Android SDK, no device.** Every phase was authored in a sandbox where
   `java`, `javac`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` and `adb` were all absent, and
@@ -146,16 +157,18 @@ plus non-vacuity `onRoot().assertExists()` guards).
 - **"Reviewed by hand" means UNVERIFIED, not "probably fine".** Phase 3 shipped three
   compile errors that only a real compiler caught.
 
-**None of this is a statement about the project.** It is a statement about one
-environment. Section 1 is the statement about the project.
+**None of this is a statement about V1.3.** It is a statement about one historical
+authoring environment. Section 1 records the separate V1.0.0 owner-verification
+baseline; the current V1.3 record is at the top of this file.
 
 ---
 
-## 3. Where the work is
+## 3. HISTORICAL WORK TRACKER — V1.1 snapshot
 
-**Current milestone: V1.1 release prep.** The V1.0 owner verification above is
-historical baseline; Phase 7 device verification remains pending as recorded in the
-release-prep section.
+At the time this snapshot was written, the milestone was V1.1 release prep. The
+V1.0 owner verification above is a historical baseline; Phase 7 device verification
+was pending at that time. This tracker is superseded by the current V1.3 record at
+the top of this file.
 
 ### DONE
 
@@ -176,7 +189,7 @@ release-prep section.
 | R2 | Documentation truth + version metadata `1.0.0`. **No behaviour change** |
 | V1.1 Phase 7 | Prefer on-device recognition when available; explicit system fallback. **Merged; owner device verification pending** |
 
-### NEXT — V1.1 release gate (owner verification pending)
+### Historical NEXT — V1.1 release gate (owner verification pending at the time)
 
 1. **Owner test run:** execute and record the JVM and instrumented suites for V1.1.
    The source counts above are not pass results.
@@ -191,7 +204,7 @@ release-prep section.
    `*Messages` objects into `strings.xml`) remain open as *work*, but they are **not**
    release blockers.
 
-### DEFERRED, deliberately — V1.1 / V2
+### DEFERRED, deliberately — historical V1.1 / V2 decisions
 
 Not forgotten, not defects. Each was a decision, and reversing one is a phase of its
 own:
@@ -206,9 +219,12 @@ own:
 - **Capability registry.** Today each handler independently discovers what the device
   can do. A registry that answers "can this phone change the ringer?" up front would
   replace several `NotSupported` paths.
-- **Risk / confirmation model.** Destructive-sounding commands are not gated behind a
-  confirmation step. Deliberate: the current command set changes volume, ringer, media
-  transport and opens things — nothing irreversible.
+- **Risk / confirmation model (V1.1 snapshot only).** At that time, destructive-sounding
+  commands were not gated because the command set changed volume, ringer, media transport
+  and opened screens. This rationale predates V1.3's direct calls and SMS and is no
+  longer a description of the current risk surface. V1.3 still has no separate per-call
+  or per-message confirmation step; current guardrails are the point-of-use permissions,
+  whole-utterance parsing, and fail-closed contact ambiguity policy (see P4).
 - **Conversation memory.** Each utterance is parsed independently; there is no
   multi-turn context ("turn it down a bit more").
 - **Dedupe redesign by interaction id.** Duplicate suppression is one second and
@@ -223,28 +239,31 @@ own:
 
 ---
 
-## 4. The honest summary
+## 4. Historical summary (V1.0/R1/V1.1; not a V1.3 verification claim)
 
-- The **code** is correct against the audits it has been through (Phase 6's four
-  defects, Phase 6.5's D1–D11/A1–A3, R1's four concurrency/durability findings), and
-  every one of those fixes was verified **on the device**.
-- The **documentation** had drifted — phase tables disagreeing with themselves, KDoc
-  promising guarantees the code did not deliver, and "not executed by the agent"
-  reading as "never executed". R2 corrected that; this file is the result.
-- The **agent** never compiled anything. That is a limitation of one environment, and
-  it is now recorded as exactly that.
+- The historical V1.0/R1 owner record states that the code had been checked against
+  the Phase 6, Phase 6.5, and R1 findings, including the listed device checks. Those
+  results do not cover V1.3.
+- The V1.1-era documentation review recorded drift between phase documents and code;
+  R2 notes describe the corrections made at that time.
+- The agent-execution statement below describes the earlier authoring environment.
+  The current V1.3 documentation delivery's build/test status is at the top of this
+  file.
 
-**Date of last recorded owner verification: 2026-11-16 (V1.0.0 baseline).** Next
-update due: after V1.1 owner tests and Phase 7 device verification.
+The latest owner-verification entry preserved in this file is labeled as the V1.0.0
+baseline and dated **2026-11-16**, after the current task date; its chronology is
+unreconciled as noted above. The V1.1 snapshot records owner tests and Phase 7 device
+verification as pending at that time; that historical TODO is not a current V1.3
+release gate.
 
-*(R3a: the table in §1 and this line disagreed — 2026-11-16 vs 2026-11-11. The owner
-corrected this line on `master` first; the two now agree, and the repo's own commit
-date confirms 2026-11-16 is the right one.)*
+*(R3a's historical note: the table in §1 and an earlier summary disagreed —
+2026-11-16 vs 2026-11-11. The owner corrected that line on `master`; the note records
+that the repo's commit date confirmed 2026-11-16 for the owner-verification entry.)*
 
 
 ---
 
-## RELEASED — v1.0.0
+## HISTORICAL RELEASE RECORD — v1.0.0
 
 - **Date:** 2026-11-19
 - **Artifact:** signed release APK (`app-release.apk`) — versionName 1.0.0, versionCode 1
@@ -255,9 +274,11 @@ date confirms 2026-11-16 is the right one.)*
   recognition is planned for v1.1.
 
 
-## V1.1 — IN PROGRESS (branch: develop/v1.1)
+## HISTORICAL V1.1 WORK SNAPSHOT — IN PROGRESS at the time (branch: develop/v1.1)
 
-Baseline: tag v1.0.0, master frozen at e39353f. Phase 0 = audit + backlog.
+The following lines are preserved as historical context, not current branch state.
+
+Baseline at that time: tag v1.0.0, master frozen at e39353f. Phase 0 = audit + backlog.
 No behavior changes until the audit is reviewed.
 
 ### Device-specific STT finding (owner-verified)

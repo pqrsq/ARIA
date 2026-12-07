@@ -37,6 +37,9 @@ sealed interface LaunchSpec {
     /** Open *some* music app via `ACTION_MAIN` + `CATEGORY_APP_MUSIC`. */
     data class MusicApp(val query: String) : LaunchSpec
 
+    /** Place a direct call to the uniquely resolved phone number. */
+    data class Call(val number: String) : LaunchSpec
+
     /**
      * A system settings screen, identified by its exact `Settings.ACTION_*`
      * value. Kept as a `String` so no `android.provider.Settings` import leaks

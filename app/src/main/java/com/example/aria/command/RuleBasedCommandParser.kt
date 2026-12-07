@@ -10,10 +10,14 @@ package com.example.aria.command
  * tested and reordered on its own.
  *
  * ── PRIORITY (and why) ───────────────────────────────────────────────────────
+ * Explicit note saves are a preflight before the command table: their remainder
+ * is preserved verbatim, apart from compound-tail checks for a second action.
+ * Read-note phrases match only as whole utterances.
+ *
  *  1. **Sound-mode with an explicit phone target** ("mute the phone") — must beat
  *     media muting, which shares the word "mute".
- *  2. **Specific settings** ("open wifi settings") — must beat generic settings
- *     and must beat app launching ("open …").
+ *  2. **Specific settings** ("open wifi settings") — before generic settings and
+ *     app launching, so those rules cannot steal a targeted settings request.
  *  3. **Device capabilities** — explicit torch, alarm/timer, connectivity and
  *     system-setting commands before general phrase matchers.
  *  4. **Maps** — "open maps" must beat `OpenApp("maps")`.
@@ -22,11 +26,17 @@ package com.example.aria.command
  *  6. **Location search** ("find X") — after navigation, so "find the airport"
  *     stays a search.
  *  7. **App launching** — after maps/settings so those are never an app name.
- *  8. **Sound modes** (generic) — after volume, so "silent mode" style phrases
- *     resolve here while "volume" phrases never do.
- *  9. **Volume** — level-changing phrases.
- * 10. **Music** (transport, then play).
- * 11. **Fallback** — [AssistantCommand.Unknown].
+ *  8. **Generic settings** — after app launching, while targeted settings were
+ *     already claimed by the earlier specific-settings stage.
+ *  9. **Sound modes** (generic) — before volume and music rules.
+ * 10. **Volume** — level-changing phrases.
+ * 11. **Music** (transport, then play).
+ * 12. **Device status** — exact whole-utterance queries only.
+ * 13. **Unit conversion** — exact whole-utterance requests; this stage only
+ *     resolves a numeric value and two known units into a typed command.
+ * 14. **Capability compound guard** — reject recognized capability heads
+ *     when the utterance also requests a second action.
+ * 15. **Fallback** — [AssistantCommand.Unknown].
  *
  * Priority is not used to paper over sloppy patterns: every rule additionally
  * demands a strict shape (anchor + required tail), so an unrelated sentence that
@@ -49,6 +59,16 @@ class RuleBasedCommandParser : CommandParser {
         // Blank, or nothing but politeness ("please") → the contracted answer.
         if (text.isEmpty) return AssistantCommand.Unknown("")
 
+        // Explicit note intent owns its remainder before command rules inspect it.
+        // The ordinary compound-tail guard still rejects a second command there.
+        parseNotes(text)?.let { noteCommand ->
+            return parseCompoundTail(text) ?: noteCommand
+        }
+        parseCommunication(text)?.let { return it }
+        if (isEmbeddedNoteMention(text) || isEmbeddedCommunicationMention(text)) {
+            return AssistantCommand.Unknown(rawText)
+        }
+
         // Each stage: first definitive answer wins.
         val command = parsPhoneSoundMode(text)
             ?: parseSpecificSettings(text)
@@ -62,6 +82,8 @@ class RuleBasedCommandParser : CommandParser {
             ?: parseVolume(text)
             ?: parseMusicTransport(text)
             ?: parsePlayMusic(text)
+            ?: parseDeviceStatus(text)
+            ?: parseUnitConversion(text)
             // Capability commands stay whole-utterance rules. This fallback only
             // detects a recognizable compound and returns Rejected, never a head
             // command for partial execution.
@@ -904,7 +926,159 @@ class RuleBasedCommandParser : CommandParser {
         return AssistantCommand.PlayMusic(trimmed)
     }
 
+    /**
+     * Parse only the contracted whole-utterance conversion shapes. The captured
+     * value is parsed as a number, but no unit calculation is performed here.
+     */
+    private fun parseUnitConversion(text: NormalizedText): AssistantCommand? {
+        val phrase = unitConversionMatchable(text.entitySource)
+        UNIT_CONVERSION_FORWARD.matchEntire(phrase)?.let { match ->
+            return createConversionCommand(
+                rawValue = match.groupValues[1],
+                rawFrom = match.groupValues[2],
+                rawTo = match.groupValues[3]
+            )
+        }
+
+        UNIT_CONVERSION_HOW_MANY.matchEntire(phrase)?.let { match ->
+            return createConversionCommand(
+                rawValue = match.groupValues[2],
+                rawFrom = match.groupValues[3],
+                rawTo = match.groupValues[1]
+            )
+        }
+        return null
+    }
+
+    private fun createConversionCommand(
+        rawValue: String,
+        rawFrom: String,
+        rawTo: String
+    ): AssistantCommand.ConvertUnit? {
+        val value = rawValue.toDoubleOrNull()?.takeIf { it.isFinite() } ?: return null
+        val from = UnitType.fromAlias(rawFrom) ?: return null
+        val to = UnitType.fromAlias(rawTo) ?: return null
+        return AssistantCommand.ConvertUnit(value, from, to)
+    }
+
+    /** Detect unsupported embedded note wording without stealing a real command. */
+    private fun isEmbeddedNoteMention(text: NormalizedText): Boolean =
+        NOTE_EMBEDDED_MENTION.containsMatchIn(text.normalized)
+
+    /** Unsupported mentions are not allowed to fall through into another command rule. */
+    private fun isEmbeddedCommunicationMention(text: NormalizedText): Boolean =
+        COMMUNICATION_MENTION.containsMatchIn(text.normalized)
+
+    /** Parse only the whole-utterance call and message forms. */
+    private fun parseCommunication(text: NormalizedText): AssistantCommand? {
+        val source = text.entitySource
+
+        SEND_MESSAGE_TO.matchEntire(source)?.let { match ->
+            val name = cleanContactName(match.groupValues[1])
+            val message = match.groupValues[2].trim()
+            if (name.isNotEmpty() && message.isNotEmpty()) {
+                return AssistantCommand.SendMessage(name, message)
+            }
+        }
+
+        TEXT_MESSAGE.matchEntire(source)?.let { match ->
+            val name = cleanContactName(match.groupValues[1])
+            val message = match.groupValues[2].trim()
+            if (name.isNotEmpty() && message.isNotEmpty()) {
+                return AssistantCommand.SendMessage(name, message)
+            }
+        }
+
+        CALL_CONTACT.matchEntire(source)?.let { match ->
+            val name = cleanContactName(match.groupValues[1])
+            if (name.isNotEmpty() && parseCompoundTail(text) == null) {
+                return AssistantCommand.CallContact(name)
+            }
+        }
+        return null
+    }
+
+    private fun cleanContactName(rawName: String): String = rawName.trim()
+        .trimEnd { character -> character in TextNormalizer.PUNCTUATION }
+        .trim()
+        .takeIf { TextNormalizer.toMatchable(it).isNotEmpty() }
+        .orEmpty()
+
+    /** Detect note intent while leaving storage and note text interpretation to the handler. */
+    private fun parseNotes(text: NormalizedText): AssistantCommand? {
+        if (text.normalized in NOTE_READ_PHRASES) return AssistantCommand.ReadNotes
+
+        // Use the trimmed original, not the normalized view: case, punctuation,
+        // and internal spacing are part of the note the user asked us to save.
+        val source = text.original
+        for (prefix in NOTE_SAVE_PREFIXES) {
+            val match = prefix.find(source) ?: continue
+            val noteText = source.substring(match.range.last + 1).trim()
+            if (noteText.isNotEmpty()) return AssistantCommand.SaveNote(noteText)
+        }
+        return null
+    }
+
+    /** Normalize conversion wording without stripping decimal points or unit slashes. */
+    private fun unitConversionMatchable(source: String): String =
+        TextNormalizer.stripTrailingFillers(source)
+            .lowercase()
+            .trimEnd { it in TextNormalizer.PUNCTUATION }
+            .map { character ->
+                if (character in TextNormalizer.PUNCTUATION && character != '.') ' ' else character
+            }
+            .joinToString("")
+            .replace(WHITESPACE, " ")
+            .trim()
+
+    /** Exact whole-utterance anchors for read-only V1.3 status questions. */
+    private fun parseDeviceStatus(text: NormalizedText): AssistantCommand? = when (text.normalized) {
+        "how much battery do i have",
+        "what's my battery level" -> AssistantCommand.BatteryLevel
+
+        "am i connected to the internet",
+        "is wifi on" -> AssistantCommand.NetworkStatus
+
+        "what time is it",
+        "what's the time" -> AssistantCommand.CurrentTime
+
+        "what's today's date",
+        "what day is it" -> AssistantCommand.CurrentDate
+
+        else -> null
+    }
+
     private companion object {
+        val NOTE_READ_PHRASES = setOf(
+            "read my notes",
+            "what are my notes",
+            "read my notes back"
+        )
+        val NOTE_EMBEDDED_MENTION = Regex("""\b(?:note\s+that|remember\s+that)\b""")
+        val NOTE_SAVE_PREFIXES = listOf(
+            Regex("""^take\s+a\s+note\s*:\s*""", RegexOption.IGNORE_CASE),
+            Regex("""^note\s+that(?=\s)""", RegexOption.IGNORE_CASE),
+            Regex("""^take\s+a\s+note(?=\s)""", RegexOption.IGNORE_CASE),
+            Regex("""^remember\s+that(?=\s)""", RegexOption.IGNORE_CASE)
+        )
+        val SEND_MESSAGE_TO = Regex(
+            """^send\s+a\s+message\s+to\s+(.+?)\s+saying\s+(.+)$""",
+            RegexOption.IGNORE_CASE
+        )
+        val TEXT_MESSAGE = Regex(
+            """^(?:text|sms)\s+(\S+)\s+(.+)$""",
+            RegexOption.IGNORE_CASE
+        )
+        val CALL_CONTACT = Regex("""^call\s+(.+)$""", RegexOption.IGNORE_CASE)
+        val COMMUNICATION_MENTION = Regex(
+            """\b(?:call|text|sms)\b|\b(?:send|sending)\s+a\s+message\b"""
+        )
+        val UNIT_CONVERSION_FORWARD = Regex(
+            """(?:convert\s+)?(-?\d+(?:\.\d+)?)\s+(.+?)\s+(?:to|in)\s+(.+)"""
+        )
+        val UNIT_CONVERSION_HOW_MANY = Regex(
+            """how many\s+(.+?)\s+is\s+(-?\d+(?:\.\d+)?)\s+(.+)"""
+        )
         val WHITESPACE = Regex("\\s+")
 
         /** Words that can never be an entity on their own. */

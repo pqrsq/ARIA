@@ -160,6 +160,31 @@ object ActionMessages {
     fun screenTimeoutValue(timeoutMillis: Int): String =
         "Screen timeout is ${timeoutLabel(timeoutMillis)}."
 
+    // ── V1.3 Package 3 — quick notes ─────────────────────────────────────────
+
+    const val NOTE_SAVED = "Saved your note."
+    const val NOTE_SAVE_FAILED = "Could not save your note."
+    const val NO_NOTES_YET = "You have no notes yet."
+
+    // ── V1.3 Package 4 — calls and SMS ───────────────────────────────────────
+
+    const val READ_CONTACTS_REQUIRED = "ARIA needs Contacts access to look up a contact."
+    const val CALL_PHONE_REQUIRED = "ARIA needs Phone permission to place this call."
+    const val SEND_SMS_REQUIRED = "ARIA needs SMS permission to send this message."
+
+    fun ambiguousContact(name: String): String =
+        "Several contacts match \"$name\". Please say the full name."
+
+    fun contactNotFound(name: String): String = "I couldn't find a contact named \"$name\"."
+
+    fun callingContact(name: String): String = "Calling $name."
+
+    fun messageSent(name: String): String = "Sent your message to $name."
+
+    fun callFailed(name: String): String = "Could not place a call to \"$name\"."
+
+    fun smsSendFailed(name: String): String = "Could not send your message to $name."
+
     private fun timeoutLabel(timeoutMillis: Int): String = when {
         timeoutMillis % 3_600_000 == 0 -> {
             val hours = timeoutMillis / 3_600_000

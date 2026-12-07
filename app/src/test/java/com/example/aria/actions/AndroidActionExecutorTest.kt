@@ -1,6 +1,9 @@
 package com.example.aria.actions
 
 import com.example.aria.command.AssistantCommand
+import com.example.aria.command.UnitType
+import com.example.aria.notes.FakeNoteStore
+import com.example.aria.notes.NoteEntry
 import com.example.aria.permissions.PolicyAccessChecker
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -25,9 +28,21 @@ class AndroidActionExecutorTest {
     private val launcher = FakeLauncher()
     private val keys = FakeMediaKeyController()
     private val apps = FakeInstalledAppsProvider(listOf(AppEntry("com.maps", "Maps")))
+    private val battery = FakeBatteryProvider()
+    private val network = FakeNetworkProvider()
+    private val clock = FakeClockProvider()
+    private val deviceStatusHandler = DeviceStatusActionHandler(battery, network, clock)
     private val torch = FakeTorchController()
     private val systemSettings = FakeSystemSettingsController()
     private val writeSettings = FakeWriteSettingsChecker(granted = true)
+    private val conversionHandler = UnitConverterActionHandler()
+    private val noteStore = FakeNoteStore()
+    private val noteHandler = NoteActionHandler(noteStore, clockMillis = { 1_000L })
+    private val contacts = FakeContactsProvider(listOf(ContactMatch("Alex", "5550100")))
+    private val sms = FakeSmsController()
+    private val runtimePermissions = FakeRuntimePermissionChecker()
+    private val callHandler = CallActionHandler(contacts, launcher, runtimePermissions)
+    private val smsHandler = SmsActionHandler(contacts, sms, runtimePermissions)
 
     private fun executor() = AndroidActionExecutor(
         volumeHandler = VolumeActionHandler(volume),
@@ -36,10 +51,15 @@ class AndroidActionExecutorTest {
         mapsHandler = MapsActionHandler(launcher),
         appHandler = AppActionHandler(apps, launcher),
         settingsHandler = SettingsActionHandler(launcher),
+        deviceStatusHandler = deviceStatusHandler,
         torchHandler = TorchActionHandler(torch),
         alarmHandler = AlarmActionHandler(launcher),
         connectivityHandler = ConnectivityActionHandler(launcher),
         deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+        conversionHandler = conversionHandler,
+        noteHandler = noteHandler,
+        callHandler = callHandler,
+        smsHandler = smsHandler,
         unknownHandler = UnknownActionHandler()
     )
 
@@ -95,6 +115,93 @@ class AndroidActionExecutorTest {
             listOf(LaunchSpec.SettingsScreen(SettingsActions.WIFI)),
             launcher.launched
         )
+    }
+
+    @Test
+    fun `device status command reaches the status handler and read ports`() = runTest {
+        battery.levelValue = 73
+        battery.chargingValue = true
+
+        val result = executor().execute(AssistantCommand.BatteryLevel)
+
+        assertEquals(
+            ExecutionResult.Success("Battery is at 73 percent and charging."),
+            result
+        )
+        assertEquals(listOf("level", "isCharging"), battery.calls)
+        assertTrue(network.calls.isEmpty())
+        assertTrue(clock.calls.isEmpty())
+    }
+
+    @Test
+    fun `unit conversion commands reach the pure conversion handler`() = runTest {
+        val result = executor().execute(
+            AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT)
+        )
+
+        assertEquals(ExecutionResult.Success("5 meters is 16.4 feet."), result)
+        assertTrue(volume.calls.isEmpty())
+        assertTrue(ringer.requestedModes.isEmpty())
+        assertTrue(keys.presses.isEmpty())
+        assertTrue(launcher.launched.isEmpty())
+    }
+
+    @Test
+    fun `note commands reach only the note store`() = runTest {
+        val save = executor().execute(AssistantCommand.SaveNote("Call Dad"))
+        val read = executor().execute(AssistantCommand.ReadNotes)
+
+        assertEquals("save note result", ExecutionResult.Success("Saved your note."), save)
+        assertEquals(
+            "read note result",
+            ExecutionResult.Success("You have 1 note. The latest three: 1. Call Dad"),
+            read
+        )
+        assertEquals(
+            "saved note carries the injected id and timestamp",
+            listOf(NoteEntry(1_000L, 1_000L, "Call Dad")),
+            noteStore.appended
+        )
+        assertEquals("read uses the note port once", 1, noteStore.readCalls)
+        assertTrue("no volume action", volume.calls.isEmpty())
+        assertTrue("no ringer action", ringer.requestedModes.isEmpty())
+        assertTrue("no media action", keys.presses.isEmpty())
+        assertTrue("no launch action", launcher.launched.isEmpty())
+        assertTrue("no torch action", torch.requests.isEmpty())
+        assertTrue("no settings action", systemSettings.calls.isEmpty())
+        assertEquals("no app lookup", 0, apps.queryCount)
+        assertTrue("no battery read", battery.calls.isEmpty())
+        assertTrue("no network read", network.calls.isEmpty())
+        assertTrue("no clock port read", clock.calls.isEmpty())
+    }
+
+    @Test
+    fun `call and SMS commands reach only their communication ports`() = runTest {
+        val call = executor().execute(AssistantCommand.CallContact("Alex"))
+        val message = executor().execute(AssistantCommand.SendMessage("Alex", "Hello there"))
+
+        assertEquals("call result", ExecutionResult.Success("Calling Alex."), call)
+        assertEquals("message result", ExecutionResult.Success("Sent your message to Alex."), message)
+        assertEquals("call uses the dial launcher", listOf(LaunchSpec.Call("5550100")), launcher.launched)
+        assertEquals(
+            "message is dispatched through SMS",
+            listOf(FakeSmsController.SentMessage("5550100", "Hello there")),
+            sms.sent
+        )
+        assertEquals(
+            "each command checks only its required permissions",
+            listOf("READ_CONTACTS", "CALL_PHONE", "READ_CONTACTS", "SEND_SMS"),
+            runtimePermissions.checks
+        )
+        assertTrue("no volume action", volume.calls.isEmpty())
+        assertTrue("no ringer action", ringer.requestedModes.isEmpty())
+        assertTrue("no media action", keys.presses.isEmpty())
+        assertTrue("no torch action", torch.requests.isEmpty())
+        assertTrue("no settings action", systemSettings.calls.isEmpty())
+        assertEquals("no app lookup", 0, apps.queryCount)
+        assertTrue("no battery read", battery.calls.isEmpty())
+        assertTrue("no network read", network.calls.isEmpty())
+        assertTrue("no device clock read", clock.calls.isEmpty())
     }
 
     @Test
@@ -194,10 +301,23 @@ class AndroidActionExecutorTest {
             mapsHandler = MapsActionHandler(launcher),
             appHandler = AppActionHandler(apps, launcher),
             settingsHandler = SettingsActionHandler(launcher),
+            deviceStatusHandler = deviceStatusHandler,
             torchHandler = TorchActionHandler(torch),
             alarmHandler = AlarmActionHandler(launcher),
             connectivityHandler = ConnectivityActionHandler(launcher),
             deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+            conversionHandler = UnitConverterActionHandler(),
+            noteHandler = NoteActionHandler(FakeNoteStore(), clockMillis = { 1_000L }),
+            callHandler = CallActionHandler(
+                FakeContactsProvider(),
+                launcher,
+                FakeRuntimePermissionChecker()
+            ),
+            smsHandler = SmsActionHandler(
+                FakeContactsProvider(),
+                FakeSmsController(),
+                FakeRuntimePermissionChecker()
+            ),
             unknownHandler = UnknownActionHandler()
         )
 
@@ -249,6 +369,10 @@ class AndroidActionExecutorTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings,
+        AssistantCommand.BatteryLevel,
+        AssistantCommand.NetworkStatus,
+        AssistantCommand.CurrentTime,
+        AssistantCommand.CurrentDate,
         AssistantCommand.SetTorch(true),
         AssistantCommand.SetAlarm(7, 0),
         AssistantCommand.SetTimer(600),
@@ -259,6 +383,11 @@ class AndroidActionExecutorTest {
         AssistantCommand.AdjustBrightness(com.example.aria.command.BrightnessDirection.UP),
         AssistantCommand.SetAutoRotateEnabled(true),
         AssistantCommand.SetScreenTimeout(300_000),
+        AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
+        AssistantCommand.SaveNote("note"),
+        AssistantCommand.ReadNotes,
+        AssistantCommand.CallContact("Alex"),
+        AssistantCommand.SendMessage("Alex", "Hello"),
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(com.example.aria.command.RejectionReason.COMPOUND_SENTENCE)
     )

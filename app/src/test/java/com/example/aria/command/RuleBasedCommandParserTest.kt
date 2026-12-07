@@ -283,6 +283,203 @@ class RuleBasedCommandParserTest {
         assertParses("open battery settings", AssistantCommand.OpenBatterySettings)
     }
 
+    // --- V1.3 device status --------------------------------------------------
+
+    @Test
+    fun `device status phrases map to their dedicated commands`() {
+        assertParses("how much battery do I have", AssistantCommand.BatteryLevel)
+        assertParses("what's my battery level", AssistantCommand.BatteryLevel)
+        assertParses("am I connected to the internet", AssistantCommand.NetworkStatus)
+        assertParses("is wifi on", AssistantCommand.NetworkStatus)
+        assertParses("what time is it", AssistantCommand.CurrentTime)
+        assertParses("what's the time", AssistantCommand.CurrentTime)
+        assertParses("what's today's date", AssistantCommand.CurrentDate)
+        assertParses("what day is it", AssistantCommand.CurrentDate)
+    }
+
+    @Test
+    fun `device status anchors must cover the whole utterance`() {
+        listOf(
+            "my battery is low",
+            "tell me how much battery do I have",
+            "I am connected to the internet",
+            "what time is it in Milan",
+            "today's date is sunny"
+        ).forEach { assertUnknown(it) }
+    }
+
+    // --- V1.3 Package 2 unit conversion -------------------------------------
+
+    @Test
+    fun `unit conversion recognizes each whole utterance form`() {
+        val metersToFeet = AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT)
+
+        assertParses("convert 5 meters to feet", metersToFeet)
+        assertParses("5 meters to feet", metersToFeet)
+        assertParses("5 m in ft", metersToFeet)
+        assertParses("how many feet is 5 meters", metersToFeet)
+    }
+
+    @Test
+    fun `unit conversion preserves decimals and recognizes aliases`() {
+        assertParses(
+            "convert 12.5 km/h to mph",
+            AssistantCommand.ConvertUnit(
+                12.5,
+                UnitType.KILOMETERS_PER_HOUR,
+                UnitType.MILES_PER_HOUR
+            )
+        )
+        assertParses(
+            "how many degrees F is -40 degrees C",
+            AssistantCommand.ConvertUnit(-40.0, UnitType.CELSIUS, UnitType.FAHRENHEIT)
+        )
+        assertParses(
+            "convert 2500 mg to g",
+            AssistantCommand.ConvertUnit(2500.0, UnitType.MILLIGRAM, UnitType.GRAM)
+        )
+    }
+
+    @Test
+    fun `unit conversion recognizes the supported unit aliases`() {
+        fun command(from: UnitType, to: UnitType) = AssistantCommand.ConvertUnit(1.0, from, to)
+
+        listOf(
+            "1 mm to centimeters" to command(UnitType.MILLIMETER, UnitType.CENTIMETER),
+            "1 cm to m" to command(UnitType.CENTIMETER, UnitType.METER),
+            "1 km to meters" to command(UnitType.KILOMETER, UnitType.METER),
+            "1 in to foot" to command(UnitType.INCH, UnitType.FOOT),
+            "1 ft to yard" to command(UnitType.FOOT, UnitType.YARD),
+            "1 mile to km" to command(UnitType.MILE, UnitType.KILOMETER),
+            "1 mg to grams" to command(UnitType.MILLIGRAM, UnitType.GRAM),
+            "1 g to kg" to command(UnitType.GRAM, UnitType.KILOGRAM),
+            "1 kg to tonne" to command(UnitType.KILOGRAM, UnitType.TONNE),
+            "1 oz to pound" to command(UnitType.OUNCE, UnitType.POUND),
+            "1 celsius to fahrenheit" to command(UnitType.CELSIUS, UnitType.FAHRENHEIT),
+            "1 °F in kelvin" to command(UnitType.FAHRENHEIT, UnitType.KELVIN),
+            "1 km/h to mph" to command(UnitType.KILOMETERS_PER_HOUR, UnitType.MILES_PER_HOUR),
+            "1 kmh to m/s" to command(UnitType.KILOMETERS_PER_HOUR, UnitType.METERS_PER_SECOND),
+            "1 mph to ms" to command(UnitType.MILES_PER_HOUR, UnitType.METERS_PER_SECOND)
+        ).forEach { (input, expected) -> assertParses(input, expected) }
+    }
+
+    @Test
+    fun `unit conversion refuses unknown units and sentence mentions`() {
+        listOf(
+            "convert 5 meters to parsecs",
+            "the note says convert 5 meters to feet",
+            "do not convert 5 meters to feet",
+            "convert 5 meters to feet tomorrow",
+            "how many feet is 5 meters today",
+            "convert .5 meters to feet",
+            "convert 5. meters to feet",
+            "convert five meters to feet",
+            "convert 1e3 meters to feet",
+            "convert +5 meters to feet"
+        ).forEach { assertUnknown(it) }
+    }
+
+    // --- V1.3 Package 3 quick notes -----------------------------------------
+
+    @Test
+    fun `note save prefixes preserve the spoken remainder`() {
+        assertParses(
+            "note that Buy milk and bread.",
+            AssistantCommand.SaveNote("Buy milk and bread.")
+        )
+        assertParses("take a note Call Mom", AssistantCommand.SaveNote("Call Mom"))
+        assertParses(
+            "take a note: Dentist at 4:30",
+            AssistantCommand.SaveNote("Dentist at 4:30")
+        )
+        assertParses(
+            "remember that Ask Sam about the trip",
+            AssistantCommand.SaveNote("Ask Sam about the trip")
+        )
+    }
+
+    @Test
+    fun `note read phrases map to the read command`() {
+        listOf("read my notes", "what are my notes", "read my notes back")
+            .forEach { assertParses(it, AssistantCommand.ReadNotes) }
+    }
+
+    @Test
+    fun `bare empty and embedded note phrases remain unknown`() {
+        listOf(
+            "note",
+            "remember",
+            "note that",
+            "remember that",
+            "take a note",
+            "take a note:",
+            "I note that Buy milk",
+            "I note that turn the volume up",
+            "I remember that Buy milk",
+            "I remember that mute the phone"
+        ).forEach { assertUnknown(it) }
+    }
+
+    @Test
+    fun `note text may contain and but a second command is rejected`() {
+        assertParses(
+            "note that buy milk and bread",
+            AssistantCommand.SaveNote("buy milk and bread")
+        )
+        assertEquals(
+            "a second command is rejected rather than saved as note text",
+            AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE),
+            parser.parse("note that call dad and turn off wifi")
+        )
+    }
+
+    // --- V1.3 Package 4 calls and SMS ---------------------------------------
+
+    @Test
+    fun `call anchor preserves the full contact name`() {
+        assertParses("call Mom", AssistantCommand.CallContact("Mom"))
+        assertParses("call John Smith", AssistantCommand.CallContact("John Smith"))
+        assertParses("call Dr. Jane Smith", AssistantCommand.CallContact("Dr. Jane Smith"))
+    }
+
+    @Test
+    fun `text sms and send-message forms preserve the message`() {
+        assertParses(
+            "text Alice I'm running late, see you at 5!",
+            AssistantCommand.SendMessage("Alice", "I'm running late, see you at 5!")
+        )
+        assertParses(
+            "sms Bob Call me when you arrive.",
+            AssistantCommand.SendMessage("Bob", "Call me when you arrive.")
+        )
+        assertParses(
+            "send a message to Jane Smith saying Meet me at 6:30.",
+            AssistantCommand.SendMessage("Jane Smith", "Meet me at 6:30.")
+        )
+        assertParses(
+            "text Alex turn the volume up and open maps",
+            AssistantCommand.SendMessage("Alex", "turn the volume up and open maps")
+        )
+    }
+
+    @Test
+    fun `bare incomplete and embedded communication forms remain unknown`() {
+        listOf(
+            "call",
+            "text",
+            "sms",
+            "text Alice",
+            "sms Bob",
+            "send a message",
+            "send a message to",
+            "send a message to Alice saying",
+            "I want to call Alex",
+            "I want to text Alex hello",
+            "I am sending a message to Alex saying hello",
+            "call Alex and turn the volume up"
+        ).forEach { assertUnknown(it) }
+    }
+
     // ═════════════════════════════════════════════════════════════════════════
     // B. NEGATIVE MATCHING — precision over recall
     // ═════════════════════════════════════════════════════════════════════════

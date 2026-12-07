@@ -2,6 +2,7 @@ package com.example.aria.actions
 
 import com.example.aria.command.AssistantCommand
 import com.example.aria.command.RejectionReason
+import com.example.aria.command.UnitType
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -120,6 +121,14 @@ class ExecutionResultTest {
         assertEquals("VOLUME_DOWN", CommandTypeNaming.toUpperSnakeCase("VolumeDown"))
         assertEquals("SET_VOLUME", CommandTypeNaming.toUpperSnakeCase("SetVolume"))
         assertEquals("OPEN_WIFI_SETTINGS", CommandTypeNaming.toUpperSnakeCase("OpenWifiSettings"))
+        assertEquals("BATTERY_LEVEL", CommandTypeNaming.toUpperSnakeCase("BatteryLevel"))
+        assertEquals("NETWORK_STATUS", CommandTypeNaming.toUpperSnakeCase("NetworkStatus"))
+        assertEquals("CURRENT_TIME", CommandTypeNaming.toUpperSnakeCase("CurrentTime"))
+        assertEquals("CURRENT_DATE", CommandTypeNaming.toUpperSnakeCase("CurrentDate"))
+        assertEquals("save note id", "SAVE_NOTE", CommandTypeNaming.toUpperSnakeCase("SaveNote"))
+        assertEquals("read notes id", "READ_NOTES", CommandTypeNaming.toUpperSnakeCase("ReadNotes"))
+        assertEquals("call contact id", "CALL_CONTACT", CommandTypeNaming.toUpperSnakeCase("CallContact"))
+        assertEquals("send message id", "SEND_MESSAGE", CommandTypeNaming.toUpperSnakeCase("SendMessage"))
         assertEquals("UNKNOWN", CommandTypeNaming.toUpperSnakeCase("Unknown"))
     }
 
@@ -184,10 +193,38 @@ class ExecutionResultTest {
         assertEquals("MapsActionHandler", HandlerNames.forCommand(AssistantCommand.OpenMaps))
         assertEquals("AppActionHandler", HandlerNames.forCommand(AssistantCommand.OpenApp("Maps")))
         assertEquals("SettingsActionHandler", HandlerNames.forCommand(AssistantCommand.OpenSettings))
+        assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.BatteryLevel))
+        assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.NetworkStatus))
+        assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.CurrentTime))
+        assertEquals("DeviceStatusActionHandler", HandlerNames.forCommand(AssistantCommand.CurrentDate))
         assertEquals("TorchActionHandler", HandlerNames.forCommand(AssistantCommand.SetTorch(true)))
         assertEquals("AlarmActionHandler", HandlerNames.forCommand(AssistantCommand.SetAlarm(7, 0)))
         assertEquals("ConnectivityActionHandler", HandlerNames.forCommand(AssistantCommand.SetWifiEnabled(false)))
         assertEquals("DeviceSettingsActionHandler", HandlerNames.forCommand(AssistantCommand.SetBrightness(50)))
+        assertEquals(
+            "UnitConverterActionHandler",
+            HandlerNames.forCommand(AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT))
+        )
+        assertEquals(
+            "save note handler",
+            "NoteActionHandler",
+            HandlerNames.forCommand(AssistantCommand.SaveNote("note"))
+        )
+        assertEquals(
+            "read notes handler",
+            "NoteActionHandler",
+            HandlerNames.forCommand(AssistantCommand.ReadNotes)
+        )
+        assertEquals(
+            "call contact handler",
+            "CallActionHandler",
+            HandlerNames.forCommand(AssistantCommand.CallContact("Alex"))
+        )
+        assertEquals(
+            "send message handler",
+            "SmsActionHandler",
+            HandlerNames.forCommand(AssistantCommand.SendMessage("Alex", "Hello"))
+        )
         assertEquals("UnknownActionHandler", HandlerNames.forCommand(AssistantCommand.Unknown("blah")))
     }
 
@@ -208,6 +245,11 @@ class ExecutionResultTest {
             SettingsActions.MANAGE_WRITE_SETTINGS
         )
         assertEquals("android.settings.LOCATION_SOURCE_SETTINGS", SettingsActions.LOCATION)
+        assertEquals(
+            "app details settings action",
+            "android.settings.APPLICATION_DETAILS_SETTINGS",
+            SettingsActions.APPLICATION_DETAILS_SETTINGS
+        )
     }
 
     @Test
@@ -240,6 +282,36 @@ class ExecutionResultTest {
         assertEquals(
             "ARIA needs Write Settings access to change screen settings.",
             ActionMessages.WRITE_SETTINGS_REQUIRED
+        )
+        assertEquals("note success wording", "Saved your note.", ActionMessages.NOTE_SAVED)
+        assertEquals("note failure wording", "Could not save your note.", ActionMessages.NOTE_SAVE_FAILED)
+        assertEquals("empty notes wording", "You have no notes yet.", ActionMessages.NO_NOTES_YET)
+        assertEquals(
+            "ambiguous contact wording",
+            "Several contacts match \"Alex\". Please say the full name.",
+            ActionMessages.ambiguousContact("Alex")
+        )
+        assertEquals(
+            "not-found contact wording",
+            "I couldn't find a contact named \"Alex\".",
+            ActionMessages.contactNotFound("Alex")
+        )
+        assertEquals("call success wording", "Calling Alex.", ActionMessages.callingContact("Alex"))
+        assertEquals("SMS success wording", "Sent your message to Alex.", ActionMessages.messageSent("Alex"))
+        assertEquals(
+            "READ_CONTACTS missing wording",
+            "ARIA needs Contacts access to look up a contact.",
+            ActionMessages.READ_CONTACTS_REQUIRED
+        )
+        assertEquals(
+            "CALL_PHONE missing wording",
+            "ARIA needs Phone permission to place this call.",
+            ActionMessages.CALL_PHONE_REQUIRED
+        )
+        assertEquals(
+            "SEND_SMS missing wording",
+            "ARIA needs SMS permission to send this message.",
+            ActionMessages.SEND_SMS_REQUIRED
         )
     }
 
@@ -283,6 +355,10 @@ class ExecutionResultTest {
         AssistantCommand.OpenWifiSettings,
         AssistantCommand.OpenBluetoothSettings,
         AssistantCommand.OpenBatterySettings,
+        AssistantCommand.BatteryLevel,
+        AssistantCommand.NetworkStatus,
+        AssistantCommand.CurrentTime,
+        AssistantCommand.CurrentDate,
         AssistantCommand.SetTorch(true),
         AssistantCommand.SetAlarm(7, 0),
         AssistantCommand.SetTimer(600),
@@ -293,6 +369,11 @@ class ExecutionResultTest {
         AssistantCommand.AdjustBrightness(com.example.aria.command.BrightnessDirection.UP),
         AssistantCommand.SetAutoRotateEnabled(true),
         AssistantCommand.SetScreenTimeout(300_000),
+        AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
+        AssistantCommand.SaveNote("note"),
+        AssistantCommand.ReadNotes,
+        AssistantCommand.CallContact("Alex"),
+        AssistantCommand.SendMessage("Alex", "Hello"),
         AssistantCommand.Unknown("blah"),
         AssistantCommand.Rejected(RejectionReason.COMPOUND_SENTENCE),
         AssistantCommand.Rejected(RejectionReason.VOLUME_OUT_OF_RANGE)
