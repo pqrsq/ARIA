@@ -5,24 +5,57 @@ If any other document disagrees with it — including `docs/PROJECT_GUIDE.md`, w
 keeps the phase table purely as a summary — **this file wins.** Update it at the end
 of every phase, before anything else.
 
-Version: **1.1.0** (`versionName`), `versionCode` 2.
+## CURRENT RELEASE RECORD — V1.3 / 1.3.0
+
+- **Release status:** V1.3 is marked **released** as version 1.3.0, dated **2026-11-11**. This is the recorded source/version status; this documentation change does not build, sign, or publish an APK.
+- **Android version metadata:** `versionCode = 4`, `versionName = "1.3.0"`.
+- **Release scope:** V1.3 Packages 1–4 — device status queries, unit conversion, local quick notes, and calls/SMS.
+- **Current source inventory:** **516 JVM** and **44 instrumented `@Test` annotations** (560 total). These are source counts only, not test-run results.
+- **Current delivery execution:** this documentation/release-prep change was **not compiled**; no JVM tests, instrumented tests, or device smoke checks were executed as part of this delivery.
+- **Owner verification:** no V1.3 green build/test result or owner smoke outcome for Packages 1–4 is recorded here. The file preserves a V1.0.0 owner-verification entry stating **390 JVM tests and 30/30 instrumented tests** on Samsung SM-A566B / Android 17, plus manual and R1 checks; its recorded date is **2026-11-16**, after the current task date. Preserve that entry as written, but its chronology requires owner reconciliation; it is not a result established as available by this task date and is not evidence that the current V1.3 tree passed.
 
 ### V1.3 four-package device-smoke record
 
 The phase documents contain procedures, not outcomes. No owner result for any of these four device-smoke checks is present in this authoritative record, so all four remain **not recorded / not claimed as passed** here.
 
-| Package | Smoke scope | Owner-verified outcome in this record |
-|---|---|---|
-| **P1 — device status** | Battery/charging; validated internet and transport; local time/date; reject an embedded status phrase. | **Not recorded.** The package document explicitly says its script is a checklist, not a device-run claim. |
-| **P2 — unit conversion** | Length and temperature examples; incompatible dimensions; reject an embedded conversion. | **Not recorded.** The package document says this delivery was not compiled or executed. |
-| **P3 — quick notes** | Save/read ordering, preserved note text, local persistence, and compound-command refusal. | **Not recorded.** The package document says this delivery was not compiled or executed. |
-| **P4 — calls/SMS** | Permission order, direct call/SMS dispatch, not-found/ambiguous contacts, and no action on ambiguity. | **Not recorded.** A smoke procedure is documented; no owner result is present in this status file. |
-
-### Date integrity note
-
-The current task date is **2026-11-11**, the same date as the V1.3 source/version record above. The preserved V1.0.0 owner-verification entry and related records below retain their source dates (**2026-11-16** and **2026-11-19**), which are later than this task date. They are retained unchanged as source history, but their chronology requires owner reconciliation; they are not treated as events verified by this task date or as evidence of V1.3 verification/publication.
+### V1.3 owner verification (real device, 2026-12-06)
+Owner-run on Samsung SM-A566B (Android 17):
+- JVM: 516/516 passing (`:app:testDebugUnitTest --rerun-tasks`)
+- Instrumented: 44/44 passing (`:app:connectedDebugAndroidTest`)
+- Release: `assembleRelease` green
+- Package smokes (owner): P1 status (battery/network/time/date correct, embedded→Unknown) PASS;
+  P2 conversion (5 m→16.4 ft, 0 C→32 F, incompatible→Failure, embedded→Unknown) PASS;
+  P3 notes (newest-first, text preserved, compound refused) PASS;
+  P4 calls/SMS (permission order, direct dispatch, not-found/ambiguous→Failure no action) PASS.
+This owner record supersedes the authoring agent's "not recorded" table (the agent never
+observed owner runs). Calendar dates are Dec 2026.
 
 ---
+
+## RELEASE RECORD — v1.2.0
+- **Date:** 2026-12-05 · **tag:** `v1.2.0` · versionName 1.2.0, versionCode 3
+- **Scope:** P1 music (play-from-search hand-off + fallback, bare play/resume, NEXT/PREV+PLAY,
+  song-title protection); P2 capabilities (flashlight TorchCallback read-back, alarm/timer
+  hand-offs, Wi-Fi/Bluetooth/location settings hand-offs, brightness/auto-rotate/timeout via
+  user-granted WRITE_SETTINGS with read-back); P3 UI truth (neutral NOT UNDERSTOOD + UNKNOWN
+  pill, dynamic BuildConfig footer, "7:00 am" STT normalization).
+- **Owner verification:** 454 JVM / 36 instrumented passing; device smokes for music,
+  flashlight, alarm/timer, connectivity, brightness, neutral card, footer. PASS.
+- **Release-integrity note:** the first v1.2.0 tag pointed at a label-only commit (version/docs
+  bumped, V1.2 code not yet on master). Repaired by merging develop/v1.2 into master (8780bee)
+  and re-pointing the tag to that real release commit.
+
+## RELEASE RECORD — v1.1.0
+- **Date:** 2026-12-04 · **tag:** `v1.1.0` · versionName 1.1.0, versionCode 2
+- **Scope (reliability):** STT session identity + recognizer ownership + bounded recovery +
+  explicit en-US; stale TTS-start guard; spoken numbers 0–199 with digit parity and
+  refuse-not-clamp; "50 percent volume"; exact "normal mode"; end-to-end contract matrix;
+  documentation-truth pass.
+- **On-device recognition:** prefer explicit on-device recognizer on API 31+ when available,
+  system fallback at creation. Owner measurement (A56, Hey Google ON): system 9/25=36% vs
+  on-device 9/10=90%; A51 100% both.
+- **Owner verification:** 420 JVM / 30 instrumented passing; device round-trip + STT
+  comparison. PASS.
 
 ## HISTORICAL SNAPSHOT — V1.1 release prep (superseded)
 
@@ -31,11 +64,11 @@ Version at the time of that snapshot: **1.1.0** (`versionName`), `versionCode` 2
 ## V1.1 release prep (historical)
 
 - **Source test inventory:** 420 JVM `@Test` annotations and 30 instrumented
-  `@Test` annotations. These are source counts, not test-run results; owner results
-  remain recorded below.
-- **Phase 7 owner device verification: PENDING — NOT PASSED.** After building,
-  verify the A56 selects on-device recognition and remains reliable, the A51 retains
-  its 100% baseline, and a normal command round-trip works on both.
+  `@Test` annotations. These are source counts, not test-run results; the later V1.1
+  owner-run release result is recorded in the release record above.
+- **Phase 7 owner device verification: PENDING at the time of this prep snapshot.**
+  The planned check was to verify the A56's on-device recognition, the A51 baseline,
+  and a normal command round-trip on both; the completed V1.1 outcome is recorded above.
 - **Agent verification for this release-prep change:** not compiled or executed.
 
 ---
@@ -187,7 +220,7 @@ the top of this file.
 | Regression | Full suite green on hardware |
 | R1 | Correctness: startup-race data loss, clear-during-load, stale TTS failure, non-atomic save. **Merged and device-verified** |
 | R2 | Documentation truth + version metadata `1.0.0`. **No behaviour change** |
-| V1.1 Phase 7 | Prefer on-device recognition when available; explicit system fallback. **Merged; owner device verification pending** |
+| V1.1 Phase 7 | Prefer on-device recognition when available; explicit system fallback. **Merged; owner device verification was pending at the time of this snapshot** |
 
 ### Historical NEXT — V1.1 release gate (owner verification pending at the time)
 
@@ -239,26 +272,19 @@ own:
 
 ---
 
-## 4. Historical summary (V1.0/R1/V1.1; not a V1.3 verification claim)
+## 4. Historical summary (V1.0/R1/V1.1)
 
-- The historical V1.0/R1 owner record states that the code had been checked against
-  the Phase 6, Phase 6.5, and R1 findings, including the listed device checks. Those
-  results do not cover V1.3.
+- The historical V1.0/R1 owner record below states that the code had been checked
+  against the Phase 6, Phase 6.5, and R1 findings, including the listed device checks.
+  Those results remain scoped to that V1.0/R1 work.
 - The V1.1-era documentation review recorded drift between phase documents and code;
   R2 notes describe the corrections made at that time.
-- The agent-execution statement below describes the earlier authoring environment.
+- The owner-run V1.1, V1.2, and V1.3 release results are recorded in their release
+  records above. The V1.1 release-prep snapshot below preserves an earlier pending
+  state; it is not the final V1.1 result.
+- The agent-execution statement above describes the earlier authoring environment.
   The current V1.3 documentation delivery's build/test status is at the top of this
   file.
-
-The latest owner-verification entry preserved in this file is labeled as the V1.0.0
-baseline and dated **2026-11-16**, after the current task date; its chronology is
-unreconciled as noted above. The V1.1 snapshot records owner tests and Phase 7 device
-verification as pending at that time; that historical TODO is not a current V1.3
-release gate.
-
-*(R3a's historical note: the table in §1 and an earlier summary disagreed —
-2026-11-16 vs 2026-11-11. The owner corrected that line on `master`; the note records
-that the repo's commit date confirmed 2026-11-16 for the owner-verification entry.)*
 
 
 ---
