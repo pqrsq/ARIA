@@ -2,7 +2,7 @@
 
 A personal Android voice assistant: speak a supported command, ARIA parses it, carries out the Android action or hand-off it can actually perform, and reports **what happened**—including when the honest answer is no.
 
-**V1.5 · `versionName` 1.5.0 · `versionCode` 5 · native Kotlin + Jetpack Compose · `minSdk 26` · `targetSdk 35`**
+**V1.5 · `versionName` 1.5.0 · `versionCode` 6 · native Kotlin + Jetpack Compose · `minSdk 26` · `targetSdk 35`**
 
 > **Verification has a source of truth:** [`PROJECT_STATUS.md`](PROJECT_STATUS.md) records owner-run results, source counts, dates, and the limits of this authoring change. This README describes the current implementation; it does not turn an annotation count or a smoke checklist into a passing run. See the [test inventory](#test-inventory-source-counts-not-test-results) and [note on the record](#a-note-on-the-record).
 
