@@ -8,6 +8,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.os.Handler
 import android.os.Looper
+import com.example.aria.voice.RecordingDiagnostics
 
 /**
  * PHASE 1-DIAGNOSIS — everything about THIS device that could differ from another.
@@ -139,7 +140,7 @@ object DeviceInfoCollector {
         val recordings = runCatching {
             audio.activeRecordingConfigurations.joinToString(";") { config ->
                 val device = config.audioDevice
-                "dev=${device?.type}/${device?.productName} silenced=${config.isClientSilenced}"
+                "dev=${device?.type}/${device?.productName} silenced=${RecordingDiagnostics.clientSilenced(config)}"
             }
         }.getOrElse { "error" }
         appendLine("active_recordings=[${recordings.ifEmpty { "none-visible" }}]")

@@ -19,6 +19,7 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import com.example.aria.voice.RecordingDiagnostics
 
 /**
  * PHASE 1-DIAGNOSIS — compare two devices, not two hypotheses.
@@ -381,7 +382,7 @@ class DiagnosticActivity : Activity() {
             "none-visible"
         } else {
             configs.joinToString(";") { config ->
-                "dev=${config.audioDevice?.type} silenced=${config.isClientSilenced}"
+                "dev=${config.audioDevice?.type} silenced=${RecordingDiagnostics.clientSilenced(config)}"
             }
         }
     }.getOrElse { "error" }

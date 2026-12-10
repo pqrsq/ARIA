@@ -19,6 +19,7 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import com.example.aria.voice.RecordingDiagnostics
 
 /**
  * PHASE 1-PROBE — a measuring instrument, not a fix.
@@ -285,7 +286,7 @@ class SttProbeActivity : Activity() {
                             val device = config.audioDevice
                             val name = device?.let { "${it.type}(${it.productName})" }
                                 ?: "unknown"
-                            "dev=$name silenced=${config.isClientSilenced}"
+                            "dev=$name silenced=${RecordingDiagnostics.clientSilenced(config)}"
                         }
                     }
                 }
