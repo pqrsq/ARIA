@@ -45,6 +45,17 @@ class AssistantUiStateTest {
     }
 
     @Test
+    fun `hasResult is true for an open app question, because the question is the card`() {
+        // PHASE A-09: with speech muted and no message yet, `hasResult` is what
+        // decides whether the options are rendered at all. A false here would hide
+        // the very answers the user is being asked for.
+        val state = AssistantUiState(status = AssistantStatus.CHOOSING_APP)
+
+        assertTrue(state.hasResult)
+        assertEquals(AssistantStatus.CHOOSING_APP, state.status)
+    }
+
+    @Test
     fun `command record exposes stable command type for history and debug`() {
         val record = CommandRecord(
             id = 1L,

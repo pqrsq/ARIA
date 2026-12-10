@@ -105,10 +105,57 @@ class ExecutionResultTest {
                 contactName = "Alex",
                 phoneNumber = "5550100",
                 smsText = null
+            ),
+            ExecutionResult.NeedsChoice(
+                message = ActionMessages.appChoicePrompt("chrome", 2, 0),
+                spokenName = "chrome",
+                options = listOf(
+                    AppChoice("com.android.chrome", "Chrome"),
+                    AppChoice("com.chrome.beta", "Chrome Beta")
+                ),
+                remainingCount = 0
             )
         )
 
         results.forEach { assertTrue("Blank message on $it", it.message.isNotBlank()) }
+    }
+
+    @Test
+    fun `an app choice is never a success and never invents a launch`() {
+        // PHASE A-09: NeedsChoice means "several apps match, pick one" — nothing
+        // has been launched. If it ever reported isSuccess, the card could claim
+        // an app was opened that the user never chose.
+        val choice = ExecutionResult.NeedsChoice(
+            message = ActionMessages.appChoicePrompt("chrome", 3, 2),
+            spokenName = "chrome",
+            options = listOf(
+                AppChoice("com.android.chrome", "Chrome"),
+                AppChoice("com.chrome.beta", "Chrome Beta"),
+                AppChoice("com.chrome.dev", "Chrome Dev")
+            ),
+            remainingCount = 2
+        )
+
+        assertFalse(choice.isSuccess)
+        assertFalse(choice.isVerified)
+        assertEquals(3, choice.choicesOffered)
+        assertEquals("two further matches are counted, never hidden", 2, choice.remainingCount)
+    }
+
+    @Test
+    fun `a choice and a confirmation are different outcomes, not one overloaded type`() {
+        // The A-09 decision, pinned: picking between apps is not consenting to an
+        // irreversible action, so the two questions are separate types and the
+        // ViewModel can never resolve one as the other.
+        val choice = ExecutionResult.NeedsChoice(
+            message = ActionMessages.appChoicePrompt("chrome", 1, 0),
+            spokenName = "chrome",
+            options = listOf(AppChoice("com.android.chrome", "Chrome")),
+            remainingCount = 0
+        )
+
+        assertFalse("a choice is not a consent gate", choice is ExecutionResult.NeedsConfirmation)
+        assertEquals(1, choice.choicesOffered)
     }
 
     @Test

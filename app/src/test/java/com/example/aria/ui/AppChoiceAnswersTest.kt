@@ -1,0 +1,153 @@
+package com.example.aria.ui
+
+import com.example.aria.actions.AppChoice
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+/**
+ * PHASE A-09 — the vocabulary that answers "which app did you mean?".
+ *
+ * ── THE RULE THIS FILE PINS ─────────────────────────────────────────────────
+ * An answer is a NUMBER that is on the card ("1", "two", "the second one") or the
+ * EXACT label of one option. Everything else is not an answer — including a
+ * partial label, which is the very ambiguity the question exists to remove, and a
+ * bare "yes", which belongs to the call/SMS consent gate and must never pick an
+ * app.
+ *
+ * WHY THIS IS A PURE JVM TEST: the answer resolution is a string decision with no
+ * Android or Compose involvement, and the cost of getting it wrong is launching the
+ * wrong app — so every accepted and rejected form is pinned here rather than inside
+ * a ViewModel test that would only cover the happy path.
+ */
+class AppChoiceAnswersTest {
+
+    private val options = listOf(
+        AppChoice("com.android.chrome", "Chrome"),
+        AppChoice("com.chrome.beta", "Chrome Beta"),
+        AppChoice("com.chrome.dev", "Chrome Dev")
+    )
+
+    private fun answer(text: String, of: List<AppChoice> = options) =
+        AppChoiceAnswers.of(text, of)
+
+    // ── numbers ───────────────────────────────────────────────────────────────
+
+    @Test
+    fun digitsSelectTheirPosition() {
+        assertEquals(AppChoiceAnswers.Answer.Selected(0), answer("1"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(1), answer("2"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(2), answer(" 3. "))
+    }
+
+    @Test
+    fun spokenNumbersSelectTheSamePositionAsTheDigit() {
+        // The card shows digits, a recogniser hands back words: both must mean the
+        // same option, or a hands-free user can never answer the question.
+        assertEquals(AppChoiceAnswers.Answer.Selected(0), answer("one"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(0), answer("1"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(1), answer("two"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(2), answer("three"))
+    }
+
+    @Test
+    fun ordinalsAndLeadInsAreAccepted() {
+        assertEquals(AppChoiceAnswers.Answer.Selected(1), answer("the second one"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(0), answer("number 1"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(2), answer("option three"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(1), answer("2nd"))
+    }
+
+    @Test
+    fun aNumberThatWasNotOfferedIsNotAnAnswer() {
+        // Two options means only 1 and 2 exist on the card.
+        assertNull(answer("3", options.take(2)))
+        assertNull(answer("0"))
+        assertNull(answer("4"))
+        assertNull(answer("99"))
+    }
+
+    @Test
+    fun ambiguousHomophonesAreRejected() {
+        // "to" and "too" sound like "two". An unclear word is not an answer: the
+        // cost of ignoring one is a re-ask, the cost of guessing is the wrong app.
+        listOf("to", "too", "won").forEach { assertNull("\"$it\" must not select", answer(it)) }
+    }
+
+    // ── labels ────────────────────────────────────────────────────────────────
+
+    @Test
+    fun anExactLabelSelectsThatOptionWhateverItsCaseAndSurroundingSpace() {
+        assertEquals(AppChoiceAnswers.Answer.Selected(1), answer("Chrome Beta"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(1), answer("  chrome beta  "))
+        assertEquals(AppChoiceAnswers.Answer.Selected(1), answer("CHROME BETA!"))
+    }
+
+    @Test
+    fun aPartialLabelIsNotAnAnswer() {
+        // THE POINT OF THE WHOLE FEATURE: "chrome" matched three apps, so it cannot
+        // be the answer to "which of these three?". Nor can a prefix of one label
+        // while another label contains it.
+        listOf("chrome", "chrom", "beta", "dev").forEach {
+            assertNull("\"$it\" must not pick an app", answer(it))
+        }
+    }
+
+    @Test
+    fun theNameOfAnAppThatWasNotOfferedIsNotAnAnswer() {
+        assertNull(answer("Chrome Canary"))
+    }
+
+    // ── cancels ───────────────────────────────────────────────────────────────
+
+    @Test
+    fun explicitCancelWordsCancel() {
+        listOf("cancel", "Cancel", "never mind", "stop", "no")
+            .forEach { assertEquals("$it", AppChoiceAnswers.Answer.Cancel, answer(it)) }
+    }
+
+    @Test
+    fun theConsentVocabularyDoesNotSelectAnApp() {
+        // "yes"/"confirm" belong to the V1.4 call/SMS gate. They must never pick an
+        // app: the two questions are separate on purpose.
+        listOf("yes", "confirm", "confirmed", "yep").forEach {
+            assertNull("\"$it\" is consent, not a choice", answer(it))
+        }
+    }
+
+    // ── nothing ───────────────────────────────────────────────────────────────
+
+    @Test
+    fun unrelatedSpeechIsNotAnAnswer() {
+        listOf("open spotify", "what is the weather", "", "   ").forEach {
+            assertNull("\"$it\" must not select", answer(it))
+        }
+    }
+
+    @Test
+    fun noOptionsMeansNothingCanBeSelected() {
+        assertNull(answer("1", emptyList()))
+        assertNull(answer("chrome", emptyList()))
+        // Even a cancel word is meaningless without a question — but null here only
+        // says "not an answer"; the ViewModel never consults this with no question.
+        assertNull(answer("cancel", emptyList()))
+    }
+
+    @Test
+    fun everyOptionIsReachableByBothItsNumberAndItsLabel() {
+        // The prompt must be resolvable from the data it shows. If any option could
+        // not be selected, the question would be unanswerable for that app.
+        options.forEachIndexed { index, option ->
+            assertEquals(
+                "option ${index + 1} by number",
+                AppChoiceAnswers.Answer.Selected(index),
+                answer("${index + 1}")
+            )
+            assertEquals(
+                "option ${index + 1} by label",
+                AppChoiceAnswers.Answer.Selected(index),
+                answer(option.label)
+            )
+        }
+    }
+}
