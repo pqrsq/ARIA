@@ -17,4 +17,5 @@
     <!-- PHASE 13 Package 3: note data, including an interrupted-write temp, stays local. -->
     <exclude domain="file" path="notes.json" />
     <exclude domain="file" path="notes.json.tmp" />
+    <exclude domain="file" path="history.json.tmp" />
 </full-backup-content>
