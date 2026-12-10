@@ -362,6 +362,22 @@ class AssistantViewModelAppChoiceTest {
     }
 
     @Test
+    fun `tapping the microphone supersedes the question instead of leaving it armed`() = runTest(dispatcher) {
+        // Opening the microphone is a new interaction. The question must leave with
+        // its truthful row, or it would stay live behind a listening card — where
+        // the options may not even be visible — and a later "2" could launch an app.
+        val vm = viewModel()
+        vm.openQuestion()
+
+        vm.onMicrophoneTapped()
+
+        assertNull(vm.uiState.value.pendingAppChoice)
+        assertEquals(AssistantStatus.REJECTED, vm.uiState.value.history.single().status)
+        assertEquals(AssistantStatus.LISTENING, vm.uiState.value.status)
+        assertTrue(executor.chosen.isEmpty())
+    }
+
+    @Test
     fun `an unavailable recogniser closes the question with a row and no launch`() = runTest(dispatcher) {
         val vm = viewModel()
         vm.openQuestionByVoice()

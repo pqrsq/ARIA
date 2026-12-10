@@ -166,7 +166,7 @@ so a spoken answer, a typed answer and a tap cannot drift apart.
 | `one`, `two`, `three`, `first`, `second`, `third`, `1st`, `2nd`, `3rd` | the same positions, in words |
 | `the second one`, `number 2`, `option 3`, `app 1` | the same positions, with a lead-in word |
 | the **exact label** of an offered app (“Chrome Beta”) | that app |
-| `cancel`, `no`, `stop`, `never mind` | dismiss; nothing is opened |
+| `cancel`, `no`, `stop`, `never mind` (as the *whole* answer) | dismiss; nothing is opened |
 | anything else | dismiss; nothing is opened |
 
 Everything in the last row is deliberate:
@@ -177,6 +177,9 @@ Everything in the last row is deliberate:
   never pick an app.
 - **A number that is not on the card is not an answer.** Asking about three
   options and accepting “4” would be a guess.
+- **"no" only counts as a refusal when it is the whole answer.** "no, the second
+  one" is a correction, not a cancel — punctuation and fillers are stripped first,
+  so that utterance selects option 2.
 - **Homophones are rejected.** “to” and “too” are not “two” here: the cost of
   ignoring an unclear word is a re-ask, the cost of guessing is the wrong app.
 
@@ -189,6 +192,7 @@ Everything in the last row is deliberate:
 | “None of these” / a cancel word | nothing | `REJECTED`: `Cancelled choosing an app for "{name}". Nothing was opened.` |
 | 20 s timeout | nothing | `REJECTED`: `Timed out waiting to choose an app for "{name}". Nothing was opened.` |
 | `ON_STOP` | nothing | the cancel row, not spoken (we are leaving the foreground) |
+| tapping the microphone again | nothing | the cancel row, not spoken (a new interaction supersedes it) |
 | a superseding command | nothing | the cancel row, then the new command's own row |
 | a speech failure / unusable recogniser | nothing | the cancel row, then the failure row on top |
 | muting the prompt mid-question | nothing | the cancel row, not spoken |
@@ -237,19 +241,19 @@ All JVM unless marked. Nothing below has been executed yet (see §9).
 | 4 — single non-exact candidate → launch | `actions/AppChoiceTest`, `actions/AppActionHandlerTest` |
 | 5 — no candidate → `APP_NOT_FOUND` | `actions/AppChoiceTest`, `actions/AppActionHandlerTest` |
 | 6 — selection by number / label / tap → exactly once, correct package; double tap and racing answers | `ui/AssistantViewModelAppChoiceTest` (5), `ui/AppChoiceAnswersTest` (every option reachable by both forms) |
-| 7 — unrelated utterance / cancel / timeout / `ON_STOP` / supersede / speech failure → no launch, one truthful row | `ui/AssistantViewModelAppChoiceTest` (8) |
+| 7 — unrelated utterance / cancel / timeout / `ON_STOP` / supersede / speech failure / microphone tap → no launch, one truthful row | `ui/AssistantViewModelAppChoiceTest` (9) |
 | 8 — stale callbacks after resolution → no-ops | `ui/AssistantViewModelAppChoiceTest` (2) |
 | 9 — typed debug input follows the identical choice path | `ui/AssistantViewModelAppChoiceTest` (typed and spoken entries both covered) |
 | 10 — determinism under shuffled candidate order | `actions/AppChoiceTest` (2), both orders |
 | 11 — instrumented: options render, selection works | `androidTest/AppChoiceCardTest` (5) |
-| the answer vocabulary, exhaustively | `ui/AppChoiceAnswersTest` (13) |
+| the answer vocabulary, exhaustively | `ui/AppChoiceAnswersTest` (14) |
 | the question is never a `Success`, and is not a consent gate | `actions/ExecutionResultTest` (2) |
 | the card is never green and says `CHOOSING` | `ui/components/StatusCardStyleTest` (2) |
 | the question is a visible result | `ui/AssistantUiStateTest` (1) |
 | through the real router | `actions/AndroidActionExecutorTest` (2) |
 
-**Expected source inventory: 637 JVM `@Test` annotations and 55 instrumented ones**
-(up from 573 / 50 after A-05: +21 `AppChoiceTest`, +13 `AppChoiceAnswersTest`, +23
+**Expected source inventory: 639 JVM `@Test` annotations and 55 instrumented ones**
+(up from 573 / 50 after A-05: +21 `AppChoiceTest`, +14 `AppChoiceAnswersTest`, +24
 `AssistantViewModelAppChoiceTest`, +2 `AndroidActionExecutorTest`, +2
 `ExecutionResultTest`, +2 `StatusCardStyleTest`, +1 `AssistantUiStateTest`, +5
 instrumented `AppChoiceCardTest`; `AppActionHandlerTest` keeps its 16 because the
@@ -291,7 +295,7 @@ show:
 ./gradlew :app:assembleDebug :app:lintDebug
 ```
 
-Expected: **637 JVM tests executed, 0 failures** (post-A-05 baseline 573 + 64 new
+Expected: **639 JVM tests executed, 0 failures** (post-A-05 baseline 573 + 66 new
 annotations; the executed count is read from the JUnit XML under
 `app/build/test-results/testDebugUnitTest/`, not from the source count) and **55
 instrumented tests**, of which 5 are new.

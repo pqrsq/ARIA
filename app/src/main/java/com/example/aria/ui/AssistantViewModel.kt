@@ -310,6 +310,10 @@ class AssistantViewModel(
      * The single entry point for the microphone button.
      *
      * Three outcomes, all of them honest:
+     * PHASE A-09: opening the microphone supersedes an open app question (see
+     * below), because a tap is a new interaction and a question must never stay
+     * armed behind a card that no longer shows it.
+     *
      *  - permission missing   → set [AssistantUiState.isAwaitingPermission]; the
      *                           screen shows the system dialog and calls
      *                           [onMicrophonePermissionResult],
@@ -324,16 +328,22 @@ class AssistantViewModel(
             return
         }
 
+        // PHASE A-09 — opening the microphone IS a new interaction, so it
+        // supersedes an open app question, exactly as a new command does. Leaving
+        // it armed would keep a question live behind a listening card (and, while
+        // listening clears the message, possibly invisible) where a later stray
+        // "2" could still launch an app. One truthful row, no speech: the
+        // acknowledgement about to play would talk over it.
+        _uiState.value.pendingAppChoice?.let { choice ->
+            dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
+        }
+
         if (!speechRecognizerManager.isRecognitionAvailable()) {
             // V1.4: same supersede rule as a speech failure — this new
             // interaction replaces a pending gate with one truthful cancelled
             // row, and the error row lands on top of it.
             _uiState.value.pendingConfirmation?.let { gate ->
                 dismissPendingGate(gate, gate.cancelMessage(), speakReply = false)
-            }
-            // PHASE A-09: the same rule for an open app question.
-            _uiState.value.pendingAppChoice?.let { choice ->
-                dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
             }
             _uiState.update {
                 it.copy(

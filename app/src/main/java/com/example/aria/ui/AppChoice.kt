@@ -115,6 +115,9 @@ object AppChoiceAnswers {
         val normalized = TextNormalizer.normalize(text).normalized
         if (normalized.isEmpty()) return null
 
+        // "no" only cancels when it is the WHOLE answer: it is also an ordinary
+        // word, and an utterance like "no, the second one" is a selection, not a
+        // refusal. The other cancel words are unambiguous on their own.
         if (normalized in CANCEL_WORDS) return Answer.Cancel
 
         numericSelection(normalized, options.size)?.let { return Answer.Selected(it) }

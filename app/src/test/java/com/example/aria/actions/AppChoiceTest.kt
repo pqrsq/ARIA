@@ -263,10 +263,12 @@ class AppChoiceTest {
             AppEntry("com.mm", "Note Taker")
         )
 
+        // Ranked by label length first, so "Notes" (5) leads "Notepad" (7) and
+        // "Note Taker" (10) — not by the order the provider returned.
         val expected = AppResolution.Ambiguous(
             listOf(
-                AppEntry("com.aa", "Notepad"),   // shortest label
                 AppEntry("com.zz", "Notes"),
+                AppEntry("com.aa", "Notepad"),
                 AppEntry("com.mm", "Note Taker")
             )
         )
@@ -336,9 +338,9 @@ class AppChoiceTest {
 
     @Test
     fun `an app uninstalled inside the window fails honestly instead of launching`() = runTest {
-        val handler = handler(chrome)
+        val onlyChrome = handler(chrome)
 
-        val result = handler.resolveChoice(AppChoice("com.chrome.beta", "Chrome Beta"), "chro")
+        val result = onlyChrome.resolveChoice(AppChoice("com.chrome.beta", "Chrome Beta"), "chro")
 
         assertEquals(
             ExecutionResult.Failure(

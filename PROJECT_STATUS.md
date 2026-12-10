@@ -41,8 +41,8 @@ of every phase, before anything else.
 - **Agent execution status:** authored, **not compiled and not executed** in the
   authoring environment (no JDK/Android SDK/Gradle available there). No build or
   test result is claimed below.
-- **Source-level test counts** (`grep -c "@Test"`, NOT run results): 573 → **637**
-  JVM; 50 → **55** instrumented. Expected run: 637 executed / 0 failures on the
+- **Source-level test counts** (`grep -c "@Test"`, NOT run results): 573 → **639**
+  JVM; 50 → **55** instrumented. Expected run: 639 executed / 0 failures on the
   post-A-05 baseline of 573 executed / 0 failures — to be confirmed by the owner.
 - **Owner verification:** PENDING. Run `:app:testDebugUnitTest --rerun-tasks`,
   `:app:connectedDebugAndroidTest`, `:app:assembleDebug` and `:app:lintDebug`, record

@@ -107,6 +107,15 @@ class AppChoiceAnswersTest {
     }
 
     @Test
+    fun aSelectionWithLeadingPolitenessOrNegationStillSelects() {
+        // "no, the second one" is a correction, not a refusal — the recogniser's
+        // punctuation is stripped, so this lands as "no the second one".
+        assertEquals(AppChoiceAnswers.Answer.Selected(1), answer("the second one please"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(1), answer("no, the second one"))
+        assertEquals(AppChoiceAnswers.Answer.Selected(0), answer("please open number 1"))
+    }
+
+    @Test
     fun theConsentVocabularyDoesNotSelectAnApp() {
         // "yes"/"confirm" belong to the V1.4 call/SMS gate. They must never pick an
         // app: the two questions are separate on purpose.

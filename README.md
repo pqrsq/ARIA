@@ -311,13 +311,13 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 | Source set | `@Test` annotations | Main coverage |
 |---|---:|---|
-| `app/src/test` (JVM) | **637** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, and deterministic concurrency/regression cases. |
+| `app/src/test` (JVM) | **639** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, and deterministic concurrency/regression cases. |
 | `app/src/androidTest` (instrumented) | **55** | Compose screens/debug input/status cards, the A-09 choice card, history and notes file adapters, and Android launcher behavior. |
-| **Total source annotations** | **692** | Source inventory only; not a test-run result. |
+| **Total source annotations** | **694** | Source inventory only; not a test-run result. |
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
-### JVM source inventory (637 annotations)
+### JVM source inventory (639 annotations)
 
 | Source file under `app/src/test/java/com/example/aria/` | `@Test` |
 |---|---:|
@@ -346,9 +346,9 @@ The exact file-level inventory is included so these counts can be checked agains
 | `command/Phase3ParserDecisionTest.kt` | 10 |
 | `command/RuleBasedCommandParserTest.kt` | 84 |
 | `history/HistoryCapTest.kt` | 8 |
-| `ui/AppChoiceAnswersTest.kt` | 13 |
+| `ui/AppChoiceAnswersTest.kt` | 14 |
 | `ui/AssistantUiStateTest.kt` | 6 |
-| `ui/AssistantViewModelAppChoiceTest.kt` | 23 |
+| `ui/AssistantViewModelAppChoiceTest.kt` | 24 |
 | `ui/AssistantViewModelAssuranceTest.kt` | 10 |
 | `ui/AssistantViewModelConfirmationGateTest.kt` | 22 |
 | `ui/AssistantViewModelHistoryTest.kt` | 18 |
