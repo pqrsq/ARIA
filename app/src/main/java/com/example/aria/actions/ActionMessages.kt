@@ -52,6 +52,42 @@ object ActionMessages {
     /** No app matched the spoken name. */
     fun appNotFound(appName: String): String = "Could not find an app named \"$appName\"."
 
+    // ── PHASE A-09 — ambiguous installed-app names ───────────────────────────
+
+    /**
+     * A-09 — how many candidates a choice card shows at once.
+     *
+     * Three, because a card that lists every app whose label contains "y" is not a
+     * question, it is a wall. The remainder is counted, never hidden: the prompt
+     * says how many more there are.
+     */
+    const val APP_CHOICE_LIMIT = 3
+
+    /**
+     * A-09 — the prompt when several apps match.
+     *
+     * Names the *spoken* words back ("Several apps match \"chrome\"") rather than
+     * claiming to know what the user meant, and says what to do next. It never
+     * picks one, and it never says "found it".
+     */
+    fun appChoicePrompt(spokenName: String, shown: Int, remaining: Int): String {
+        val more = when {
+            remaining <= 0 -> ""
+            remaining == 1 -> " and 1 more"
+            else -> " and $remaining more"
+        }
+        val answers = if (shown == 1) "Say 1 or the app's name." else "Say 1 to $shown, or the app's name."
+        return "Several apps match \"${spokenName.trim()}\"$more. $answers"
+    }
+
+    /** A-09 — the 20-second window closed with nothing chosen. Nothing was opened. */
+    fun appChoiceTimedOut(spokenName: String): String =
+        "Timed out waiting to choose an app for \"${spokenName.trim()}\". Nothing was opened."
+
+    /** A-09 — the user cancelled the choice. Nothing was opened. */
+    fun appChoiceCancelled(spokenName: String): String =
+        "Cancelled choosing an app for \"${spokenName.trim()}\". Nothing was opened."
+
     /**
      * Ask an app to open a location search.
      *
