@@ -35,6 +35,9 @@ package com.example.aria.actions
  *  - [NeedsConfirmation] V1.4: a call/SMS is resolved and ready, but nothing
  *                        was dispatched — the user must consent first. Also not
  *                        a success; see its own KDoc below.
+ *  - [NeedsChoice]       A-09: several installed apps match the spoken name, so
+ *                        there is no single right answer to try. Also not a
+ *                        success; see its own KDoc below.
  *
  * HONESTY RULE: a handler returns [Success] only for the part of the work it
  * actually did. Launching an activity returns [Success] for *launching*, and the
@@ -153,12 +156,60 @@ sealed interface ExecutionResult {
     ) : ExecutionResult
 
     /**
+     * PHASE A-09 — several installed apps match the spoken name, so ARIA asks
+     * which one instead of guessing.
+     *
+     * ── WHY THIS IS NOT [NeedsConfirmation] ──────────────────────────────────
+     * They look alike (a prompt, a bounded window, one explicit answer) but they
+     * answer different questions. [NeedsConfirmation] is *consent*: exactly one
+     * irreversible action is resolved and the user says yes or no. This is
+     * *disambiguation*: nothing irreversible is resolved yet, and the user picks
+     * one of N. Reusing the consent type would have forced the call/SMS wording,
+     * the yes/no vocabulary and the fail-closed "anything but yes cancels" rule
+     * onto a numbered choice — and, worse, would have let an app pick inherit the
+     * shape of a consent the security rules of V1.4 deliberately keep narrow.
+     *
+     * ── WHAT IT CARRIES ─────────────────────────────────────────────────────
+     * [spokenName] is what the user actually said (used in the wording and in the
+     * eventual history row). [options] are the ranked candidates to offer, capped
+     * at [MAX_OPTIONS]; [remainingCount] is how many further candidates were left
+     * out, so the message can say "and 2 more" instead of implying the list is
+     * complete. [choicesOffered] is therefore the number of answers that will be
+     * accepted — the choice must be resolvable from the data it shows.
+     *
+     * Never a success ([isSuccess] is false): the command has not been carried
+     * out, and nothing was launched when this is returned.
+     */
+    data class NeedsChoice(
+        override val message: String,
+        val spokenName: String,
+        val options: List<AppChoice>,
+        val remainingCount: Int
+    ) : ExecutionResult {
+        /** Answers that will be accepted: "1"..[choicesOffered], or an exact label. */
+        val choicesOffered: Int get() = options.size
+    }
+
+    /**
      * The requested action is unavailable on this device. In V1.1 the ViewModel
      * maps this to `AssistantStatus.ERROR`: the request did not complete, not
      * that the device necessarily malfunctioned.
      */
     data class NotSupported(override val message: String) : ExecutionResult
 }
+
+/**
+ * PHASE A-09 — one selectable candidate inside [ExecutionResult.NeedsChoice].
+ *
+ * Plain data, no Android types: the card renders it, the ViewModel resolves a
+ * number or a label against it, and the handler that produced it launches by
+ * [packageName] once the user has chosen. [label] is what the user sees and may
+ * repeat; [packageName] is what is actually launched.
+ */
+data class AppChoice(
+    val packageName: String,
+    val label: String
+)
 
 /**
  * PHASE A-05 — how much of a [ExecutionResult.Success] ARIA could actually see.

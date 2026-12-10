@@ -80,6 +80,24 @@ class AndroidActionExecutor(
             ExecutionResult.Failure(ActionMessages.UNEXPECTED, FailureReason.UNKNOWN)
         }
 
+    /**
+     * PHASE A-09 — the app the user picked, launched exactly once.
+     *
+     * The package came from a prompt this executor's own [AppActionHandler]
+     * produced, so this is a launch, not a new choice — only an
+     * [AssistantCommand.OpenApp] can open one. The handler re-reads the installed
+     * list first, so an app uninstalled inside the 20-second window fails honestly
+     * instead of throwing.
+     */
+    override suspend fun executeAppChoice(choice: AppChoice): ExecutionResult =
+        try {
+            appHandler.resolveChoice(choice, choice.label)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: RuntimeException) {
+            ExecutionResult.Failure(ActionMessages.UNEXPECTED, FailureReason.UNKNOWN)
+        }
+
     /** The exhaustive routing table. Kept separate so [execute] stays readable. */
     internal suspend fun route(command: AssistantCommand): ExecutionResult = when (command) {
         is AssistantCommand.VolumeUp,
