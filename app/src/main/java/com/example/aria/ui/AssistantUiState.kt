@@ -7,10 +7,13 @@ import com.example.aria.command.AssistantCommand
  *
  * WHY A SINGLE ENUM:
  * The screen must always be able to answer "what is happening right now?".
- * Eight states cover the full lifecycle: IDLE, LISTENING, PROCESSING, SUCCESS,
- * NOT_UNDERSTOOD, ERROR, REJECTED, and SPEAKING. They distinguish progress,
- * result outcomes, and speech playback without contradictory combinations of
- * separate flags.
+ * The states cover the full lifecycle — IDLE, LISTENING, PROCESSING, SUCCESS,
+ * REQUESTED, HANDED_OFF, NOT_UNDERSTOOD, ERROR, REJECTED, CONFIRMING and
+ * SPEAKING — and distinguish progress, result outcomes, and speech playback
+ * without contradictory combinations of separate flags.
+ *
+ * PHASE A-05 added REQUESTED and HANDED_OFF so that "the request left ARIA" and
+ * "ARIA confirmed the change" are no longer painted the same colour and word.
  */
 enum class AssistantStatus {
     /** Nothing has happened yet, or a result was dismissed. */
@@ -22,8 +25,36 @@ enum class AssistantStatus {
     /** Speech is recognised / command is being parsed and executed. */
     PROCESSING,
 
-    /** A verified action success. */
+    /**
+     * A VERIFIED action success.
+     *
+     * PHASE A-05 narrowed what may reach this status: only a result backed by an
+     * observed read-back (or a local computation) maps here. "COMPLETED" is now a
+     * truthful word, because a request Android merely accepted and a hand-off to
+     * another app no longer land on it — see [REQUESTED] and [HANDED_OFF].
+     */
     SUCCESS,
+
+    /**
+     * PHASE A-05 — the request was accepted by Android, but the resulting state
+     * was never observed (today: a torch request whose callback timed out).
+     *
+     * WHY A DISTINCT NEUTRAL STATE: the state *may* have changed, but ARIA has no
+     * evidence. Painting this COMPLETED claims an observation that never
+     * happened; painting it FAILED claims the opposite, which is equally untrue.
+     */
+    REQUESTED,
+
+    /**
+     * PHASE A-05 — the request left ARIA for another app or the system UI: an
+     * activity launch, a media key, an alarm/maps/settings intent, a dial intent,
+     * or an SMS handed to `SmsManager`.
+     *
+     * WHAT ARIA CAN HONESTLY SAY is that it sent it; what the other app did next
+     * is outside its control and visibility. Neutral for the same reason as
+     * [REQUESTED]: nothing failed, and nothing was confirmed either.
+     */
+    HANDED_OFF,
 
     /**
      * The input did not match a supported command, so no action was attempted.

@@ -66,7 +66,7 @@ fun StatusCard(
                 pulsing = state.status == AssistantStatus.LISTENING || state.isSpeaking
             )
             Text(
-                text = state.status.displayLabel(),
+                text = state.status.statusLabel(),
                 style = MaterialTheme.typography.labelMedium,
                 color = accent,
                 modifier = Modifier.padding(start = 10.dp)
@@ -254,12 +254,22 @@ private fun DebugLine(key: String, value: String) {
     }
 }
 
-/** Status → label + colour mapping kept in one place. */
-private fun AssistantStatus.displayLabel(): String = when (this) {
+/**
+ * Status → label mapping, kept in one place.
+ *
+ * PHASE A-05: `internal` (not private) so the wording can be asserted on the JVM
+ * without a Compose device, and so the instrumented test and this file cannot
+ * drift. Rendering still goes through [StatusCard]; this is only the text.
+ */
+internal fun AssistantStatus.statusLabel(): String = when (this) {
     AssistantStatus.IDLE -> "READY"
     AssistantStatus.LISTENING -> "LISTENING"
     AssistantStatus.PROCESSING -> "PROCESSING"
+    // PHASE A-05: only a VERIFIED result reaches SUCCESS, so this word is now
+    // earned. The two unverified families below get their own honest labels.
     AssistantStatus.SUCCESS -> "COMPLETED"
+    AssistantStatus.REQUESTED -> "REQUESTED"
+    AssistantStatus.HANDED_OFF -> "SENT"
     AssistantStatus.NOT_UNDERSTOOD -> "NOT UNDERSTOOD"
     AssistantStatus.ERROR -> "FAILED"
     AssistantStatus.SPEAKING -> "SPEAKING"
@@ -273,6 +283,11 @@ internal fun AssistantStatus.accentColor(): Color = when (this) {
     AssistantStatus.LISTENING -> AriaColors.Listening
     AssistantStatus.PROCESSING -> AriaColors.Warning
     AssistantStatus.SUCCESS -> AriaColors.Success
+    // PHASE A-05: neither verified nor failed, so neither green nor red. The
+    // request was accepted (REQUESTED) or handed to another app (HANDED_OFF);
+    // a neutral accent is the only colour that does not overclaim.
+    AssistantStatus.REQUESTED -> AriaColors.Accent
+    AssistantStatus.HANDED_OFF -> AriaColors.Accent
     AssistantStatus.NOT_UNDERSTOOD -> AriaColors.TextSecondary
     AssistantStatus.ERROR -> AriaColors.Error
     AssistantStatus.SPEAKING -> AriaColors.Accent
