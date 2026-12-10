@@ -85,21 +85,6 @@ object AppChoiceAnswers {
         data object Cancel : Answer
     }
 
-    /**
-     * Spoken forms of the first [ActionMessages.APP_CHOICE_LIMIT] positions.
-     *
-     * WHY SPELLED-OUT ORDINALS AT ALL: a recogniser may render "2" as "two" or as
-     * "to". The card shows digits, the user reads digits, and speech arrives as
-     * words — so both forms must select the same option. Ambiguous homophones
-     * ("to", "too", "won") are deliberately NOT included: an unclear word is not
-     * an answer, and the cost of ignoring one is a re-ask, not a wrong launch.
-     */
-    private val SPOKEN_ORDINALS: Map<String, Int> = mapOf(
-        "one" to 1,
-        "two" to 2,
-        "three" to 3
-    )
-
     /** Words that dismiss the question. Deliberately small and unambiguous. */
     private val CANCEL_WORDS = setOf("cancel", "never mind", "nevermind", "stop", "no")
 
