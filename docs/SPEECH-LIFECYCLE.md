@@ -184,7 +184,7 @@ Printed at **`PRE_START`** (immediately before `startListening()`) and again at
 
 | Field | Meaning |
 |---|---|
-| **`capturing=`** | **the answer.** Each active capture in the system, its real input device, and whether the system is feeding it silence |
+| **`capturing=`** | **the answer.** Each active capture in the system, its real input device, and whether the system is feeding it silence. That last field (`silenced=`) reads `true`/`false` on **API 29+** and the literal **`unknown`** on API 26–28, where `isClientSilenced()` does not exist — an unavailable measurement, never a default of `false` |
 | `mode` | `0` = `MODE_NORMAL` — the state in which Android prefers the built-in mic |
 | `sco_on` / `speakerphone_on` | legacy **output**-side flags, kept as context only |
 | `music_active` | whether some other client is playing audio |

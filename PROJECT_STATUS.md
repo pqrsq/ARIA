@@ -5,22 +5,74 @@ If any other document disagrees with it — including `docs/PROJECT_GUIDE.md`, w
 keeps the phase table purely as a summary — **this file wins.** Update it at the end
 of every phase, before anything else.
 
-## CURRENT RELEASE RECORD — V1.4 / 1.4.0
-- Tag: v1.4.0 · commit 4f560f2 · versionName 1.4.0 · versionCode 5
-- Scope: PR #51 (lint fixes) + PR #52 (fail-closed call/SMS confirmation gate)
+## CURRENT RELEASE RECORD — V1.5 / 1.5.0
+- **Version metadata (source):** `versionName = "1.5.0"`, `versionCode = 6` in
+  `app/build.gradle.kts`. This is the declared identity in the tree; no tag has been
+  created for it and no APK has been signed or published from this branch.
+- **Scope:** V1.4 (PR #52, fail-closed call/SMS confirmation gate) + A-05 (PR #53,
+  result assurance) + A-09 (PR #54, app-name ambiguity) + this micro-fix (the PR carrying this commit:
+  `isClientSilenced` API-29 guard and the version identity itself).
+- **Superseded record:** the V1.4 entry that stood here (versionCode 5 / 1.4.0, JVM
+  543 executed on 2026-12-10) is preserved in the V1.4 / A-05 section below — it is the
+  record of that release, not of this tree.
 
-### Owner verification (JDK 17, Windows, 2026-12-10)
-- JVM: 543 executed / 0 failures / 0 errors / 0 skipped
-- lintDebug: BUILD SUCCESSFUL, 0 errors (9 warnings remain as backlog)
-- assembleRelease: BUILD SUCCESSFUL (unsigned — no signing config yet)
-- Instrumented: NOT RUN this session (device required)
-- Device smoke for the confirmation gate: PASSED (5/5 on Samsung SM-A566B, Android 17)
+### Owner verification — observed results (JDK 17, Windows, Samsung SM-A566B / Android 17)
+
+Measured on the merged V1.5 sources (A-05 + A-09), i.e. everything except the
+API-guard commit in this PR:
+
+| Check | Result |
+|---|---|
+| `:app:testDebugUnitTest --rerun-tasks` | **640 executed / 0 failures / 0 errors / 0 skipped** |
+| `:app:connectedDebugAndroidTest` | **55/55 passing** on SM-A566B (Android 17) |
+| `:app:assembleRelease` | BUILD SUCCESSFUL (unsigned — no signing config yet) |
+| `:app:lintDebug` | **FAILED — 4 errors, all `[NewApi]`**: `AudioRecordingConfiguration#isClientSilenced` requires API 29 while `minSdk = 26` |
+| A-09 device smoke | 5/5 (recorded in the A-09 section below) |
+| A-05 device smoke | recorded in the A-05 section below |
+
+Those four `[NewApi]` errors are what this PR fixes. The call sites were:
+
+| File | Line (pre-fix) | Source set |
+|---|---|---|
+| `probe/DeviceInfoCollector.kt` | 142 | debug |
+| `probe/DiagnosticActivity.kt` | 384 | debug |
+| `voice/SpeechRecognizerManager.kt` | 745 | **main** |
+| `probe/SttProbeActivity.kt` | 288 | debug |
+
+All four now call one helper, `voice/RecordingDiagnostics.clientSilenced(config)`,
+which reads the property only on API 29+ and returns the literal `unknown` below it —
+never `false`, because "the system is not silencing this client" is a measurement an
+API 26–28 device cannot make (the same rule that makes a missing capability
+`NotSupported` rather than `false`). The `src/main` site matters most: it is the
+ARIA_STT input-route trace, guarded at runtime by `FLAG_DEBUGGABLE`, but it ships in
+the release binary and would have thrown `NoSuchMethodError` on a debuggable API 26–28
+build.
+
+### Agent execution status for this PR
+
+**Not compiled and not executed here** (the authoring environment has no JDK, Android
+SDK or Gradle). Nothing in this PR is claimed as verified: the lint re-run and the
+three suites are the owner's to run after merge. Source counts below are annotations,
+not results.
+
+- **Source-level test counts** (`grep -c "@Test"`): **640** JVM, **55** instrumented
+  (695 total). Run results are the table above, which is a different thing.
 
 ## PHASE A-09 — ambiguous installed-app names (NOT a release)
 
 **Verification: COMPLETE — owner, 2026-12-11, Samsung SM-A566B / Android 17.**
-JVM 640 executed / 0 failures · instrumented 55 / 0 · lint 0 errors · assembleDebug
-OK · device smoke 5/5. No phase of this PR remains unverified.
+JVM 640 executed / 0 failures · instrumented 55 / 0 · assembleDebug OK · device smoke
+5/5. No phase of this PR remains unverified.
+
+**Correction (V1.5 micro-fix, applied above).** This section originally read "lint 0
+errors". A later `:app:lintDebug --rerun-tasks` on the merged tree found **4 `[NewApi]`
+errors**, none of them introduced by A-09: three in debug-only probe files and one in
+`SpeechRecognizerManager.kt`, all pre-existing `isClientSilenced()` calls that require
+API 29 against `minSdk 26`. The earlier green lint result is therefore best explained
+as an incremental run that did not re-analyse those files, not as evidence that they
+were clean — `--rerun-tasks` is what made the difference visible. Recorded rather than
+quietly overwritten, because a lint result that was not a full analysis is not a
+result.
 
 - **PR:** #54 — <https://github.com/pqrsq/ARIA/pull/54>; **base** `origin/master`
   = `da65a770341f3fb4f170029eeb1d754957f7c6b5` (merge of PR #53) at the time the
@@ -42,7 +94,8 @@ OK · device smoke 5/5. No phase of this PR remains unverified.
   `docs/PHASE-A09-APP-CHOICE.md`.
 - **Not changed:** parser grammar, package visibility (`<queries>` only, never
   `QUERY_ALL_PACKAGES`), app-list caching, confirmation-gate semantics,
-  dependencies, `applicationId`, `versionCode`/`versionName` (still 5 / 1.4.0).
+  dependencies or `applicationId`. A-09 itself did not bump the version (it was 5 /
+  1.4.0 at that point); the separate V1.5 micro-fix set it to 6 / 1.5.0.
 - **Agent execution status:** authored in an environment with **no JDK/Android
   SDK/Gradle**, so the authoring agent cannot compile or run anything and claims no
   build or anything else. The owner's runs are the only results that exist, and they
@@ -139,12 +192,12 @@ OK · device smoke 5/5. No phase of this PR remains unverified.
 
 ## HISTORICAL RELEASE RECORD — V1.3
 
-- **Release status:** V1.3 is marked **released** as version 1.3.0, dated **2026-11-11**. This is the recorded source/version status; this documentation change does not build, sign, or publish an APK.
+- **Release status:** V1.3 is marked **released** as version 1.3.0, dated **2026-11-11**. This is the recorded source/version status; the documentation change that recorded it did not build, sign, or publish an APK.
 - **Android version metadata:** `versionCode = 4`, `versionName = "1.3.0"`.
 - **Release scope:** V1.3 Packages 1–4 — device status queries, unit conversion, local quick notes, and calls/SMS.
-- **Current source inventory:** **516 JVM** and **44 instrumented `@Test` annotations** (560 total). These are source counts only, not test-run results.
+- **Source inventory at the time of the V1.3 record:** 516 JVM and 44 instrumented `@Test` annotations (560 total). Those were source counts only, not run results, and they describe the V1.3 tree — the current tree is **640 JVM / 55 instrumented** (source counts; see the V1.5 record at the top).
 - **Current delivery execution:** this documentation/release-prep change was **not compiled**; no JVM tests, instrumented tests, or device smoke checks were executed as part of this delivery.
-- **Owner verification:** no V1.3 green build/test result or owner smoke outcome for Packages 1–4 is recorded here. The file preserves a V1.0.0 owner-verification entry stating **390 JVM tests and 30/30 instrumented tests** on Samsung SM-A566B / Android 17, plus manual and R1 checks; its recorded date is **2026-11-16**, after the current task date. Preserve that entry as written, but its chronology requires owner reconciliation; it is not a result established as available by this task date and is not evidence that the current V1.3 tree passed.
+- **Owner verification:** no V1.3 green build/test result or owner smoke outcome for Packages 1–4 is recorded here. The file preserves a V1.0.0 owner-verification entry stating **390 JVM tests and 30/30 instrumented tests** on Samsung SM-A566B / Android 17, plus manual and R1 checks, recorded as dated **2026-11-16**. It is preserved as written and is **not** evidence that the V1.3 tree passed.
 
 ### V1.3 four-package device-smoke record
 

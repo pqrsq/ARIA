@@ -10,8 +10,10 @@ commands and the counts to expect are in §9.
 - Base: `origin/master` = `da65a770341f3fb4f170029eeb1d754957f7c6b5` (the merge of
   PR #53, Phase A-05)
 - Branch: `fix/a09-app-ambiguity`
-- Version metadata: **unchanged** (`versionCode = 5`, `versionName = "1.4.0"`) —
-  version bumps are handled separately per release.
+- Version metadata: **unchanged by A-09** (`versionCode = 5`, `versionName = "1.4.0"`
+  at the time) — version bumps are handled separately per release. The V1.5 micro-fix
+  that followed A-09 set `versionCode = 6` / `versionName = "1.5.0"`; no behavioural
+  code in this document changed with it.
 
 ---
 
@@ -289,7 +291,8 @@ words); the replacement pins that impossibility as its own test.
 - **No parser grammar expansion.** “open X” is parsed exactly as before; the
   difference is only what happens when X matches several apps.
 - **No dependency, version or `applicationId` change.**
-- **No version bump.** `versionCode`/`versionName` stay `5` / `1.4.0`.
+- **No version bump in A-09.** `versionCode`/`versionName` stayed `5` / `1.4.0` through
+  this phase; the separate V1.5 micro-fix set them to `6` / `1.5.0`.
 
 ## 9. Owner verification commands
 
@@ -316,8 +319,10 @@ compiled and ran nothing; every result below is the owner's. The commands:
   `AppChoiceCardTest` cases: numbered options render, a tap reports its position,
   "None of these" reports cancel, the remaining-matches count is shown, and the card
   empties once the question is gone,
-- `:app:lintDebug` — BUILD SUCCESSFUL, 0 errors; `:app:assembleDebug` — BUILD
-  SUCCESSFUL.
+- `:app:lintDebug` — BUILD SUCCESSFUL, 0 errors **at the time of this run**;
+  `:app:assembleDebug` — BUILD SUCCESSFUL. (A later `--rerun-tasks` on the merged
+  tree found 4 pre-existing `[NewApi]` errors from `isClientSilenced()`; see
+  `PROJECT_STATUS.md`. None was introduced by A-09.)
 
 The device run is what proves the two things no JVM test can: that `<queries>` really
 returns both Chromes (so the ambiguity is *detected*, rather than collapsing to a
