@@ -16,6 +16,25 @@ of every phase, before anything else.
 - Instrumented: NOT RUN this session (device required)
 - Device smoke for the confirmation gate: PASSED (5/5 on Samsung SM-A566B, Android 17)
 
+## PHASE A-05 — result assurance (NOT a release; verification pending)
+- **Scope:** distinguish a verified change from an accepted request and from a
+  hand-off to another app. `ExecutionResult.Success` gained an `Assurance` field
+  (default `VERIFIED`); new neutral statuses `AssistantStatus.REQUESTED` ("REQUESTED" /
+  "REQ") and `AssistantStatus.HANDED_OFF` ("SENT" / "SENT"); `SPEAKING` no longer
+  renders a green "OK". Documented in `docs/PHASE-A05-ASSURANCE.md`.
+- **Compatibility:** history status names persist verbatim; an unknown status name
+  now decodes to the neutral `NOT_UNDERSTOOD` instead of `SUCCESS`, so a newer
+  build's REQUESTED/HANDED_OFF row cannot appear as COMPLETED on an older build.
+- **Execution status:** authored, **not compiled and not executed** in the
+  authoring environment (no JDK/Android SDK/Gradle available there).
+- **Source-level test counts** (`grep -c "@Test"`, not run results): 543 → 573
+  JVM; 44 → 50 instrumented.
+- **Owner verification pending:** `:app:testDebugUnitTest --rerun-tasks` is
+  expected to execute **573 / 0 failures** and must be confirmed from the JUnit
+  XML; `connectedDebugAndroidTest` (50) and the device smoke script in the phase
+  document are also outstanding. No result is claimed here until the owner
+  records one.
+
 ## HISTORICAL RELEASE RECORD — V1.3
 
 - **Release status:** V1.3 is marked **released** as version 1.3.0, dated **2026-11-11**. This is the recorded source/version status; this documentation change does not build, sign, or publish an APK.

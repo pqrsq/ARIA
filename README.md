@@ -17,12 +17,14 @@ A personal Android voice assistant: speak a supported command, ARIA parses it, c
 | **V1.2 · 1.2.0** | **P1:** honest public music requests and transport-key dispatch. **P2:** flashlight, clock hand-offs, connectivity settings, brightness, auto-rotate, and timeout. **P3:** neutral `NOT UNDERSTOOD` UI/history and a version footer sourced from `BuildConfig.VERSION_NAME`. |
 | **V1.3 · 1.3.0** | **P1:** read-only battery, validated-network, local-time, and local-date queries. **P2:** local unit conversion. **P3:** private quick notes. **P4:** direct calls and plain-text SMS with point-of-use permission checks and fail-closed contact ambiguity. Current Android metadata is `versionCode = 4`, `versionName = "1.3.0"`. The release record date is in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). |
 | **V1.4 · 1.4.0** | **Fail-closed confirmation gate for calls and SMS.** A call or message is resolved first (permission checks and contact ambiguity stay before the gate), then `ExecutionResult.NeedsConfirmation` opens a `CONFIRMING` card showing the resolved contact name, the exact phone number, and — for SMS — the verbatim message text. Nothing is dispatched at that point. Dispatch happens only through `executeConfirmed` after explicit consent (Confirm button, or a spoken/typed "yes" through the same `runCommand` pipeline), exactly once; the gate is consumed before dispatch so a double tap or racing answer cannot send twice. Cancel, a 20-second timeout, backgrounding (`ON_STOP`), a superseding command, or a speech failure each write one truthful cancelled row and never dispatch. Also in this release: the lint fixes from PR #51 (optional telephony hardware feature; narrow `Instantiatable` suppression) and exclusion of `history.json.tmp` from cloud backup and device transfer. |
+| **Phase A-05 (unreleased)** | **Status truth for unverified outcomes.** `ExecutionResult.Success` now carries an `Assurance` (`VERIFIED` / `REQUESTED` / `HANDED_OFF`), and the UI maps it to three different statuses: a verified change is `COMPLETED` / green `OK`, an accepted-but-unobserved request (torch callback timeout) is `REQUESTED` / `REQ`, and a hand-off to another app or system UI (app launch, media key, maps, alarm, connectivity/settings screen, consented call or SMS) is `SENT` / `SENT` — both neutral. `SPEAKING` no longer renders a green `OK`. History status names stay verbatim, and an unknown name now decodes to the neutral `NOT_UNDERSTOOD` instead of `SUCCESS`. See [`docs/PHASE-A05-ASSURANCE.md`](docs/PHASE-A05-ASSURANCE.md). |
 The names in this table describe the product milestones; the historical owner-run build/test record and earlier corrections remain in `PROJECT_STATUS.md`. V1.3 adds the four packages above; it does not replace the architectural boundary or honesty contract established earlier.
 
 ## What ARIA means by “success”
 
 - **Verified change:** when Android exposes a reliable read-back (for example, volume, ringer mode, flashlight callback, or system settings), ARIA reports that observed value—not just the requested value.
 - **Hand-off or dispatch:** “Opening…”, “Asked…”, “Setting…”, “Calling…”, or “Sent…” means an intent/key/message was accepted for dispatch. It does **not** claim a map routed, an alarm was saved, music played, a call connected, or an SMS was delivered.
+- **Status, not just wording (Phase A-05):** those three families now also *look* different. A verified change is `COMPLETED` (green `OK`), an accepted but unobserved request — today the torch callback timeout — is `REQUESTED` (`REQ`), and a hand-off to another app or the system UI is `SENT` (`SENT`); the last two are neutral, never green and never red. See [`docs/PHASE-A05-ASSURANCE.md`](docs/PHASE-A05-ASSURANCE.md).
 - **Not understood:** no action was attempted. The result is neutral, not a red “failure”.
 - **Rejected:** ARIA understood a request but deliberately did nothing (for example, two commands in one utterance or a volume outside 0–100). It does not partially execute the sentence.
 - **No guesswork:** a missing permission, unavailable capability, missing app, or ambiguous contact is surfaced rather than silently substituted.
@@ -306,29 +308,30 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 | Source set | `@Test` annotations | Main coverage |
 |---|---:|---|
-| `app/src/test` (JVM) | **516** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, and deterministic concurrency/regression cases. |
-| `app/src/androidTest` (instrumented) | **44** | Compose screens/debug input/status cards, history and notes file adapters, and Android launcher behavior. |
-| **Total source annotations** | **560** | Source inventory only; not a test-run result. |
+| `app/src/test` (JVM) | **573** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, and deterministic concurrency/regression cases. |
+| `app/src/androidTest` (instrumented) | **50** | Compose screens/debug input/status cards, history and notes file adapters, and Android launcher behavior. |
+| **Total source annotations** | **623** | Source inventory only; not a test-run result. |
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
-### JVM source inventory (516 annotations)
+### JVM source inventory (573 annotations)
 
 | Source file under `app/src/test/java/com/example/aria/` | `@Test` |
 |---|---:|
 | `actions/AndroidActionExecutorTest.kt` | 20 |
-| `actions/AppActionHandlerTest.kt` | 15 |
-| `actions/CallActionHandlerTest.kt` | 8 |
+| `actions/AppActionHandlerTest.kt` | 16 |
+| `actions/CallActionHandlerTest.kt` | 10 |
 | `actions/ContactNameMatcherTest.kt` | 4 |
 | `actions/DeviceStatusActionHandlerTest.kt` | 11 |
-| `actions/ExecutionResultTest.kt` | 21 |
+| `actions/ExecutionResultTest.kt` | 22 |
 | `actions/Fakes.kt` | 13 |
 | `actions/MapsActionHandlerTest.kt` | 11 |
 | `actions/MediaActionHandlerTest.kt` | 15 |
 | `actions/NoteActionHandlerTest.kt` | 7 |
 | `actions/Package2ActionHandlersTest.kt` | 11 |
+| `actions/ResultAssuranceTest.kt` | 15 |
 | `actions/SettingsActionHandlerTest.kt` | 4 |
-| `actions/SmsActionHandlerTest.kt` | 5 |
+| `actions/SmsActionHandlerTest.kt` | 7 |
 | `actions/SoundModeActionHandlerTest.kt` | 10 |
 | `actions/UnitConverterActionHandlerTest.kt` | 7 |
 | `actions/VolumeActionHandlerTest.kt` | 17 |
@@ -340,12 +343,14 @@ The exact file-level inventory is included so these counts can be checked agains
 | `command/RuleBasedCommandParserTest.kt` | 84 |
 | `history/HistoryCapTest.kt` | 8 |
 | `ui/AssistantUiStateTest.kt` | 5 |
+| `ui/AssistantViewModelAssuranceTest.kt` | 10 |
+| `ui/AssistantViewModelConfirmationGateTest.kt` | 22 |
 | `ui/AssistantViewModelHistoryTest.kt` | 18 |
 | `ui/AssistantViewModelPhase5ContractTest.kt` | 4 |
 | `ui/AssistantViewModelPhase6Test.kt` | 37 |
 | `ui/AssistantViewModelTest.kt` | 35 |
 | `ui/AssistantViewModelTextInputTest.kt` | 15 |
-| `ui/components/StatusCardStyleTest.kt` | 1 |
+| `ui/components/StatusCardStyleTest.kt` | 5 |
 | `voice/ReusableRecognizerSlotTest.kt` | 1 |
 | `voice/SessionSpeechEventStreamTest.kt` | 1 |
 | `voice/SpeechMessagesTest.kt` | 2 |
@@ -353,16 +358,16 @@ The exact file-level inventory is included so these counts can be checked agains
 | `voice/SpeechSessionLifecycleTest.kt` | 6 |
 | `voice/TtsAcknowledgementsTest.kt` | 7 |
 
-### Instrumented source inventory (44 annotations)
+### Instrumented source inventory (50 annotations)
 
 | Source file under `app/src/androidTest/java/com/example/aria/` | `@Test` |
 |---|---:|
 | `AndroidLauncherInstrumentedTest.kt` | 2 |
-| `AssistantScreenTest.kt` | 5 |
+| `AssistantScreenTest.kt` | 7 |
 | `DebugTextInputTest.kt` | 5 |
-| `HistoryStoreInstrumentedTest.kt` | 18 |
+| `HistoryStoreInstrumentedTest.kt` | 20 |
 | `NoteStoreInstrumentedTest.kt` | 6 |
-| `StatusCardTest.kt` | 8 |
+| `StatusCardTest.kt` | 10 |
 
 `PROJECT_STATUS.md` is the verification authority. It preserves a V1.0.0 owner-verification entry stating 390 JVM tests and 30/30 instrumented tests on SM-A566B / Android 17, plus the documented manual/R1 checks; that entry is dated 2026-11-16, after the current task date. Its chronology remains unreconciled, and it is **not** evidence that the current V1.3 source inventory passed or that the run was established by this task date. The V1.3 package smoke results are not recorded as owner-verified there. The status file also retains source/version and historical release dates as recorded without treating them as V1.3 publication or verification.
 
@@ -499,4 +504,4 @@ Before introducing any LLM-backed `CommandParser`, add and run a table-driven en
 
 ## A note on the record
 
-A source annotation count is not a green test run, and a package smoke script is not an owner result. The latest owner-verification entry preserved in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) is labeled as the V1.0.0 baseline and dated 2026-11-16, after the current task date; its chronology remains unreconciled and it does not verify the V1.3 source tree. This V1.3 documentation/release-prep change was **not compiled and no tests or device smoke checks were executed as part of this delivery**. The current source inventory is 516 JVM and 44 instrumented `@Test` annotations. The four V1.3 package documents describe their smoke procedures, but no owner outcome for those four checks is present in the authoritative record, so none is claimed here. Keeping the code's history, owner-verification record, and this change's execution status separate is the honesty culture this README is meant to protect.
+A source annotation count is not a green test run, and a package smoke script is not an owner result. The latest owner-verification entry preserved in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) is labeled as the V1.0.0 baseline and dated 2026-11-16, after the current task date; its chronology remains unreconciled and it does not verify the V1.3 source tree. This V1.3 documentation/release-prep change was **not compiled and no tests or device smoke checks were executed as part of this delivery**. The current source inventory is 573 JVM and 50 instrumented `@Test` annotations. The four V1.3 package documents describe their smoke procedures, but no owner outcome for those four checks is present in the authoritative record, so none is claimed here. Keeping the code's history, owner-verification record, and this change's execution status separate is the honesty culture this README is meant to protect.
