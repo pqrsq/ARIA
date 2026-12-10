@@ -7,6 +7,11 @@ import com.example.aria.permissions.WriteSettingsChecker
 /**
  * Applies brightness, auto-rotate and screen-timeout changes through Settings.System.
  * The user-granted special access is checked before the first settings read or write.
+ *
+ * PHASE A-05 — every success here is [Assurance.VERIFIED]: each write is followed
+ * by a `Settings.System` read and only [verifyWrite]'s agreeing branch returns
+ * Success. The one Success that skips the write (already at a brightness bound)
+ * reports the value it just READ, so it is a verified observation too.
  */
 class DeviceSettingsActionHandler(
     private val settings: SystemSettingsController,

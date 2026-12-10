@@ -3,7 +3,12 @@ package com.example.aria.actions
 import com.example.aria.command.AssistantCommand
 import kotlinx.coroutines.CancellationException
 
-/** Opens the relevant system UI; Android does not permit this app to toggle these radios directly. */
+/**
+ * Opens the relevant system UI; Android does not permit this app to toggle these radios directly.
+ *
+ * PHASE A-05: opening the panel is [Assurance.HANDED_OFF]. The radio state is the
+ * user's next decision, not something ARIA performed or verified.
+ */
 class ConnectivityActionHandler(
     private val launcher: Launcher
 ) {
@@ -43,7 +48,7 @@ class ConnectivityActionHandler(
         }
 
         return when (outcome) {
-            LaunchOutcome.ACCEPTED -> ExecutionResult.Success(specAndMessages.third)
+            LaunchOutcome.ACCEPTED -> ExecutionResult.Success(specAndMessages.third, Assurance.HANDED_OFF)
             LaunchOutcome.ACTIVITY_NOT_FOUND ->
                 ExecutionResult.NotSupported(ActionMessages.connectivityUnavailable(specAndMessages.second))
             LaunchOutcome.DENIED ->

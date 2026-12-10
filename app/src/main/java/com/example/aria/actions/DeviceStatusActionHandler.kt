@@ -36,6 +36,12 @@ interface ClockProvider {
  *
  * This class has no Android dependency and does not request or change device
  * state. System-service access belongs in the production provider adapters.
+ *
+ * PHASE A-05 — WHY THESE STAY [Assurance.VERIFIED]: each answer is built from the
+ * value the provider returned on this call (battery level/charging, validated
+ * network state, the device clock). There is no request to confirm and nothing
+ * to read back afterwards: the reading IS the claim. Labelling a query
+ * "REQUESTED" would be a different lie — nothing was requested of the device.
  */
 class DeviceStatusActionHandler(
     private val batteryProvider: BatteryProvider,

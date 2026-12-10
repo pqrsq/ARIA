@@ -23,6 +23,11 @@ import com.example.aria.command.AssistantCommand
  * asks for a `<queries>` entry for launcher activities — never
  * `QUERY_ALL_PACKAGES` — so a few apps that hide from launcher queries cannot be
  * opened by name. Saying "could not find" is honest about that.
+ *
+ * ── PHASE A-05 ─────────────────────────────────────────────────────────────
+ * An accepted launch is [Assurance.HANDED_OFF], not a completed action: the app
+ * may still crash, show a splash screen or refuse to come to the foreground, and
+ * none of that is observable from the launch result.
  */
 class AppActionHandler(
     private val apps: InstalledAppsProvider,
@@ -44,7 +49,7 @@ class AppActionHandler(
         return if (
             launcher.launch(LaunchSpec.AppPackage(match.packageName)) == LaunchOutcome.ACCEPTED
         ) {
-            ExecutionResult.Success("Opening ${match.label}.")
+            ExecutionResult.Success("Opening ${match.label}.", Assurance.HANDED_OFF)
         } else {
             // Visible in the launcher list but not launchable: an app that is
             // disabled, or whose launch intent the system refused.
