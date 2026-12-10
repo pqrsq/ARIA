@@ -1,5 +1,6 @@
 package com.example.aria
 
+import android.annotation.SuppressLint
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -23,6 +24,8 @@ import com.example.aria.ui.theme.AriaTheme
  * This keeps the Android plumbing minimal and means later phases (history
  * screen, settings screen) are added as composables, not Activities.
  */
+// Compose/AGP lint false positive: MainActivity has a public empty constructor and is correctly declared in the manifest.
+@SuppressLint("Instantiatable")
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {

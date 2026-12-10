@@ -40,6 +40,13 @@
     <uses-permission android:name="android.permission.SEND_SMS" />
 
     <!--
+        CALL_PHONE/SEND_SMS imply required telephony; declaring it optional keeps
+        the app installable on non-telephony devices and matches actual
+        capability (ARIA degrades gracefully when no dialer/SMS service exists).
+    -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
+
+    <!--
         Makes this app one of the "speech recognition services" Android can pick
         from (API 30+). It is required for the package visibility rules: without
         it, SpeechRecognizer.isRecognitionAvailable() can report false even when
