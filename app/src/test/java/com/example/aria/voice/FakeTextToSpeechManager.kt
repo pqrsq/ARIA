@@ -34,6 +34,16 @@ class FakeTextToSpeechManager(
 
     var stopCount: Int = 0
         private set
+
+    /**
+     * PHASE A-11 — the order of audio-relevant calls across BOTH engines.
+     *
+     * WHY A SHARED LIST RATHER THAN TWO COUNTERS: A-11 is entirely about ordering
+     * (stop before the recogniser starts), and two independent counters cannot
+     * express "before". Both fakes append to the one list, so a test can read the
+     * actual sequence instead of inferring it from counts.
+     */
+    var callLog: MutableList<String>? = null
     var shutdownCount: Int = 0
         private set
 
@@ -54,6 +64,7 @@ class FakeTextToSpeechManager(
 
     override fun stop() {
         stopCount++
+        callLog?.add("tts.stop")
     }
 
     override fun shutdown() {

@@ -33,10 +33,18 @@ class FakeSpeechRecognizerManager : SpeechRecognizerManager {
 
     override fun isRecognitionAvailable(): Boolean = recognitionAvailable
 
+    /**
+     * PHASE A-11 — see [FakeTextToSpeechManager.callLog]: the same list instance is
+     * shared by both fakes so a test can assert that TTS was stopped *before* the
+     * recogniser started, rather than checking two counters and hoping.
+     */
+    var callLog: MutableList<String>? = null
+
     override fun startListening() {
         if (released) return
         sessionLifecycle.startSession()
         startCount++
+        callLog?.add("speech.start")
     }
 
     override fun stopListening() {

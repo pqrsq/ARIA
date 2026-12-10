@@ -431,6 +431,45 @@ class AssistantViewModel(
 
     /** Opens the microphone. Callers must already hold the permission. */
     private fun startListening() {
+        // PHASE A-11 — BARGE IN WHEN LISTENING BEGINS, NOT WHEN THE COMMAND ENDS.
+        //
+        // The stop used to live only in `runCommand`, i.e. AFTER a final transcript
+        // arrived. By then the user had already spoken a whole sentence with
+        // ARIA's previous reply playing over it — audio that masks the user's words
+        // and degrades recognition, which is a plausible contributor to the
+        // owner-reported A56 recognition problems.
+        //
+        // ORDER IS THE WHOLE POINT, and it is the order of this function:
+        //   1. detach the utterance ids and stop the engine ([stopCurrentUtterance]),
+        //   2. publish LISTENING,
+        //   3. start the recogniser.
+        // Stopping FIRST means `stop()`'s id-less `SpeakFinished` is stamped for an
+        // utterance the ViewModel no longer awaits, and the LISTENING card is
+        // published over whatever that event did — so the callback cannot settle the
+        // new card to an old result. This is the same detach-then-publish discipline
+        // the consent gate uses when it consumes a gate before dispatching.
+        //
+        // WHY HERE AND NOT IN `onMicrophoneTapped`: this function has exactly two
+        // callers, and both mean "a microphone session is about to open" —
+        // `onMicrophoneTapped` after the permission check passes, and
+        // `onMicrophonePermissionResult(granted = true)` when the system dialog
+        // returns a grant. Silencing a reply on a tap that then hits the permission
+        // dialog would be a lie by omission about why nothing happened.
+        //
+        // WHY THE STOP STAYS IN `runCommand` TOO: that one is the barge-in for a
+        // NEW COMMAND arriving mid-reply, and `runCommand` is also reached by TYPED
+        // input, which never opens a microphone. Removing it would change typed
+        // behaviour and let a second voice session's reply overlap the first. It is
+        // idempotent — it only calls the engine when an utterance id is still
+        // attached — so this earlier stop makes the later one a no-op in the
+        // ordinary voice path.
+        //
+        // GATE SAFETY: stopCurrentUtterance() touches the utterance ids ONLY. A
+        // pending confirmation or app choice keeps its object, its id and its armed
+        // timeout job, so the user can still answer it out loud — which is the whole
+        // reason the tap must not cancel it.
+        stopCurrentUtterance()
+
         _uiState.update {
             it.copy(
                 status = AssistantStatus.LISTENING,
@@ -647,6 +686,14 @@ class AssistantViewModel(
 
             // PHASE 6.5 (D7): a new utterance is the one case where barge-in is
             // wanted — if ARIA is mid-sentence, the user talking must silence it.
+            //
+            // PHASE A-11: for a VOICE turn this is now normally a no-op, because
+            // `startListening()` already stopped and detached the previous
+            // utterance when the microphone opened. It still matters for the two
+            // paths that reach `runCommand` without a start: TYPED input (which
+            // must keep its existing command-path barge-in and never touch a
+            // microphone), and a reply that began during the recognition session
+            // itself. Keeping it is what makes the two routes behave alike.
             stopCurrentUtterance()
 
             // Acknowledge now: the microphone is closed, so speech output no
@@ -1169,6 +1216,24 @@ class AssistantViewModel(
      * PHASE 6.5 (D7) / V1.4 — barge-in: silence whatever ARIA is saying right
      * now and detach the utterance ids, so a superseded reply can never settle
      * the newer card.
+     *
+     * PHASE A-11 — this is now called at LISTENING START as well
+     * ([startListening]), not only when a command result arrives. Same mechanism,
+     * earlier moment: no second stop path was introduced.
+     *
+     * IDEMPOTENT BY CONSTRUCTION, AND THAT MATTERS NOW: the engine is only asked
+     * to stop when an utterance id is still attached. So in the ordinary voice path
+     * — tap (stops, if a reply is playing), command, result — `runCommand`'s own
+     * stop arrives with `currentUtteranceId` already null and makes no second
+     * `stop()` call. A reply that is still sounding is silenced exactly once, and a
+     * call to this function when nothing is speaking does nothing observable.
+     *
+     * The ids are cleared UNCONDITIONALLY, even when no stop was issued: an id that
+     * outlived its utterance would let a late callback match the next one.
+     *
+     * Touches NO pending state — no gate, no app choice, no timeout job. That is
+     * what lets a mic tap silence the consent prompt while leaving the question
+     * answerable.
      */
     private fun stopCurrentUtterance() {
         currentUtteranceId?.let { textToSpeechManager.stop() }
