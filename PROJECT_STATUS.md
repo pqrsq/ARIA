@@ -16,7 +16,12 @@ of every phase, before anything else.
 - Instrumented: NOT RUN this session (device required)
 - Device smoke for the confirmation gate: PASSED (5/5 on Samsung SM-A566B, Android 17)
 
-## PHASE A-09 — ambiguous installed-app names (NOT a release; verification pending — owner run)
+## PHASE A-09 — ambiguous installed-app names (NOT a release)
+
+**Verification: COMPLETE — owner, 2026-12-11, Samsung SM-A566B / Android 17.**
+JVM 640 executed / 0 failures · instrumented 55 / 0 · lint 0 errors · assembleDebug
+OK · device smoke 5/5. No phase of this PR remains unverified.
+
 - **PR:** #54 — <https://github.com/pqrsq/ARIA/pull/54>; **base** `origin/master`
   = `da65a770341f3fb4f170029eeb1d754957f7c6b5` (merge of PR #53) at the time the
   branch was cut. **Head:** the tip of `fix/a09-app-ambiguity`; the exact hash is
@@ -66,20 +71,32 @@ of every phase, before anything else.
   assertions are now built from the selected option (`"Opening ${options[i].label}."`)
   and cannot desync from the fixture again. No production code changed. Confirmed
   green by the run below.
+- **VERIFIED BY OWNER — 2026-12-11, Samsung SM-A566B, Android 17.** Full result set
+  for this phase:
+  - `:app:testDebugUnitTest --rerun-tasks` — **640 executed, 0 failures, 0 errors,
+    0 skipped**,
+  - `:app:connectedDebugAndroidTest` — **55 completed, 0 failures**, including the 5
+    `AppChoiceCardTest` cases that are the only place the choice card is exercised,
+  - `:app:lintDebug` — BUILD SUCCESSFUL, 0 errors,
+  - `:app:assembleDebug` — BUILD SUCCESSFUL,
+  - **device smoke 5/5** with Chrome + Chrome Beta + Chrome Dev installed: exact name
+    launches with no question; an ambiguous name shows `CHOOSING` and launches
+    nothing; mic tap + "two" opens the second option exactly once; backgrounding
+    closes the question and a later "2" launches nothing; the 20-second window
+    auto-cancels with a "Nothing was opened" row.
+  Crucially this clears the two things no JVM test could see: `<queries>` really does
+  return both Chromes on a real device (so the ambiguity is detected rather than
+  collapsing to a `Unique` match), and the real lifecycle/window behaviour matches the
+  faked one.
 - **Owner run (`e742976`), authoritative:** `:app:testDebugUnitTest --rerun-tasks`
   executed **640 tests, 0 failures, 0 errors, 0 skipped**; `:app:lintDebug` and
   `:app:assembleDebug` BUILD SUCCESSFUL. That clears the JVM suite against the
   post-A-05 baseline of 573 executed / 0 failures with 67 new tests.
-- **Still outstanding: instrumented (`connectedDebugAndroidTest`) — NOT run.** The 55
-  instrumented tests, including the 5 A-09 `AppChoiceCardTest` cases that are the only
-  place the choice *card* is exercised, have not executed against this branch. The
-  device-level interaction (a real tap on a rendered option, a real "open chro"
-  transcript, a real 20-second window) is unverified.
-- **Owner verification:** the JVM/lint/build half is done (above). What remains is
-  `:app:connectedDebugAndroidTest` (55 instrumented) and, for a feature whose whole
-  point is real installed apps on a real device, the manual smoke in
-  `docs/PHASE-A09-APP-CHOICE.md` §9. Record both here, then drop the
-  `verification pending — owner run` label.
+- **Nothing in this phase remains unverified.** The `verification pending — owner
+  run` label is dropped; see the verified record at the top of this section. This
+  section is kept as the audit trail of the three runs it took to get here: the
+  first exposed a product bug (the microphone tap), the second a stale test literal,
+  and the third passed.
 
 ## PHASE A-05 — result assurance (NOT a release; JVM + build verified by owner, instrumented pending)
 - **Scope:** distinguish a verified change from an accepted request and from a

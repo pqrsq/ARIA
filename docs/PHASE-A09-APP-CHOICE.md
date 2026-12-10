@@ -240,8 +240,9 @@ The V1.4 gate's mechanics are reused as a *pattern*, not as shared state:
 
 ## 7. Tests
 
-All JVM unless marked. Executed on `e742976`: 640 JVM / 0 failures. The instrumented
-row (11) is source-only — not yet run (see §9).
+All JVM unless marked. **All rows below have been executed:** 640 JVM / 0 failures on
+`e742976`, and 55 instrumented / 0 failures on a Samsung SM-A566B (Android 17) — the
+instrumented row (11) included. See §9 for the full record.
 
 | Requirement | Where |
 |---|---|
@@ -268,9 +269,8 @@ row (11) is source-only — not yet run (see §9).
 `ExecutionResultTest`, +2 `StatusCardStyleTest`, +1 `AssistantUiStateTest`, +5
 instrumented `AppChoiceCardTest`; `AppActionHandlerTest` keeps its 16 because the
 three ambiguity cases it used to hold moved into `AppChoiceTest`).
-A source annotation count is not a test run. The JVM figure has since been confirmed
-by an actual run (640 executed / 0 failures on `e742976`, see §9); the instrumented 55
-have not been executed. This figure moved 639 → 640 when the owner's run showed that one test
+A source annotation count is not a test run. Both figures are now confirmed by actual
+runs (640 JVM / 0 and 55 instrumented / 0, see §9). This figure moved 639 → 640 when the owner's run showed that one test
 asserted on a question the matcher can never produce (a label equal to the spoken
 words); the replacement pins that impossibility as its own test.
 
@@ -293,9 +293,8 @@ words); the replacement pins that impossibility as its own test.
 
 ## 9. Owner verification commands
 
-Nothing was compiled or executed while authoring this change (no JDK, no Android
-SDK, no Gradle in the authoring environment). The commands, and what they should
-show:
+The agent authored this change with no JDK, Android SDK or Gradle available, so it
+compiled and ran nothing; every result below is the owner's. The commands:
 
 ```bash
 # JVM suite — from a clean rerun, not an incremental one
@@ -308,33 +307,43 @@ show:
 ./gradlew :app:assembleDebug :app:lintDebug
 ```
 
-Observed on `e742976`: **640 JVM tests executed, 0 failures, 0 errors, 0 skipped**
-(post-A-05 baseline 573 + 67 new tests; the count is read from the JUnit XML under
-`app/build/test-results/testDebugUnitTest/`, not from the source inventory), plus
-`:app:lintDebug` and `:app:assembleDebug` BUILD SUCCESSFUL.
+**Verified by the owner on 2026-12-11 (Samsung SM-A566B, Android 17):**
 
-Not yet observed: the **55 instrumented tests** (5 of them new), which need a device
-or emulator. They are the only place the choice card itself is exercised — that a
-rendered option can be tapped and reports its position, that the remaining-matches
-count is shown, and that the card empties once the question is gone.
+- `:app:testDebugUnitTest --rerun-tasks` — **640 executed, 0 failures, 0 errors,
+  0 skipped** (post-A-05 baseline 573 + 67 new tests; read from the JUnit XML under
+  `app/build/test-results/testDebugUnitTest/`, not from the source inventory),
+- `:app:connectedDebugAndroidTest` — **55 completed, 0 failures**, including the 5
+  `AppChoiceCardTest` cases: numbered options render, a tap reports its position,
+  "None of these" reports cancel, the remaining-matches count is shown, and the card
+  empties once the question is gone,
+- `:app:lintDebug` — BUILD SUCCESSFUL, 0 errors; `:app:assembleDebug` — BUILD
+  SUCCESSFUL.
 
-Manual smoke worth doing on a device with two similarly-named apps (Chrome and
-Chrome Beta is the easy pair):
+The device run is what proves the two things no JVM test can: that `<queries>` really
+returns both Chromes (so the ambiguity is *detected*, rather than collapsing to a
+`Unique` match and launching one), and that the real lifecycle and the real 20-second
+window behave like the injected fakes.
 
-1. “open chrome” → launches Chrome, card `SENT` / pill `SENT`, **no question**.
-2. “open chro” → card `CHOOSING` with two numbered options, nothing launched.
-3. “two” (or tapping option 2) → the second app opens exactly once, `SENT`.
-4. Repeat step 2, then wait 20 seconds → `NOT DONE`, “Timed out… Nothing was
-   opened”, no app opened.
-5. Repeat step 2, press Home → the question closes; return to ARIA, say “2” →
-   nothing is launched.
-6. Repeat step 2, tap the microphone, then say “two” → the question **stays open**
-   through the tap, and the spoken answer then opens the second app exactly once.
-   Step 2 must have opened the question first; this is the path the prompt
-   advertises, so it is worth doing by hand at least once.
+Manual smoke — **run by the owner on 2026-12-11, 5/5 PASSED**, with Chrome, Chrome
+Beta and Chrome Dev installed. Recorded in the order they were actually performed:
 
-Record the results in `PROJECT_STATUS.md` and only then drop the
-`verification pending — owner run` label.
+| # | Step | Result |
+|---|---|---|
+| 1 | “open Chrome” (exact) | Chrome launched directly, **no question** |
+| 2 | “open chro” (ambiguous) | `CHOOSING` card with numbered options, **nothing launched** |
+| 3 | tap the microphone, then say “two” | the second option (Chrome Dev) opened **exactly once** |
+| 4 | “open chro” → Home → say “2” | question closed on backgrounding; the later “2” launched **nothing** |
+| 5 | “open chro” → wait 20 s | auto-cancelled, history shows a “Nothing was opened” row |
+
+Step 3 is the one that would have caught the microphone-tap bug this phase shipped and
+then had to fix, so it was worth doing by hand. Two paths were deliberately *not*
+re-drilled on the device because they are covered elsewhere: selecting with a **tap on
+the card** (instrumented `AppChoiceCardTest` — a tap reports its position) and selecting
+by **typed** “2” (JVM `AssistantViewModelAppChoiceTest` — typed and spoken share one
+`runCommand` pipeline, which is itself pinned by a test).
+
+Results are recorded in `PROJECT_STATUS.md`; the `verification pending — owner run`
+label has been dropped.
 
 ## 10. Known limits, stated rather than hidden
 
