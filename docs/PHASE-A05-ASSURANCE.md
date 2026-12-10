@@ -1,13 +1,24 @@
 # Phase A-05 — verified change vs. request vs. hand-off
 
-**Status:** authored; **not compiled and not executed** in the authoring
-environment (no JDK, Android SDK or Gradle distribution was available, and the
-sandbox network allows only GitHub/PyPI/npm hosts). The JVM and instrumented
-suites must be run by the owner — see *Owner verification* at the end. No build
-or test result is claimed anywhere in this document.
+**Status:** authored by the agent, which **could not compile or run anything**
+(no JDK, Android SDK or Gradle distribution; the sandbox network allows only
+GitHub/PyPI/npm hosts). **Owner-verified on JDK 17 / Windows, 2026-12-10**, at
+head `28c921f`:
+
+- JVM: **573 executed / 0 failures / 0 errors / 0 skipped** (JUnit XML summed),
+  i.e. exactly the predicted count, from the 543 / 0 baseline.
+- `lintDebug --rerun-tasks`: BUILD SUCCESSFUL (the 9 pre-existing warnings remain,
+  untouched as scoped). `assembleDebug`: BUILD SUCCESSFUL.
+- Device smoke: "turn on flashlight" → COMPLETED / OK (callback fired, verified
+  branch unchanged); "set volume to 50" → COMPLETED / OK (read-back);
+  "open chrome" → **SENT / SENT** (a launch is a hand-off) — the headline change,
+  behaving as designed.
+- **Still outstanding:** `connectedDebugAndroidTest` (50 instrumented tests), and
+  a hardware observation of the REQUESTED / REQ path (this device's torch callback
+  fires, so the timeout branch was exercised on the JVM only). See §10.
 
 **Delivery:** branch `fix/a05-result-assurance`, one bounded commit per concern,
-label *verification pending — owner run*.
+label *verification pending — owner run* (kept until the instrumented suite runs).
 
 ---
 
@@ -215,18 +226,17 @@ Extended instrumented suites:
   `…` with no `OK`.
 - `HistoryStoreInstrumentedTest` — the compatibility tests above.
 
-Source-level counts (`grep -c "@Test"`, **not** run results):
+Counts — source annotations, and (JVM) the owner's **executed** result:
 
-| | before (HEAD `94dc3f5`) | after |
-|---|---|---|
-| JVM `@Test` | 543 | 573 |
-| instrumented `@Test` | 44 | 50 |
+| | before (HEAD `94dc3f5`) | after | executed by owner |
+|---|---:|---:|---|
+| JVM | 543 `@Test` | 573 `@Test` | **573 executed / 0 failures / 0 errors / 0 skipped** |
+| instrumented | 44 `@Test` | 50 `@Test` | not run yet |
 
-The pre-change baseline recorded by the owner is **543 executed / 0 failures**,
-which matches the 543 JVM `@Test` annotations at HEAD. The expected post-change
-executed count is **573** (+15 `ResultAssuranceTest`, +10
+The 573 delta is +15 `ResultAssuranceTest`, +10
 `AssistantViewModelAssuranceTest`, +4 `StatusCardStyleTest`, +1
-`AppActionHandlerTest`); it must be confirmed from the JUnit XML by the owner.
+`AppActionHandlerTest`, which is what the owner's run measured; no test was
+skipped and none failed.
 
 ---
 
@@ -241,7 +251,7 @@ applicationId or mirror changes; no lint-warning cleanup.
 ## 9. Owner verification commands
 
 ```bash
-# 1. JVM suite, full re-run
+# 1. JVM suite, full re-run  — DONE by owner 2026-12-10: 573/0/0/0
 ./gradlew :app:testDebugUnitTest --rerun-tasks
 #    Expect: 573 executed / 0 failures.
 #    Confirm from the XML, not the console summary:
@@ -275,9 +285,19 @@ PY
 
 ## 10. Known limits of this delivery
 
-- Nothing was compiled or executed here; the authoring environment has no JDK,
-  Android SDK or Gradle distribution and cannot reach Maven hosts. Composition
-  was checked by hand plus a bracket/string-aware structural scan of every touched
-  `.kt` file; that is not a compile.
+- The agent did not compile or execute anything; composition was checked by hand
+  plus a bracket/string-aware structural scan of every touched `.kt` file. The
+  owner's compile and JVM run then confirmed it (573/0/0/0, lint and assembleDebug
+  green) — the scan was a stopgap, not a substitute.
+- **The REQUESTED / REQ path is verified by tests, not yet by a device run.** The
+  owner's device fires its torch callback, so "turn on flashlight" exercised the
+  VERIFIED branch. The timeout branch is pinned on the JVM
+  (`TorchActionHandler`, `ResultAssuranceTest`, `AssistantViewModelAssuranceTest`)
+  and its rendering by `StatusCardTest`/`AssistantScreenTest`, but no smoke
+  observation on hardware exists yet. A camera-busy / callback-less device would
+  produce it.
+- **`connectedDebugAndroidTest` has not been run** for this branch (50 tests). The
+  instrumented additions (REQUESTED/SENT labels and pills, SPEAKING pill,
+  history round-trip and unknown-status fallback) are therefore unexecuted so far.
 - The note-store port could report a save it did not perform (section 3). Not
   fixed here; recorded.

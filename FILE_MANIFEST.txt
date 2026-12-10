@@ -5,7 +5,7 @@ This file does not list itself (its own hash would change once written).
 04e094d6ece30836  .gitignore
 50283f80ef630118  .kotlin/errors/errors-1795606489469.log
 e83ec606917052b1  LICENSE
-2906a4eac30ad8f5  PROJECT_STATUS.md
+75716a3451632b47  PROJECT_STATUS.md
 4cb9503df129acbc  README.md
 ee0f49d82b100414  app/build.gradle.kts
 fc976f80435446d7  app/proguard-rules.pro
@@ -180,7 +180,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 0981db0bdc16ae74  artifacts/aria-phase1-debug.apk
 16e0e9395413c907  build.gradle.kts
 96be5645aba65bcb  docs/DEVICE-DIAGNOSIS.md
-07233e4b34c2352b  docs/PHASE-A05-ASSURANCE.md
+9932bc43ccff013f  docs/PHASE-A05-ASSURANCE.md
 7086a30408bfd077  docs/PHASE-P1.6.md
 5f340544834ffeaf  docs/PHASE-P1.md
 8792d68a51f5ed57  docs/PHASE-R1.md
@@ -206,7 +206,7 @@ c6a6ff1ae8db682f  docs/PHASE5.md
 08c9ee620b134ac4  docs/PHASE6-fixes.md
 d6a5b8bece645f2c  docs/PHASE6.5.md
 7000d32198f950c7  docs/PHASE6.md
-870ae4b5daf22c01  docs/PROJECT_GUIDE.md
+9e2276644c6a2d7e  docs/PROJECT_GUIDE.md
 9d12c0a2bc923a2b  docs/SPEECH-LIFECYCLE.md
 a4dd6e8e53cc82cc  docs/TROUBLESHOOTING.md
 a7cfb67e75f5b688  docs/screenshots/Failure.jpg
