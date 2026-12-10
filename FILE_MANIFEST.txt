@@ -2,12 +2,12 @@ ARIA — file manifest (sha256 first 16 chars, then relative path)
 Verify your extracted copy contains every listed file.
 This file does not list itself (its own hash would change once written).
 
-04e094d6ece30836  .gitignore
+d2d493639a7513c1  .gitignore
 50283f80ef630118  .kotlin/errors/errors-1795606489469.log
 e83ec606917052b1  LICENSE
-c8c66a5b8f12e3b9  PROJECT_STATUS.md
-62e3ec042ef4db1c  README.md
-ee0f49d82b100414  app/build.gradle.kts
+8815335fd72cb8a8  PROJECT_STATUS.md
+c7c775344849b37f  README.md
+d24775be5499e977  app/build.gradle.kts
 fc976f80435446d7  app/proguard-rules.pro
 1086274509b9267f  app/release/app-release.apk
 fa7448eefd024d9e  app/release/baselineProfiles/0/app-release.dm
@@ -27,9 +27,9 @@ bbb5d0d75c78d44e  app/src/debug/java/com/example/aria/probe/ProbeAttempt.kt
 2d36b6b5f89cd593  app/src/debug/java/com/example/aria/probe/RecognizerTarget.kt
 e7e201ed21fb6f51  app/src/debug/java/com/example/aria/probe/ReportDiff.kt
 ede2c51cb3a040bc  app/src/debug/java/com/example/aria/probe/SttProbeActivity.kt
-436ee5fc0b161db3  app/src/main/AndroidManifest.xml
+816d752ac51877cc  app/src/main/AndroidManifest.xml
 c248af2774eb4b4e  app/src/main/java/com/example/aria/AriaApplication.kt
-b4757b748c2c8981  app/src/main/java/com/example/aria/MainActivity.kt
+56a7c14d831f4d3e  app/src/main/java/com/example/aria/MainActivity.kt
 a1f70873d5cd9a7c  app/src/main/java/com/example/aria/actions/ActionExecutor.kt
 135924060dbd8307  app/src/main/java/com/example/aria/actions/ActionExecutorFactory.kt
 556a55beef856cf9  app/src/main/java/com/example/aria/actions/ActionMessages.kt
@@ -94,10 +94,11 @@ fa71a6950be8da0c  app/src/main/java/com/example/aria/permissions/AndroidRuntimeP
 2c46a7f240633657  app/src/main/java/com/example/aria/permissions/PolicyAccessChecker.kt
 7c8e59d278b87cfe  app/src/main/java/com/example/aria/permissions/RuntimePermissionChecker.kt
 125993589a319b6e  app/src/main/java/com/example/aria/permissions/WriteSettingsChecker.kt
-2bb8aa000588494c  app/src/main/java/com/example/aria/ui/AppChoice.kt
+5d934b753b83d9c9  app/src/main/java/com/example/aria/ui/AppChoice.kt
 e1b417237a680aaf  app/src/main/java/com/example/aria/ui/AssistantScreen.kt
 43520e1c9623c9b4  app/src/main/java/com/example/aria/ui/AssistantUiState.kt
-2997ab809a6319fd  app/src/main/java/com/example/aria/ui/AssistantViewModel.kt
+89fdee46e37275ed  app/src/main/java/com/example/aria/ui/AssistantViewModel.kt
+a526ba7506c42c64  app/src/main/java/com/example/aria/ui/ConfirmationGate.kt
 7892cb44b9b6b4c6  app/src/main/java/com/example/aria/ui/MicrophonePermissionController.kt
 d4594e76babfc1d3  app/src/main/java/com/example/aria/ui/ViewModelFactory.kt
 32259aa7fe095ec0  app/src/main/java/com/example/aria/ui/components/DebugSettingsSheet.kt
@@ -126,8 +127,8 @@ cbce86e45ec544dd  app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
 090b6470b32710dd  app/src/main/res/values/colors.xml
 c46f88ee06359876  app/src/main/res/values/strings.xml
 d18ad42dfba3f0a6  app/src/main/res/values/themes.xml
-b5452330414c9b7b  app/src/main/res/xml/backup_rules.xml
-fd2fda421bcfb0b6  app/src/main/res/xml/data_extraction_rules.xml
+e279c128e2c97c7e  app/src/main/res/xml/backup_rules.xml
+482d5c42a071104b  app/src/main/res/xml/data_extraction_rules.xml
 afd49f02422628c6  app/src/test/java/com/example/aria/MainDispatcherRule.kt
 fa958a2c2214b835  app/src/test/java/com/example/aria/actions/AndroidActionExecutorTest.kt
 d527fc79abe9dd36  app/src/test/java/com/example/aria/actions/AppActionHandlerTest.kt
@@ -136,7 +137,7 @@ d527fc79abe9dd36  app/src/test/java/com/example/aria/actions/AppActionHandlerTes
 1989179841385e9f  app/src/test/java/com/example/aria/actions/CommunicationFakes.kt
 89a89df67cd380e3  app/src/test/java/com/example/aria/actions/ContactNameMatcherTest.kt
 b9f1f667af7ce103  app/src/test/java/com/example/aria/actions/DeviceStatusActionHandlerTest.kt
-f5e8c87956df234d  app/src/test/java/com/example/aria/actions/ExecutionResultTest.kt
+286b076fe8f75c9f  app/src/test/java/com/example/aria/actions/ExecutionResultTest.kt
 785aba1f846f06ac  app/src/test/java/com/example/aria/actions/FakeActionExecutor.kt
 49ab410225830401  app/src/test/java/com/example/aria/actions/Fakes.kt
 86d4c7501136e842  app/src/test/java/com/example/aria/actions/MapsActionHandlerTest.kt
@@ -158,9 +159,9 @@ af2910380a3d5b5e  app/src/test/java/com/example/aria/command/Phase3ParserDecisio
 e9364d71089b70ea  app/src/test/java/com/example/aria/history/FakeHistoryStore.kt
 7b0ebd74254ca9b8  app/src/test/java/com/example/aria/history/HistoryCapTest.kt
 dc1fb1d24954d4b8  app/src/test/java/com/example/aria/notes/FakeNoteStore.kt
-34cdbc6d4aa3f498  app/src/test/java/com/example/aria/ui/AppChoiceAnswersTest.kt
+8314f9d479c4bbd7  app/src/test/java/com/example/aria/ui/AppChoiceAnswersTest.kt
 7b295ee9e2693315  app/src/test/java/com/example/aria/ui/AssistantUiStateTest.kt
-61697511152057f7  app/src/test/java/com/example/aria/ui/AssistantViewModelAppChoiceTest.kt
+9d0514063ff74c37  app/src/test/java/com/example/aria/ui/AssistantViewModelAppChoiceTest.kt
 e129a7268cdd3720  app/src/test/java/com/example/aria/ui/AssistantViewModelAssuranceTest.kt
 35b9ad7222b6a648  app/src/test/java/com/example/aria/ui/AssistantViewModelConfirmationGateTest.kt
 2628c681660c14b8  app/src/test/java/com/example/aria/ui/AssistantViewModelHistoryTest.kt
@@ -186,7 +187,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 16e0e9395413c907  build.gradle.kts
 96be5645aba65bcb  docs/DEVICE-DIAGNOSIS.md
 9932bc43ccff013f  docs/PHASE-A05-ASSURANCE.md
-dad904ce02f26584  docs/PHASE-A09-APP-CHOICE.md
+99254e5872e700d1  docs/PHASE-A09-APP-CHOICE.md
 7086a30408bfd077  docs/PHASE-P1.6.md
 5f340544834ffeaf  docs/PHASE-P1.md
 8792d68a51f5ed57  docs/PHASE-R1.md
@@ -202,7 +203,7 @@ dad904ce02f26584  docs/PHASE-A09-APP-CHOICE.md
 ae9b13c503b9d184  docs/PHASE-V13-P1-STATUS.md
 5845c15fec4bb57a  docs/PHASE-V13-P2-CONVERT.md
 8b69d339bd2cfb18  docs/PHASE-V13-P3-NOTES.md
-891f7f075d69ff1e  docs/PHASE-V13-P4-CALLS-SMS.md
+0e9723a12acd45d3  docs/PHASE-V13-P4-CALLS-SMS.md
 db81d596ce4108d3  docs/PHASE1.md
 0bae10f7dc95e13c  docs/PHASE12.md
 089f40b35ccb1460  docs/PHASE2.md

@@ -192,7 +192,6 @@ Everything in the last row is deliberate:
 | “None of these” / a cancel word | nothing | `REJECTED`: `Cancelled choosing an app for "{name}". Nothing was opened.` |
 | 20 s timeout | nothing | `REJECTED`: `Timed out waiting to choose an app for "{name}". Nothing was opened.` |
 | `ON_STOP` | nothing | the cancel row, not spoken (we are leaving the foreground) |
-| tapping the microphone again | nothing | the cancel row, not spoken (a new interaction supersedes it) |
 | a superseding command | nothing | the cancel row, then the new command's own row |
 | a speech failure / unusable recogniser | nothing | the cancel row, then the failure row on top |
 | muting the prompt mid-question | nothing | the cancel row, not spoken |
@@ -219,6 +218,16 @@ The V1.4 gate's mechanics are reused as a *pattern*, not as shared state:
   failure, an unusable recogniser, the mute switch and `dismissResult()` all close
   it with one truthful row. That matters: an armed question with no prompt on
   screen would let a stray “2” launch an app minutes later.
+- **A microphone tap does NOT close it — and that is deliberate.** The prompt says
+  “Say 1 to 2, or the app's name”, and *saying* an answer means opening the
+  microphone. The first version of this phase dismissed the question on the tap,
+  which made the advertised way to answer impossible: the recognised answer arrived
+  with no question left to resolve it. The tap therefore only starts listening, and
+  the answer resolves the question — or the words supersede it — through the normal
+  `runCommand` path, exactly as the V1.4 consent gate behaves. The “never leave a
+  question armed” concern is answered where a stray “2” would actually come
+  from (the transcript path), plus `ON_STOP`, the mute switch and the failure paths
+  above; a tap that produces no transcript reaches one of those.
 - **The question cannot be spoken away.** `CHOOSING_APP` is in the `speak()`
   keep-set (`isSettled`), so the end of the prompt cannot repaint the card and hide
   the options the user is being asked to pick from.
@@ -241,25 +250,27 @@ All JVM unless marked. Nothing below has been executed yet (see §9).
 | 4 — single non-exact candidate → launch | `actions/AppChoiceTest`, `actions/AppActionHandlerTest` |
 | 5 — no candidate → `APP_NOT_FOUND` | `actions/AppChoiceTest`, `actions/AppActionHandlerTest` |
 | 6 — selection by number / label / tap → exactly once, correct package; double tap and racing answers | `ui/AssistantViewModelAppChoiceTest` (5), `ui/AppChoiceAnswersTest` (every option reachable by both forms) |
-| 7 — unrelated utterance / cancel / timeout / `ON_STOP` / supersede / speech failure / microphone tap → no launch, one truthful row | `ui/AssistantViewModelAppChoiceTest` (9) |
+| 7 — unrelated utterance / cancel / timeout / `ON_STOP` / supersede / speech failure → no launch, one truthful row | `ui/AssistantViewModelAppChoiceTest` (9) |
 | 8 — stale callbacks after resolution → no-ops | `ui/AssistantViewModelAppChoiceTest` (2) |
 | 9 — typed debug input follows the identical choice path | `ui/AssistantViewModelAppChoiceTest` (typed and spoken entries both covered) |
 | 10 — determinism under shuffled candidate order | `actions/AppChoiceTest` (2), both orders |
 | 11 — instrumented: options render, selection works | `androidTest/AppChoiceCardTest` (5) |
-| the answer vocabulary, exhaustively | `ui/AppChoiceAnswersTest` (14) |
+| the answer vocabulary, exhaustively | `ui/AppChoiceAnswersTest` (15) |
 | the question is never a `Success`, and is not a consent gate | `actions/ExecutionResultTest` (2) |
 | the card is never green and says `CHOOSING` | `ui/components/StatusCardStyleTest` (2) |
 | the question is a visible result | `ui/AssistantUiStateTest` (1) |
 | through the real router | `actions/AndroidActionExecutorTest` (2) |
 
-**Expected source inventory: 639 JVM `@Test` annotations and 55 instrumented ones**
-(up from 573 / 50 after A-05: +21 `AppChoiceTest`, +14 `AppChoiceAnswersTest`, +24
+**Expected source inventory: 640 JVM `@Test` annotations and 55 instrumented ones**
+(up from 573 / 50 after A-05: +21 `AppChoiceTest`, +15 `AppChoiceAnswersTest`, +24
 `AssistantViewModelAppChoiceTest`, +2 `AndroidActionExecutorTest`, +2
 `ExecutionResultTest`, +2 `StatusCardStyleTest`, +1 `AssistantUiStateTest`, +5
 instrumented `AppChoiceCardTest`; `AppActionHandlerTest` keeps its 16 because the
 three ambiguity cases it used to hold moved into `AppChoiceTest`).
 A source annotation count is not a test run — §9 is where the counts come from
-JUnit XML.
+JUnit XML. This figure moved 639 → 640 when the owner's run showed that one test
+asserted on a question the matcher can never produce (a label equal to the spoken
+words); the replacement pins that impossibility as its own test.
 
 ---
 
@@ -295,7 +306,7 @@ show:
 ./gradlew :app:assembleDebug :app:lintDebug
 ```
 
-Expected: **639 JVM tests executed, 0 failures** (post-A-05 baseline 573 + 66 new
+Expected: **640 JVM tests executed, 0 failures** (post-A-05 baseline 573 + 67 new
 annotations; the executed count is read from the JUnit XML under
 `app/build/test-results/testDebugUnitTest/`, not from the source count) and **55
 instrumented tests**, of which 5 are new.
@@ -310,6 +321,10 @@ Chrome Beta is the easy pair):
    opened”, no app opened.
 5. Repeat step 2, press Home → the question closes; return to ARIA, say “2” →
    nothing is launched.
+6. Repeat step 2, tap the microphone, then say “two” → the question **stays open**
+   through the tap, and the spoken answer then opens the second app exactly once.
+   Step 2 must have opened the question first; this is the path the prompt
+   advertises, so it is worth doing by hand at least once.
 
 Record the results in `PROJECT_STATUS.md` and only then drop the
 `verification pending — owner run` label.

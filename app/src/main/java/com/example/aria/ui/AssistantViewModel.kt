@@ -310,9 +310,6 @@ class AssistantViewModel(
      * The single entry point for the microphone button.
      *
      * Three outcomes, all of them honest:
-     * PHASE A-09: opening the microphone supersedes an open app question (see
-     * below), because a tap is a new interaction and a question must never stay
-     * armed behind a card that no longer shows it.
      *
      *  - permission missing   → set [AssistantUiState.isAwaitingPermission]; the
      *                           screen shows the system dialog and calls
@@ -328,15 +325,22 @@ class AssistantViewModel(
             return
         }
 
-        // PHASE A-09 — opening the microphone IS a new interaction, so it
-        // supersedes an open app question, exactly as a new command does. Leaving
-        // it armed would keep a question live behind a listening card (and, while
-        // listening clears the message, possibly invisible) where a later stray
-        // "2" could still launch an app. One truthful row, no speech: the
-        // acknowledgement about to play would talk over it.
-        _uiState.value.pendingAppChoice?.let { choice ->
-            dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
-        }
+        // PHASE A-09 — A MICROPHONE TAP MUST NOT DISMISS AN OPEN APP QUESTION.
+        //
+        // This is deliberately the OPPOSITE of what the first version of this
+        // phase did, and the owner's test run is what caught it: the prompt says
+        // "Say 1 to 2, or the app's name", and *saying* an answer requires opening
+        // the microphone. Dismissing the question on the tap made the advertised
+        // way to answer impossible — the spoken answer would arrive with no
+        // question left to resolve it. It is also what V1.4 already does for the
+        // consent gate: the tap only starts listening, and the gate is resolved (or
+        // superseded) by the words that come back through `runCommand`.
+        //
+        // The "never leave a question armed" worry is answered where it actually
+        // arises — the transcript path: anything that is not a number on the card,
+        // a spoken ordinal, a cancel word or an exact label supersedes the question
+        // with one truthful row. A tap that produces no transcript at all reaches
+        // `onFailure`/`onAppBackgrounded`, which dismiss it too.
 
         if (!speechRecognizerManager.isRecognitionAvailable()) {
             // V1.4: same supersede rule as a speech failure — this new
@@ -344,6 +348,12 @@ class AssistantViewModel(
             // row, and the error row lands on top of it.
             _uiState.value.pendingConfirmation?.let { gate ->
                 dismissPendingGate(gate, gate.cancelMessage(), speakReply = false)
+            }
+            // PHASE A-09: with no recogniser there is no way to answer out loud,
+            // so the question is dismissed rather than left open on a device that
+            // cannot take the answer.
+            _uiState.value.pendingAppChoice?.let { choice ->
+                dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
             }
             _uiState.update {
                 it.copy(

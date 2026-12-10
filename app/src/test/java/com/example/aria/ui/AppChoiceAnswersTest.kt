@@ -3,6 +3,7 @@ package com.example.aria.ui
 import com.example.aria.actions.AppChoice
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -24,6 +25,21 @@ class AppChoiceAnswersTest {
 
     private val options = listOf(
         AppChoice("com.android.chrome", "Chrome"),
+        AppChoice("com.chrome.beta", "Chrome Beta"),
+        AppChoice("com.chrome.dev", "Chrome Dev")
+    )
+
+    /**
+     * A question the matcher can actually open: "chrome" is inexact for both
+     * labels, so it is contained in two of them and equal to none.
+     *
+     * WHY A SECOND FIXTURE: the three-Chrome list above contains a plain "Chrome",
+     * and the spoken words "chrome" then match that label EXACTLY — a state the
+     * handler never produces, because the exact tier would have launched it without
+     * asking. Testing partial-label rejection against that list would assert on an
+     * impossible state (and, correctly, fail).
+     */
+    private val genuinelyAmbiguous = listOf(
         AppChoice("com.chrome.beta", "Chrome Beta"),
         AppChoice("com.chrome.dev", "Chrome Dev")
     )
@@ -85,12 +101,33 @@ class AppChoiceAnswersTest {
 
     @Test
     fun aPartialLabelIsNotAnAnswer() {
-        // THE POINT OF THE WHOLE FEATURE: "chrome" matched three apps, so it cannot
-        // be the answer to "which of these three?". Nor can a prefix of one label
-        // while another label contains it.
-        listOf("chrome", "chrom", "beta", "dev").forEach {
-            assertNull("\"$it\" must not pick an app", answer(it))
+        // THE POINT OF THE WHOLE FEATURE: "chrome" matched two apps, so it cannot
+        // be the answer to "which of these two?". Nor may a prefix of one of the
+        // labels stand in for it while another label contains the same words.
+        listOf("chrome", "chrom", "chro", "chrome d").forEach {
+            assertNull("\"$it\" must not pick an app", answer(it, genuinelyAmbiguous))
         }
+    }
+
+    @Test
+    fun theSpokenWordsThatCausedTheAmbiguityCanNeverBeAnOfferedLabel() {
+        // WHY THIS IS MORE THAN A NICETY: the question is opened because the
+        // spoken words are INEXACT for a tier with 2+ candidates — so those words
+        // are contained in some label and equal to none. A fixture whose options
+        // contain a label equal to the spoken words could never be produced by the
+        // matcher, and asserting against it tests a state that cannot exist.
+        val spoken = "chrome"
+
+        genuinelyAmbiguous.forEach { option ->
+            assertTrue(
+                "\"$spoken\" must be inexact for ${option.label}",
+                option.label.trim().lowercase() != spoken
+            )
+        }
+        // Inexact for every offered label, so it selects nothing — and the same
+        // list is what `resolve()` would have had to return for the question to
+        // exist at all.
+        assertNull(answer(spoken, genuinelyAmbiguous))
     }
 
     @Test

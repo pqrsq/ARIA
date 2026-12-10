@@ -109,6 +109,14 @@ object AppChoiceAnswers {
 
         // An EXACT label only. A partial label is the ambiguity being resolved,
         // so accepting one would answer the question with the question.
+        //
+        // WHY THIS NEVER ANSWERS WITH THE AMBIGUITY ITSELF: the question exists
+        // because the spoken words are contained in two or more labels, so those
+        // words cannot themselves be a whole label — if they were, the handler
+        // would have taken the exact tier and never asked. A spoken label that
+        // does equal one option exactly ("beta" against a single "Beta") is
+        // unambiguous by the very rule the matcher used, so selecting it is right:
+        // the ambiguity only arises when the spoken words are inexact.
         val index = options.indexOfFirst { it.label.trim().lowercase() == normalized }
         return if (index >= 0) Answer.Selected(index) else null
     }

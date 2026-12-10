@@ -38,12 +38,25 @@ of every phase, before anything else.
 - **Not changed:** parser grammar, package visibility (`<queries>` only, never
   `QUERY_ALL_PACKAGES`), app-list caching, confirmation-gate semantics,
   dependencies, `applicationId`, `versionCode`/`versionName` (still 5 / 1.4.0).
-- **Agent execution status:** authored, **not compiled and not executed** in the
-  authoring environment (no JDK/Android SDK/Gradle available there). No build or
-  test result is claimed below.
-- **Source-level test counts** (`grep -c "@Test"`, NOT run results): 573 → **639**
-  JVM; 50 → **55** instrumented. Expected run: 639 executed / 0 failures on the
+- **Agent execution status:** authored in an environment with **no JDK/Android
+  SDK/Gradle**, so the authoring agent cannot compile or run anything and claims no
+  build or test result for this branch. The owner's runs are the only results that
+  exist: commit `af1870c` compiled, linted and assembled cleanly and executed 639
+  JVM tests with 3 failures in this phase's own tests, whose fixes are described
+  below and have **not** been run yet.
+- **Source-level test counts** (`grep -c "@Test"`, NOT run results): 573 → **640**
+  JVM; 50 → **55** instrumented. Expected run: 640 executed / 0 failures on the
   post-A-05 baseline of 573 executed / 0 failures — to be confirmed by the owner.
+- **What those 3 failures changed, in this phase's own design:**
+  1. the microphone tap no longer dismisses an open question — dismissing it made
+     the prompt's own "Say 1 to 2, or the app's name" impossible to obey, since
+     saying an answer requires opening the microphone (it now behaves like the V1.4
+     consent gate: the tap starts listening, the transcript resolves or supersedes);
+  2. two test fixtures now use only the questions the matcher can actually produce —
+     a label equal to the spoken words would have been launched by the exact tier and
+     never asked about, so asserting "a partial label is not an answer" against such
+     a fixture tested an impossible state (the replacement pins that impossibility).
+  Both are **pending owner run**.
 - **Owner verification:** PENDING. Run `:app:testDebugUnitTest --rerun-tasks`,
   `:app:connectedDebugAndroidTest`, `:app:assembleDebug` and `:app:lintDebug`, record
   the executed counts from the JUnit XML here, and only then drop the

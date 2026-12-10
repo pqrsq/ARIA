@@ -160,7 +160,7 @@ There are **40 action/query command variants plus the two deliberate parser outc
 | 14 | `OpenMaps` | “open maps” | `Opening your map app.` | A map-app hand-off, not proof the map rendered. |
 | 15 | `SearchLocation(query)` | “find cafes” | `Opening a map search for "{query}".` | A `geo:` hand-off; ARIA does not perform or verify the search. |
 | 16 | `NavigateTo(destination)` | “navigate to Milan” | `Opening navigation to {destination} in your map app.` | A navigation-intent hand-off; routing is controlled by the receiving app. |
-| 17 | `OpenApp(appName)` | “open Chrome” | One match: `Opening {matchedAppLabel}.` Several matches (a non-exact name matching 2+ installed apps): `Several apps match "{appName}"[ and N more]. Say 1 to {count}, or the app's name.` then, after a choice, `Opening {chosenLabel}.` No launchable match: `Could not find an app named "{appName}".` | An EXACT label launches directly. A non-exact name with exactly one candidate also launches directly. A non-exact name with **two or more** candidates launches nothing and asks — up to 3 numbered options are offered, the rest are counted, and the answer is a number, a spoken ordinal, or an exact label. Choosing cancels on anything else, a 20-second timeout, backgrounding, muting, a superseding command or a speech failure: one truthful `REJECTED` row, nothing opened. ARIA never guesses a different app. |
+| 17 | `OpenApp(appName)` | “open Chrome” | One match: `Opening {matchedAppLabel}.` Several matches (a non-exact name matching 2+ installed apps): `Several apps match "{appName}"[ and N more]. Say 1 to {count}, or the app's name.` then, after a choice, `Opening {chosenLabel}.` No launchable match: `Could not find an app named "{appName}".` | An EXACT label launches directly. A non-exact name with exactly one candidate also launches directly. A non-exact name with **two or more** candidates launches nothing and asks — up to 3 numbered options are offered, the rest are counted, and the answer is a number, a spoken ordinal, or an exact label. Anything else — a partial label, a bare “yes”, an unrelated sentence — cancels: so do the 20-second timeout, backgrounding, muting, a superseding command and a speech failure, each with one truthful `REJECTED` row and nothing opened. Answering out loud means tapping the microphone first, which leaves the question open. ARIA never guesses a different app. |
 
 ### 18–21 · Open system screens
 
@@ -311,13 +311,13 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 | Source set | `@Test` annotations | Main coverage |
 |---|---:|---|
-| `app/src/test` (JVM) | **639** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, and deterministic concurrency/regression cases. |
+| `app/src/test` (JVM) | **640** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, and deterministic concurrency/regression cases. |
 | `app/src/androidTest` (instrumented) | **55** | Compose screens/debug input/status cards, the A-09 choice card, history and notes file adapters, and Android launcher behavior. |
-| **Total source annotations** | **694** | Source inventory only; not a test-run result. |
+| **Total source annotations** | **695** | Source inventory only; not a test-run result. |
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
-### JVM source inventory (639 annotations)
+### JVM source inventory (640 annotations)
 
 | Source file under `app/src/test/java/com/example/aria/` | `@Test` |
 |---|---:|
@@ -346,7 +346,7 @@ The exact file-level inventory is included so these counts can be checked agains
 | `command/Phase3ParserDecisionTest.kt` | 10 |
 | `command/RuleBasedCommandParserTest.kt` | 84 |
 | `history/HistoryCapTest.kt` | 8 |
-| `ui/AppChoiceAnswersTest.kt` | 14 |
+| `ui/AppChoiceAnswersTest.kt` | 15 |
 | `ui/AssistantUiStateTest.kt` | 6 |
 | `ui/AssistantViewModelAppChoiceTest.kt` | 24 |
 | `ui/AssistantViewModelAssuranceTest.kt` | 10 |

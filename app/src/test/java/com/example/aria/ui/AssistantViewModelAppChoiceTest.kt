@@ -57,10 +57,20 @@ class AssistantViewModelAppChoiceTest {
     private val executor = FakeActionExecutor()
     private val parser: CommandParser = RuleBasedCommandParser()
 
+    /**
+     * The options an ambiguous "open chrome" can ACTUALLY produce.
+     *
+     * WHY THERE IS NO PLAIN "Chrome" HERE: if a bare "Chrome" were installed, an
+     * exact label would exist and the handler would launch it without asking — the
+     * question only opens when the spoken words are inexact for every candidate. A
+     * fixture containing "Chrome" would therefore describe a state the real
+     * pipeline cannot reach, and asserting "a partial label is not an answer"
+     * against it would (rightly) fail: "chrome" IS that label.
+     */
     private val options = listOf(
-        AppChoice("com.android.chrome", "Chrome"),
         AppChoice("com.chrome.beta", "Chrome Beta"),
-        AppChoice("com.chrome.dev", "Chrome Dev")
+        AppChoice("com.chrome.dev", "Chrome Dev"),
+        AppChoice("com.chrome.canary", "Chrome Canary")
     )
 
     /** The ambiguous outcome the real handler would produce for "open chrome". */
@@ -141,6 +151,10 @@ class AssistantViewModelAppChoiceTest {
         // The prompt is spoken when the engine can speak; with the engine muted the
         // card is the ONLY place the options exist, so it must still open and must
         // still be a visible result.
+        //
+        // NOTE THE ORDER: muted BEFORE the question opens. Muting *while* a prompt
+        // is live is a different exit and closes the question on purpose (see the
+        // next test), so muting first is what isolates the rendering question.
         val vm = viewModel()
         vm.onTtsEnabledChanged(false)
         vm.openQuestion()
@@ -180,7 +194,9 @@ class AssistantViewModelAppChoiceTest {
 
         assertEquals(listOf(options[1]), executor.chosen)
         assertEquals(AssistantStatus.HANDED_OFF, vm.uiState.value.status)
-        assertEquals("Opening Chrome Beta.", vm.uiState.value.message)
+        // "2" is Chrome Dev in this fixture (Beta, Dev, Canary) — the digits on the
+        // card and the words the user says must point at the same option.
+        assertEquals("Opening Chrome Dev.", vm.uiState.value.message)
         assertEquals(AssistantStatus.HANDED_OFF, vm.uiState.value.history.single().status)
         assertNull("the question is consumed", vm.uiState.value.pendingAppChoice)
     }
@@ -192,7 +208,7 @@ class AssistantViewModelAppChoiceTest {
 
         vm.onSubmitTextInput("Chrome Dev")
 
-        assertEquals(listOf(options[2]), executor.chosen)
+        assertEquals(listOf(options[1]), executor.chosen)
         assertEquals(AssistantStatus.HANDED_OFF, vm.uiState.value.status)
     }
 
@@ -204,7 +220,7 @@ class AssistantViewModelAppChoiceTest {
         vm.onAppChoiceSelected(0)
 
         assertEquals(listOf(options[0]), executor.chosen)
-        assertEquals("Opening Chrome.", vm.uiState.value.message)
+        assertEquals("Opening Chrome Beta.", vm.uiState.value.message)
     }
 
     @Test
@@ -245,10 +261,16 @@ class AssistantViewModelAppChoiceTest {
         val vm = viewModel()
         vm.openQuestion()
 
-        // "chrome" was the ambiguous words in the first place. Accepting it here
-        // would answer the question with the question.
+        // "chrome" was the ambiguous words in the first place. Accepting it would
+        // answer the question with the question, so it supersedes the question
+        // instead. The tap in front of it is what a spoken answer looks like and
+        // must NOT be what resolves the question — otherwise this test would pass
+        // for the wrong reason (the tap cancelling, not the words).
+        vm.onMicrophoneTapped()
+        assertNotNull("the tap alone must not close the question", vm.uiState.value.pendingAppChoice)
+
         executor.result = ExecutionResult.NotUnderstood(ActionMessages.NOT_UNDERSTOOD)
-        vm.onSubmitTextInput("chrome")
+        speech.emitSuccessfulSession("chrome")
 
         assertTrue("a partial label must not pick an app", executor.chosen.isEmpty())
         // The question leaves with its own truthful row, and the new utterance's
@@ -282,8 +304,10 @@ class AssistantViewModelAppChoiceTest {
         val vm = viewModel()
         vm.openQuestion()
         // The cancel word arrives by voice, through the same pipeline as the
-        // question itself — not through a typed shortcut.
+        // question itself: tap the microphone (which leaves the question open),
+        // then speak. This is the path the prompt advertises.
         vm.onMicrophoneTapped()
+        assertNotNull("the tap must not dismiss the question", vm.uiState.value.pendingAppChoice)
         speech.emitSuccessfulSession("never mind")
 
         assertTrue(executor.chosen.isEmpty())
@@ -362,19 +386,24 @@ class AssistantViewModelAppChoiceTest {
     }
 
     @Test
-    fun `tapping the microphone supersedes the question instead of leaving it armed`() = runTest(dispatcher) {
-        // Opening the microphone is a new interaction. The question must leave with
-        // its truthful row, or it would stay live behind a listening card — where
-        // the options may not even be visible — and a later "2" could launch an app.
+    fun `tapping the microphone keeps the question open so it can be answered out loud`() = runTest(dispatcher) {
+        // THE RULE THE PROMPT ITSELF STATES: "Say 1 to 2, or the app's name."
+        // Speaking an answer requires opening the microphone, so a tap must NOT
+        // dismiss the question — the first version of this phase did dismiss it, and
+        // that made the advertised way to answer impossible. Same as the V1.4
+        // consent gate, which also survives the tap.
         val vm = viewModel()
         vm.openQuestion()
 
         vm.onMicrophoneTapped()
 
-        assertNull(vm.uiState.value.pendingAppChoice)
-        assertEquals(AssistantStatus.REJECTED, vm.uiState.value.history.single().status)
         assertEquals(AssistantStatus.LISTENING, vm.uiState.value.status)
+        assertNotNull("the question must survive the tap", vm.uiState.value.pendingAppChoice)
+        assertEquals("no row is written for a tap that decided nothing", 0, vm.uiState.value.history.size)
         assertTrue(executor.chosen.isEmpty())
+        // And answering it out loud now works, which is the whole point.
+        speech.emitSuccessfulSession("2")
+        assertEquals(listOf(options[1]), executor.chosen)
     }
 
     @Test
@@ -387,6 +416,16 @@ class AssistantViewModelAppChoiceTest {
 
         assertTrue(executor.chosen.isEmpty())
         assertNull(vm.uiState.value.pendingAppChoice)
+        // The tap happened, so the question cannot vanish silently: its own
+        // "nothing was opened" row is written, and the error row lands on top.
+        val rows = vm.uiState.value.history
+        assertEquals(2, rows.size)
+        assertEquals(AssistantStatus.ERROR, rows.first().status)
+        assertEquals(AssistantStatus.REJECTED, rows.last().status)
+        assertTrue(
+            "the question's row says nothing was opened: $rows",
+            rows.last().message.contains("Nothing was opened")
+        )
     }
 
     // ── stale callbacks ───────────────────────────────────────────────────────
