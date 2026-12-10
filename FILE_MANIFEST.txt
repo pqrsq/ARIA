@@ -94,7 +94,7 @@ fa71a6950be8da0c  app/src/main/java/com/example/aria/permissions/AndroidRuntimeP
 2c46a7f240633657  app/src/main/java/com/example/aria/permissions/PolicyAccessChecker.kt
 7c8e59d278b87cfe  app/src/main/java/com/example/aria/permissions/RuntimePermissionChecker.kt
 125993589a319b6e  app/src/main/java/com/example/aria/permissions/WriteSettingsChecker.kt
-5dd3bf5cc5fd5a14  app/src/main/java/com/example/aria/ui/AppChoice.kt
+7906cee84e5f4e9a  app/src/main/java/com/example/aria/ui/AppChoice.kt
 e1b417237a680aaf  app/src/main/java/com/example/aria/ui/AssistantScreen.kt
 43520e1c9623c9b4  app/src/main/java/com/example/aria/ui/AssistantUiState.kt
 2997ab809a6319fd  app/src/main/java/com/example/aria/ui/AssistantViewModel.kt

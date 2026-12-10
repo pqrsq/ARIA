@@ -58,7 +58,7 @@ data class PendingAppChoice(
  *
  * ── WHAT COUNTS AS AN ANSWER ────────────────────────────────────────────────
  *  - a **number**: "1", "2", "3" (also "number 2", "option 2", "the second one";
- *    see [SPOKEN_ORDINALS]) — never more than the offered count,
+ *    see [ORDINALS]) — never more than the offered count,
  *  - the **exact label** of one offered app, case- and punctuation-insensitive.
  *
  * ── WHAT DOES NOT ───────────────────────────────────────────────────────────
