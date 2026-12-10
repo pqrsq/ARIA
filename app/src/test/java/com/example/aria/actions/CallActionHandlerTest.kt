@@ -152,7 +152,13 @@ class CallActionHandlerTest {
 
         val result = handler.dispatch(AssistantCommand.CallContact("Alex Rivera"))
 
-        assertEquals("call success wording", ExecutionResult.Success("Calling Alex Rivera."), result)
+        // PHASE A-05: the dial was handed to the system; the call itself is not
+        // observable, so the outcome is HANDED_OFF, not VERIFIED.
+        assertEquals(
+            "call success wording",
+            ExecutionResult.Success("Calling Alex Rivera.", Assurance.HANDED_OFF),
+            result
+        )
         assertEquals("one dial request", listOf(LaunchSpec.Call("+3902123456")), launcher.launched)
         assertEquals(
             "checks ran for the gate AND for the dispatch",

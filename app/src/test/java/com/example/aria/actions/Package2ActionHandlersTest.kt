@@ -22,8 +22,13 @@ class Package2ActionHandlersTest {
         val requestResult = TorchActionHandler(unverified).handle(AssistantCommand.SetTorch(false))
 
         assertEquals(listOf(false), unverified.requests)
+        // PHASE A-05: the sentence is unchanged, but the outcome is marked
+        // REQUESTED — Android accepted the call and no callback ever confirmed it.
         assertEquals(
-            ExecutionResult.Success(ActionMessages.flashlightRequest(false)),
+            ExecutionResult.Success(
+                ActionMessages.flashlightRequest(false),
+                Assurance.REQUESTED
+            ),
             requestResult
         )
     }
@@ -54,12 +59,19 @@ class Package2ActionHandlersTest {
             listOf(LaunchSpec.SetAlarm(7, 0), LaunchSpec.SetTimer(600)),
             launcher.launched
         )
+        // PHASE A-05: an accepted intent is a hand-off, not a set alarm.
         assertEquals(
-            ExecutionResult.Success("Setting an alarm for 7:00 in your clock app."),
+            ExecutionResult.Success(
+                "Setting an alarm for 7:00 in your clock app.",
+                Assurance.HANDED_OFF
+            ),
             alarm
         )
         assertEquals(
-            ExecutionResult.Success("Setting a timer for 10 minutes in your clock app."),
+            ExecutionResult.Success(
+                "Setting a timer for 10 minutes in your clock app.",
+                Assurance.HANDED_OFF
+            ),
             timer
         )
     }
@@ -90,16 +102,26 @@ class Package2ActionHandlersTest {
             ),
             launcher.launched
         )
+        // PHASE A-05: opening a panel is a hand-off; ARIA never toggles a radio.
         assertEquals(
-            ExecutionResult.Success(ActionMessages.connectivityHandoff("internet connectivity settings", "Wi-Fi")),
+            ExecutionResult.Success(
+                ActionMessages.connectivityHandoff("internet connectivity settings", "Wi-Fi"),
+                Assurance.HANDED_OFF
+            ),
             wifi
         )
         assertEquals(
-            ExecutionResult.Success(ActionMessages.connectivityHandoff("Bluetooth settings", "it")),
+            ExecutionResult.Success(
+                ActionMessages.connectivityHandoff("Bluetooth settings", "it"),
+                Assurance.HANDED_OFF
+            ),
             bluetooth
         )
         assertEquals(
-            ExecutionResult.Success(ActionMessages.connectivityHandoff("location settings", "it")),
+            ExecutionResult.Success(
+                ActionMessages.connectivityHandoff("location settings", "it"),
+                Assurance.HANDED_OFF
+            ),
             location
         )
         listOf(wifi, bluetooth, location).forEach { result ->

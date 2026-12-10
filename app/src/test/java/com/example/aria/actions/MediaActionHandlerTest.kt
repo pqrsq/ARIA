@@ -27,7 +27,11 @@ class MediaActionHandlerTest {
         val result = handler.handle(AssistantCommand.PauseMusic)
 
         assertEquals(listOf(MediaKey.PAUSE), keys.presses)
-        assertEquals(ExecutionResult.Success("Sent a pause request to the media app."), result)
+        // PHASE A-05: a dispatched key is a hand-off.
+        assertEquals(
+            ExecutionResult.Success("Sent a pause request to the media app.", Assurance.HANDED_OFF),
+            result
+        )
     }
 
     @Test
@@ -35,7 +39,10 @@ class MediaActionHandlerTest {
         val result = handler.handle(AssistantCommand.ResumeMusic)
 
         assertEquals(listOf(MediaKey.PLAY), keys.presses)
-        assertEquals(ExecutionResult.Success("Sent a play request to the media app."), result)
+        assertEquals(
+            ExecutionResult.Success("Sent a play request to the media app.", Assurance.HANDED_OFF),
+            result
+        )
     }
 
     @Test
@@ -44,7 +51,10 @@ class MediaActionHandlerTest {
 
         assertEquals(listOf(MediaKey.NEXT, MediaKey.PLAY), keys.presses)
         assertEquals(
-            ExecutionResult.Success("Sent next-track and play requests to the media app."),
+            ExecutionResult.Success(
+                "Sent next-track and play requests to the media app.",
+                Assurance.HANDED_OFF
+            ),
             result
         )
     }
@@ -55,7 +65,10 @@ class MediaActionHandlerTest {
 
         assertEquals(listOf(MediaKey.PREVIOUS, MediaKey.PLAY), keys.presses)
         assertEquals(
-            ExecutionResult.Success("Sent previous-track and play requests to the media app."),
+            ExecutionResult.Success(
+                "Sent previous-track and play requests to the media app.",
+                Assurance.HANDED_OFF
+            ),
             result
         )
     }
@@ -113,7 +126,7 @@ class MediaActionHandlerTest {
             launcher.launched
         )
         assertEquals(
-            ExecutionResult.Success("Asked your music app to play jazz."),
+            ExecutionResult.Success("Asked your music app to play jazz.", Assurance.HANDED_OFF),
             result
         )
         assertFalse("Must not claim verified playback", result.message.startsWith("Playing"))
@@ -126,7 +139,10 @@ class MediaActionHandlerTest {
 
         assertEquals(listOf(MediaKey.PLAY), keys.presses)
         assertTrue(launcher.launched.isEmpty())
-        assertEquals(ExecutionResult.Success("Sent a play request to the media app."), result)
+        assertEquals(
+            ExecutionResult.Success("Sent a play request to the media app.", Assurance.HANDED_OFF),
+            result
+        )
     }
 
     @Test
@@ -142,7 +158,10 @@ class MediaActionHandlerTest {
             listOf(LaunchSpec.MediaPlayFromSearch("jazz"), LaunchSpec.MusicApp("jazz")),
             missingSearch.launched
         )
-        assertEquals(ExecutionResult.Success("Opening your music app."), result)
+        assertEquals(
+            ExecutionResult.Success("Opening your music app.", Assurance.HANDED_OFF),
+            result
+        )
         assertTrue(keys.presses.isEmpty())
     }
 

@@ -136,7 +136,9 @@ class SmsActionHandlerTest {
 
         assertEquals(
             "SMS success wording",
-            ExecutionResult.Success("Sent your message to Sam Lee."),
+            // PHASE A-05: dispatch is a hand-off to SmsManager; delivery is not
+            // observable through this port.
+            ExecutionResult.Success("Sent your message to Sam Lee.", Assurance.HANDED_OFF),
             result
         )
         assertEquals(

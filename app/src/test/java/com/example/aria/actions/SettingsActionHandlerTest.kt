@@ -26,7 +26,10 @@ class SettingsActionHandlerTest {
             listOf(LaunchSpec.SettingsScreen("android.settings.SETTINGS")),
             launcher.launched
         )
-        assertEquals(ExecutionResult.Success("Opening settings."), result)
+        assertEquals(
+            ExecutionResult.Success("Opening settings.", Assurance.HANDED_OFF),
+            result
+        )
     }
 
     @Test
