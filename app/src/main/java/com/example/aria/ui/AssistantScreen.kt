@@ -115,6 +115,9 @@ fun AssistantScreen(
     AssistantContent(
         state = state,
         onMicrophoneTapped = viewModel::onMicrophoneTapped,
+        // V1.4: the two explicit answers to a pending call/SMS confirmation.
+        onConfirm = viewModel::onConfirmationConfirmed,
+        onCancel = viewModel::onConfirmationCancelled,
         onOpenAppSettings = { context.startActivity(appDetailsIntent(context)) },
         onOpenPermissionSettings = {
             // Explicit user tap, never automatic (Phase 6.5, D2). Some devices
@@ -162,6 +165,9 @@ private fun AssistantContent(
     onClearHistory: () -> Unit,
     onTtsEnabledChanged: (Boolean) -> Unit,
     onSubmitText: (String) -> Unit = {},
+    // V1.4: the confirmation gate's Confirm/Cancel; no-ops when no gate is open.
+    onConfirm: () -> Unit = {},
+    onCancel: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showSettings by remember { mutableStateOf(false) }
@@ -267,7 +273,9 @@ private fun AssistantContent(
                     StatusCard(
                         state = state,
                         modifier = Modifier.fillMaxWidth(),
-                        onOpenSettings = onOpenPermissionSettings
+                        onOpenSettings = onOpenPermissionSettings,
+                        onConfirm = onConfirm,
+                        onCancel = onCancel
                     )
 
                     // Only a permanently blocked permission needs the detour

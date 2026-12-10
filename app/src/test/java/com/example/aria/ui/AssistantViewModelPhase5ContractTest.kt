@@ -1304,5 +1304,16 @@ class AssistantViewModelPhase5ContractTest {
             results += result
             return result
         }
+
+        // V1.4: the consented half of the call/SMS gate. The contract matrix
+        // never scripts a NeedsConfirmation result, so this branch is only here
+        // for interface completeness — but it records like execute does, so a
+        // future matrix case that gates would still be observable.
+        override suspend fun executeConfirmed(command: AssistantCommand): ExecutionResult {
+            commands += command
+            val result = delegate.executeConfirmed(command)
+            results += result
+            return result
+        }
     }
 }

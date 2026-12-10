@@ -185,6 +185,30 @@ object ActionMessages {
 
     fun smsSendFailed(name: String): String = "Could not send your message to $name."
 
+    // ── V1.4 — call/SMS confirmation gate ────────────────────────────────────
+
+    /** Prompt shown AND spoken when a call is resolved but not yet consented to. */
+    fun callConfirmationPrompt(name: String, number: String): String =
+        "Call $name at $number? Say yes to confirm or no to cancel."
+
+    /** Prompt for SMS: carries the EXACT text the user must approve. */
+    fun smsConfirmationPrompt(name: String, number: String, text: String): String =
+        "Send \u201C$text\u201D to $name at $number? Say yes to confirm or no to cancel."
+
+    /** User (button or voice) cancelled a call gate. Nothing was dialed. */
+    fun callCancelled(name: String): String = "Cancelled the call to $name. Nothing was dialed."
+
+    /** User (button or voice) cancelled an SMS gate. Nothing was sent. */
+    fun smsCancelled(name: String): String = "Cancelled the message to $name. Nothing was sent."
+
+    /** The 20-second window elapsed on a call gate. Nothing was dialed. */
+    fun callConfirmationTimedOut(name: String): String =
+        "Timed out waiting to confirm the call to $name. Nothing was dialed."
+
+    /** The 20-second window elapsed on an SMS gate. Nothing was sent. */
+    fun smsConfirmationTimedOut(name: String): String =
+        "Timed out waiting to confirm the message to $name. Nothing was sent."
+
     private fun timeoutLabel(timeoutMillis: Int): String = when {
         timeoutMillis % 3_600_000 == 0 -> {
             val hours = timeoutMillis / 3_600_000

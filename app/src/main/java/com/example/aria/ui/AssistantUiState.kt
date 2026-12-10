@@ -48,6 +48,18 @@ enum class AssistantStatus {
     REJECTED,
 
     /**
+     * V1.4: a call/SMS is resolved and waiting for explicit consent.
+     *
+     * WHY A DISTINCT STATE: nothing has happened yet — the contact is resolved
+     * and shown, but no call was placed and no message was sent. Painting this
+     * as SUCCESS would lie, as PROCESSING would (nothing is running), and as
+     * SPEAKING would (the prompt may be audible, but the state is the gate, not
+     * the audio). The card renders [pendingConfirmation] with Confirm/Cancel
+     * buttons while this is the status; every exit is explicit.
+     */
+    CONFIRMING,
+
+    /**
      * PHASE 3: ARIA is talking back. A distinct state (not a flag on SUCCESS)
      * because the screen must be able to show "speaking" while the result card
      * still shows what was said — one immutable state, no contradictions.
@@ -190,6 +202,17 @@ data class AssistantUiState(
     val pendingCommand: AssistantCommand? = null,
     /** PHASE 6.5 (D2): the transcript that produced [pendingCommand]. */
     val pendingRawSpeech: String? = null,
+    /**
+     * V1.4 — the call/SMS confirmation gate, when one is open.
+     *
+     * Null unless [status] is [AssistantStatus.CONFIRMING]. While non-null the
+     * card shows the resolved name + number (and the exact SMS text) with
+     * Confirm/Cancel buttons; dispatch can only happen by consuming this value
+     * through the ViewModel. Cleared — each time with one truthful REJECTED
+     * history row — by cancel, timeout, ON_STOP, a superseding command, or a
+     * speech failure; never silently.
+     */
+    val pendingConfirmation: PendingConfirmation? = null,
     /**
      * PHASE P1.6 — which input produced the CURRENT result card.
      *

@@ -19,6 +19,20 @@ class FakeActionExecutor(
     /** Every command the ViewModel asked to execute, in order. */
     val executed: MutableList<AssistantCommand> = mutableListOf()
 
+    /**
+     * V1.4 — every consented dispatch, in order. The count is what proves
+     * "exactly once after consent": a double tap or a racing voice answer
+     * would show up here as a second entry.
+     */
+    val confirmedExecuted: MutableList<AssistantCommand> = mutableListOf()
+
+    /**
+     * V1.4 — what [executeConfirmed] returns; falls back to [result] when a
+     * test does not script it separately (so non-gate tests keep working with
+     * one scripted outcome).
+     */
+    var confirmedResult: ExecutionResult? = null
+
     /** Set to make [execute] throw, for the boundary tests. */
     var throwing: RuntimeException? = null
 
@@ -32,5 +46,11 @@ class FakeActionExecutor(
             return ExecutionResult.Rejected(RejectionMessages.forReason(command.reason))
         }
         return result
+    }
+
+    override suspend fun executeConfirmed(command: AssistantCommand): ExecutionResult {
+        confirmedExecuted += command
+        throwing?.let { throw it }
+        return confirmedResult ?: result
     }
 }

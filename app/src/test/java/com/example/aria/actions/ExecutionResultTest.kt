@@ -98,10 +98,33 @@ class ExecutionResultTest {
             ExecutionResult.Failure("failed"),
             ExecutionResult.NotUnderstood(ActionMessages.NOT_UNDERSTOOD),
             ExecutionResult.RequiresPermission(ActionMessages.DO_NOT_DISTURB_REQUIRED, null),
-            ExecutionResult.NotSupported(ActionMessages.NO_MAP_APP)
+            ExecutionResult.NotSupported(ActionMessages.NO_MAP_APP),
+            ExecutionResult.Rejected(ActionMessages.ONE_COMMAND_AT_A_TIME),
+            ExecutionResult.NeedsConfirmation(
+                ActionMessages.callConfirmationPrompt("Alex", "5550100"),
+                contactName = "Alex",
+                phoneNumber = "5550100",
+                smsText = null
+            )
         )
 
         results.forEach { assertTrue("Blank message on $it", it.message.isNotBlank()) }
+    }
+
+    @Test
+    fun `a gate result is never a success and never invents a dispatch`() {
+        // V1.4: NeedsConfirmation means "nothing was done yet" — if it ever
+        // reported isSuccess, the ViewModel could celebrate an unconsented call.
+        val gate = ExecutionResult.NeedsConfirmation(
+            message = ActionMessages.smsConfirmationPrompt("Alex", "5550100", "hi"),
+            contactName = "Alex",
+            phoneNumber = "5550100",
+            smsText = "hi"
+        )
+
+        assertFalse(gate.isSuccess)
+        assertEquals("hi", gate.smsText)
+        assertEquals("5550100", gate.phoneNumber)
     }
 
     @Test

@@ -26,4 +26,17 @@ interface ActionExecutor {
 
     /** Executes [command] and reports honestly what happened. */
     suspend fun execute(command: AssistantCommand): ExecutionResult
+
+    /**
+     * V1.4 — dispatches a call/SMS command AFTER the user explicitly consented
+     * to the confirmation gate that [execute] opened.
+     *
+     * The handler re-runs its permission and ambiguity checks here (fail-closed:
+     * a grant revoked between gate and consent must block the dispatch), then
+     * performs the action exactly once. For any non-gated command this behaves
+     * like [execute]. The ViewModel calls this only while consuming a pending
+     * gate, and consumes the gate BEFORE calling, so a double tap or a racing
+     * voice answer can never dispatch twice.
+     */
+    suspend fun executeConfirmed(command: AssistantCommand): ExecutionResult
 }

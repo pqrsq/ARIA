@@ -41,7 +41,14 @@ fun StatusCard(
      * permission-blocked result. The SCREEN performs the launch (it owns the
      * Activity context); this card only reports the tap.
      */
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    /**
+     * V1.4 — the confirmation gate's explicit consent/refusal. Only rendered
+     * (and only wired to meaning) while [AssistantUiState.pendingConfirmation]
+     * is non-null; with no gate pending these are never shown.
+     */
+    onConfirm: () -> Unit = {},
+    onCancel: () -> Unit = {}
 ) {
     val accent = state.status.accentColor()
 
@@ -93,6 +100,45 @@ fun StatusCard(
             )
         }
 
+        // V1.4 — the confirmation gate. Shows the resolved contact and, for SMS,
+        // the EXACT text to be sent, plus the two explicit answers. Rendered
+        // whenever a gate is pending, whatever the status label says, so the
+        // buttons survive a transient listening/error card layered on top.
+        state.pendingConfirmation?.let { pending ->
+            LabelledValue(
+                label = stringResource(R.string.label_contact),
+                value = "${pending.contactName} · ${pending.phoneNumber}"
+            )
+            pending.smsText?.let { smsText ->
+                LabelledValue(
+                    label = stringResource(R.string.label_message),
+                    value = smsText
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextButton(
+                    onClick = onConfirm,
+                    modifier = Modifier.testTag(CONFIRM_BUTTON_TAG)
+                ) {
+                    Text(
+                        text = stringResource(R.string.confirmation_confirm),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AriaColors.Accent
+                    )
+                }
+                TextButton(
+                    onClick = onCancel,
+                    modifier = Modifier.testTag(CANCEL_BUTTON_TAG)
+                ) {
+                    Text(
+                        text = stringResource(R.string.confirmation_cancel),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AriaColors.TextSecondary
+                    )
+                }
+            }
+        }
+
         // PHASE 3: what ARIA said out loud. Rendered as text as well, so a muted
         // or unavailable engine still leaves the user with the full reply.
         state.spokenReply?.let { reply ->
@@ -137,6 +183,10 @@ fun StatusCard(
 
 /** Test tag for the permission button, so UI tests do not match on wording. */
 const val SETTINGS_BUTTON_TAG: String = "pending_settings_button"
+
+/** V1.4 test tags for the confirmation gate's two explicit answers. */
+const val CONFIRM_BUTTON_TAG: String = "confirmation_confirm_button"
+const val CANCEL_BUTTON_TAG: String = "confirmation_cancel_button"
 
 @Composable
 private fun LabelledValue(label: String, value: String) {
@@ -214,6 +264,8 @@ private fun AssistantStatus.displayLabel(): String = when (this) {
     AssistantStatus.ERROR -> "FAILED"
     AssistantStatus.SPEAKING -> "SPEAKING"
     AssistantStatus.REJECTED -> "NOT DONE"
+    // V1.4: the gate is asking a question; the label must say so.
+    AssistantStatus.CONFIRMING -> "CONFIRMING"
 }
 
 internal fun AssistantStatus.accentColor(): Color = when (this) {
@@ -226,4 +278,6 @@ internal fun AssistantStatus.accentColor(): Color = when (this) {
     AssistantStatus.SPEAKING -> AriaColors.Accent
     // PHASE 6.5: a deliberate refusal is neutral — neither green nor red.
     AssistantStatus.REJECTED -> AriaColors.TextSecondary
+    // V1.4: waiting on the user, not on the device — brand accent, no red/green.
+    AssistantStatus.CONFIRMING -> AriaColors.Accent
 }
