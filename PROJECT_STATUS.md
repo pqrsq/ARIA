@@ -58,6 +58,44 @@ not results.
 - **Source-level test counts** (`grep -c "@Test"`): **640** JVM, **55** instrumented
   (695 total). Run results are the table above, which is a different thing.
 
+## PHASE A-11 — barge in when listening begins (NOT a release)
+
+**Verification: PENDING — owner run.** Authored in an environment with no JDK, Android
+SDK or Gradle. Nothing below is a build, lint or test result.
+
+- **PR:** the PR that carries this section (base `origin/master` =
+  `e23820c61173b4f6a45fe4d11ffd78b3f5efd72f`, the merge of PR #55). The head is read
+  from the PR rather than frozen here.
+- **Scope:** TTS was silenced only inside `runCommand`, i.e. after a final transcript,
+  so the user spoke a whole sentence over ARIA's previous reply. The stop now happens
+  at listening start (`startListening()`), before the recogniser opens. Order is
+  permission → stop → publish LISTENING → start recogniser. No second stop mechanism:
+  the existing `stopCurrentUtterance()` is reused, and it is idempotent, so the voice
+  path stops a playing reply exactly once.
+- **Why the stop is not in `onMicrophoneTapped`:** a tap that hits the permission
+  dialog listens to nothing, and silencing the reply there would be a lie by omission.
+  `startListening()` has two callers and both mean a session will genuinely open.
+- **Gate safety:** `stopCurrentUtterance()` touches the utterance ids only. A pending
+  call/SMS confirmation and a pending A-09 app question keep their object, their id
+  and their armed timeout job, so both stay answerable by voice after the tap — which
+  is the only reason voice consent is reachable at all.
+- **Stale callbacks:** the id-less contract was NOT tightened. A-11 relies on ordering
+  instead — ids detached before the LISTENING card is published — so a late
+  `SpeakFinished` cannot settle the new card. Id-bearing events from the stopped
+  utterance fail both existing predicates and are ignored.
+- **Not changed:** parser grammar, handlers, assurance levels, gate/choice semantics,
+  duplicate-suppression window, history persistence, permission flows, typed-input
+  behaviour, dependencies, version metadata (still 6 / 1.5.0), `applicationId`.
+- **Tests (source counts, not run results):** +18 JVM in
+  `ui/AssistantViewModelBargeInTest`, +1 instrumented in `ui/AssistantScreenTest`.
+  Expected run: **658 JVM / 56 instrumented** against the V1.5 baseline of 640 / 55.
+- **Documented in** `docs/PHASE-A11-BARGE-IN.md`, including the ordering, the gate
+  argument, the stale-callback contract, the test matrix and the A56/A51 device script.
+- **What this does NOT establish:** that removing overlapping speech improves
+  recognition on the A56. It removes one plausible cause; the device script asks for
+  the same utterances the earlier failure reports used so the answer can be compared.
+  A null result is a result.
+
 ## PHASE A-09 — ambiguous installed-app names (NOT a release)
 
 **Verification: COMPLETE — owner, 2026-12-11, Samsung SM-A566B / Android 17.**

@@ -5,8 +5,8 @@ This file does not list itself (its own hash would change once written).
 d2d493639a7513c1  .gitignore
 50283f80ef630118  .kotlin/errors/errors-1795606489469.log
 e83ec606917052b1  LICENSE
-fcee97ec6c437250  PROJECT_STATUS.md
-a45cecbd3d6c68cf  README.md
+4caf3cc9b7ecb00a  PROJECT_STATUS.md
+a31e91aa7d285e2b  README.md
 be7f58b2fd614a80  app/build.gradle.kts
 fc976f80435446d7  app/proguard-rules.pro
 1086274509b9267f  app/release/app-release.apk
@@ -15,7 +15,7 @@ fa7448eefd024d9e  app/release/baselineProfiles/0/app-release.dm
 202abdedf259ba78  app/release/output-metadata.json
 801907a114963403  app/src/androidTest/java/com/example/aria/AndroidLauncherInstrumentedTest.kt
 cfce7a2fd85aa87f  app/src/androidTest/java/com/example/aria/AppChoiceCardTest.kt
-5f03afd814e07d39  app/src/androidTest/java/com/example/aria/AssistantScreenTest.kt
+d81b28b82e7b0245  app/src/androidTest/java/com/example/aria/AssistantScreenTest.kt
 e8e485d4fa323242  app/src/androidTest/java/com/example/aria/DebugTextInputTest.kt
 afa226ed0d2a480d  app/src/androidTest/java/com/example/aria/HistoryStoreInstrumentedTest.kt
 ea3a13f7cf99adc4  app/src/androidTest/java/com/example/aria/NoteStoreInstrumentedTest.kt
@@ -97,7 +97,7 @@ fa71a6950be8da0c  app/src/main/java/com/example/aria/permissions/AndroidRuntimeP
 5d934b753b83d9c9  app/src/main/java/com/example/aria/ui/AppChoice.kt
 e1b417237a680aaf  app/src/main/java/com/example/aria/ui/AssistantScreen.kt
 43520e1c9623c9b4  app/src/main/java/com/example/aria/ui/AssistantUiState.kt
-89fdee46e37275ed  app/src/main/java/com/example/aria/ui/AssistantViewModel.kt
+dba70275bc094dc5  app/src/main/java/com/example/aria/ui/AssistantViewModel.kt
 a526ba7506c42c64  app/src/main/java/com/example/aria/ui/ConfirmationGate.kt
 7892cb44b9b6b4c6  app/src/main/java/com/example/aria/ui/MicrophonePermissionController.kt
 d4594e76babfc1d3  app/src/main/java/com/example/aria/ui/ViewModelFactory.kt
@@ -164,6 +164,7 @@ dc1fb1d24954d4b8  app/src/test/java/com/example/aria/notes/FakeNoteStore.kt
 7b295ee9e2693315  app/src/test/java/com/example/aria/ui/AssistantUiStateTest.kt
 22f204b35402842b  app/src/test/java/com/example/aria/ui/AssistantViewModelAppChoiceTest.kt
 e129a7268cdd3720  app/src/test/java/com/example/aria/ui/AssistantViewModelAssuranceTest.kt
+49c8ba99c1d5f697  app/src/test/java/com/example/aria/ui/AssistantViewModelBargeInTest.kt
 35b9ad7222b6a648  app/src/test/java/com/example/aria/ui/AssistantViewModelConfirmationGateTest.kt
 2628c681660c14b8  app/src/test/java/com/example/aria/ui/AssistantViewModelHistoryTest.kt
 1741fc309645648f  app/src/test/java/com/example/aria/ui/AssistantViewModelPhase5ContractTest.kt
@@ -171,8 +172,8 @@ e129a7268cdd3720  app/src/test/java/com/example/aria/ui/AssistantViewModelAssura
 f3d2a2a782bdeb2d  app/src/test/java/com/example/aria/ui/AssistantViewModelTest.kt
 578c5dfc2b53bed7  app/src/test/java/com/example/aria/ui/AssistantViewModelTextInputTest.kt
 28c01b4f7381932a  app/src/test/java/com/example/aria/ui/components/StatusCardStyleTest.kt
-274e40d111385d3e  app/src/test/java/com/example/aria/voice/FakeSpeechRecognizerManager.kt
-3b46d65b01bd9638  app/src/test/java/com/example/aria/voice/FakeTextToSpeechManager.kt
+89caa72341d6c311  app/src/test/java/com/example/aria/voice/FakeSpeechRecognizerManager.kt
+b6e445a2de909e1e  app/src/test/java/com/example/aria/voice/FakeTextToSpeechManager.kt
 bf98d5cc2edfae9e  app/src/test/java/com/example/aria/voice/ReusableRecognizerSlotTest.kt
 85de78e826513d59  app/src/test/java/com/example/aria/voice/SessionSpeechEventStreamTest.kt
 8306abd5ecbd66f3  app/src/test/java/com/example/aria/voice/SpeechMessagesTest.kt
@@ -214,7 +215,7 @@ c6a6ff1ae8db682f  docs/PHASE5.md
 08c9ee620b134ac4  docs/PHASE6-fixes.md
 d6a5b8bece645f2c  docs/PHASE6.5.md
 7000d32198f950c7  docs/PHASE6.md
-c6c116b7f316fd6b  docs/PROJECT_GUIDE.md
+e186cbf3e4b1a79e  docs/PROJECT_GUIDE.md
 20d8449d28f7f280  docs/SPEECH-LIFECYCLE.md
 a4dd6e8e53cc82cc  docs/TROUBLESHOOTING.md
 a7cfb67e75f5b688  docs/screenshots/Failure.jpg
