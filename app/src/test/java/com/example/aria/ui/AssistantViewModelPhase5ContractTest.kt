@@ -67,6 +67,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -146,7 +147,14 @@ class AssistantViewModelPhase5ContractTest {
         val pendingSettingsAction: String? = null,
         val launchOutcomes: List<LaunchOutcome> = emptyList(),
         val noteEntries: List<NoteEntry> = emptyList(),
-        val contactMatches: List<ContactMatch> = emptyList()
+        val contactMatches: List<ContactMatch> = emptyList(),
+        /**
+         * V1.4 — non-null for a gated row (call/SMS): the exact
+         * [ExecutionResult.NeedsConfirmation] `execute` must return BEFORE the
+         * fixture consents. The row's [result] stays the consented outcome, so
+         * the shared assertions below still pin the dispatched half unchanged.
+         */
+        val gate: ExecutionResult.NeedsConfirmation? = null
     )
 
     private data class Fixture(
@@ -315,7 +323,7 @@ class AssistantViewModelPhase5ContractTest {
             )
         ),
         MatrixCase(
-            name = "call resolves one contact and dispatches the dial intent",
+            name = "call resolves one contact, gates, then dispatches the dial intent on consent",
             input = "call Alex",
             command = AssistantCommand.CallContact("Alex"),
             parserMode = ParserMode.RULE_BASED,
@@ -324,10 +332,16 @@ class AssistantViewModelPhase5ContractTest {
             commandType = "CALL_CONTACT",
             handler = "CallActionHandler",
             deviceEffect = ExpectedDeviceEffect.CALL_CONTACT,
-            contactMatches = listOf(ContactMatch("Alex", "5550100"))
+            contactMatches = listOf(ContactMatch("Alex", "5550100")),
+            gate = ExecutionResult.NeedsConfirmation(
+                message = ActionMessages.callConfirmationPrompt("Alex", "5550100"),
+                contactName = "Alex",
+                phoneNumber = "5550100",
+                smsText = null
+            )
         ),
         MatrixCase(
-            name = "SMS dispatch uses the message and selected contact",
+            name = "SMS resolves one contact, gates, then dispatches on consent",
             input = "text Alex Hello there.",
             command = AssistantCommand.SendMessage("Alex", "Hello there."),
             parserMode = ParserMode.RULE_BASED,
@@ -336,7 +350,13 @@ class AssistantViewModelPhase5ContractTest {
             commandType = "SEND_MESSAGE",
             handler = "SmsActionHandler",
             deviceEffect = ExpectedDeviceEffect.SEND_MESSAGE,
-            contactMatches = listOf(ContactMatch("Alex", "5550100"))
+            contactMatches = listOf(ContactMatch("Alex", "5550100")),
+            gate = ExecutionResult.NeedsConfirmation(
+                message = ActionMessages.smsConfirmationPrompt("Alex", "5550100", "Hello there."),
+                contactName = "Alex",
+                phoneNumber = "5550100",
+                smsText = "Hello there."
+            )
         ),
         // Owner-approved V1.2 Package 3 behavior supersedes V1.1's SUCCESS
         // mapping for new NotUnderstood results; the contract row pins TTS too.
@@ -630,6 +650,18 @@ class AssistantViewModelPhase5ContractTest {
 
                 fixture.submit(source, case.input)
 
+                // V1.4: a gated row (call/SMS) resolves in two phases, and the
+                // gate itself must be identical for voice and typed input —
+                // that is what this matrix exists to prove. Assert phase one
+                // (resolved, nothing dispatched, nothing recorded), then
+                // consent through the same entry point the Confirm button
+                // uses, so every shared assertion below pins the dispatched
+                // half exactly as before.
+                case.gate?.let { expectedGate ->
+                    assertGatePhase(expectedGate, case, source, fixture, context)
+                    fixture.viewModel.onConfirmationConfirmed()
+                }
+
                 if (case.status == AssistantStatus.NOT_UNDERSTOOD) {
                     // This matrix row pins the neutral result across an active
                     // TTS start, before the common SpeakFinished assertion below.
@@ -647,17 +679,19 @@ class AssistantViewModelPhase5ContractTest {
                 }
 
                 assertEquals(context, listOf(case.input), fixture.parser.inputs)
-                assertEquals(context, listOf(case.command), fixture.executor.commands)
-                assertEquals(context, listOf(case.result), fixture.executor.results)
+                // V1.4: a gated row executes once (the gate) and once more
+                // through the consented path; an ungated row executes once.
+                assertEquals(context, expectedCommands(case), fixture.executor.commands)
+                assertEquals(context, expectedResults(case), fixture.executor.results)
 
                 assertEquals(
                     "$context exact TTS text",
-                    listOf("I heard you.", case.result.message),
+                    expectedSpoken(case),
                     fixture.tts.spoken
                 )
                 assertEquals(
                     "$context TTS queue order",
-                    listOf(SpeakPriority.REPLACE, SpeakPriority.APPEND),
+                    expectedPriorities(case),
                     fixture.tts.priorities
                 )
 
@@ -714,6 +748,74 @@ class AssistantViewModelPhase5ContractTest {
             }
         }
     }
+
+    // ── V1.4 — the two-phase (gated) contract of a matrix row ───────────────
+
+    /**
+     * Phase one of a gated row: resolved, shown, and dispatching NOTHING.
+     *
+     * Pinned before the fixture consents, because the whole point of the matrix
+     * is that voice and typed input are identical — including the gate: same
+     * prompt, same resolved contact, same "no row yet", same untouched ports.
+     */
+    private fun assertGatePhase(
+        expectedGate: ExecutionResult.NeedsConfirmation,
+        case: MatrixCase,
+        source: InputSource,
+        fixture: Fixture,
+        context: String
+    ) {
+        val state = fixture.viewModel.uiState.value
+        val pending = state.pendingConfirmation
+        assertEquals("$context gate status", AssistantStatus.CONFIRMING, state.status)
+        assertEquals("$context gate prompt", expectedGate.message, state.message)
+        assertEquals("$context gate label", case.command.displayName, state.commandLabel)
+        assertNotNull("$context gate is open", pending)
+        assertEquals("$context gate contact", expectedGate.contactName, pending!!.contactName)
+        assertEquals("$context gate number", expectedGate.phoneNumber, pending.phoneNumber)
+        assertEquals("$context gate text", expectedGate.smsText, pending.smsText)
+        assertEquals("$context gate command", case.command, pending.command)
+        assertEquals("$context gate transcript", case.input, pending.rawSpeech)
+        assertEquals(
+            "$context gate normalized",
+            case.input.lowercase().trim(),
+            pending.normalizedText
+        )
+        assertEquals("$context gate command type", case.commandType, pending.commandType)
+        assertEquals("$context gate source", source, pending.source)
+        assertEquals("$context no row before consent", 0, state.history.size)
+        assertEquals("$context nothing persisted before consent", 0, fixture.history.stored.size)
+        assertTrue("$context no dial before consent", fixture.launcher.launched.isEmpty())
+        assertTrue("$context no send before consent", fixture.sms.sent.isEmpty())
+        assertEquals(
+            "$context prompt spoken after the acknowledgement",
+            listOf("I heard you.", expectedGate.message),
+            fixture.tts.spoken
+        )
+    }
+
+    /** V1.4: a gated row runs execute() once, then executeConfirmed() once. */
+    private fun expectedCommands(case: MatrixCase): List<AssistantCommand> =
+        if (case.gate != null) listOf(case.command, case.command) else listOf(case.command)
+
+    /** V1.4: the recorded results are the gate first, the consented outcome second. */
+    private fun expectedResults(case: MatrixCase): List<ExecutionResult> =
+        if (case.gate != null) listOf(case.gate, case.result) else listOf(case.result)
+
+    /** V1.4: gated rows speak acknowledgement → prompt → result; others, two. */
+    private fun expectedSpoken(case: MatrixCase): List<String> =
+        if (case.gate != null) {
+            listOf("I heard you.", case.gate.message, case.result.message)
+        } else {
+            listOf("I heard you.", case.result.message)
+        }
+
+    private fun expectedPriorities(case: MatrixCase): List<SpeakPriority> =
+        if (case.gate != null) {
+            listOf(SpeakPriority.REPLACE, SpeakPriority.APPEND, SpeakPriority.APPEND)
+        } else {
+            listOf(SpeakPriority.REPLACE, SpeakPriority.APPEND)
+        }
 
     @Test
     fun `speech failure creates an error row without parsing executing or speaking`() = runTest(dispatcher) {
@@ -1049,10 +1151,18 @@ class AssistantViewModelPhase5ContractTest {
                 assertNoNonNoteEffects(fixture, context)
             }
             ExpectedDeviceEffect.CALL_CONTACT -> {
-                assertEquals("$context contact query", listOf("Alex"), fixture.contacts.queries)
+                // V1.4: the check/resolve pass runs twice by design — once to
+                // open the gate, once for the consented dispatch (fail-closed:
+                // a grant revoked in between must block the dial). Both passes
+                // are part of the contract now.
                 assertEquals(
-                    "$context permission checks",
-                    listOf("READ_CONTACTS", "CALL_PHONE"),
+                    "$context contact query (gate + dispatch)",
+                    listOf("Alex", "Alex"),
+                    fixture.contacts.queries
+                )
+                assertEquals(
+                    "$context permission checks (gate + dispatch)",
+                    listOf("READ_CONTACTS", "CALL_PHONE", "READ_CONTACTS", "CALL_PHONE"),
                     fixture.runtimePermissions.checks
                 )
                 assertEquals(
@@ -1074,10 +1184,15 @@ class AssistantViewModelPhase5ContractTest {
                 assertTrue("$context clock port", fixture.clock.calls.isEmpty())
             }
             ExpectedDeviceEffect.SEND_MESSAGE -> {
-                assertEquals("$context contact query", listOf("Alex"), fixture.contacts.queries)
+                // V1.4: gate pass + consented dispatch pass, same as CALL_CONTACT.
                 assertEquals(
-                    "$context permission checks",
-                    listOf("READ_CONTACTS", "SEND_SMS"),
+                    "$context contact query (gate + dispatch)",
+                    listOf("Alex", "Alex"),
+                    fixture.contacts.queries
+                )
+                assertEquals(
+                    "$context permission checks (gate + dispatch)",
+                    listOf("READ_CONTACTS", "SEND_SMS", "READ_CONTACTS", "SEND_SMS"),
                     fixture.runtimePermissions.checks
                 )
                 assertTrue("$context no call launch", fixture.launcher.launched.isEmpty())
