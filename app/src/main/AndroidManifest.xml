@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!--
         PHASE 2 — the first permission ARIA declares: the microphone.
@@ -102,6 +103,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            tools:ignore="Instantiatable"
             android:label="@string/app_name"
             android:theme="@style/Theme.ARIA"
             android:windowSoftInputMode="adjustResize">
