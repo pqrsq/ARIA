@@ -192,8 +192,18 @@ class AndroidActionExecutorTest {
         val confirmedCall = dispatcher.executeConfirmed(AssistantCommand.CallContact("Alex"))
         val confirmedMessage = dispatcher.executeConfirmed(AssistantCommand.SendMessage("Alex", "Hello there"))
 
-        assertEquals("call result", ExecutionResult.Success("Calling Alex."), confirmedCall)
-        assertEquals("message result", ExecutionResult.Success("Sent your message to Alex."), confirmedMessage)
+        // PHASE A-05: consented dispatch is a hand-off, never a verified connection
+        // or a confirmed delivery.
+        assertEquals(
+            "call result",
+            ExecutionResult.Success("Calling Alex.", Assurance.HANDED_OFF),
+            confirmedCall
+        )
+        assertEquals(
+            "message result",
+            ExecutionResult.Success("Sent your message to Alex.", Assurance.HANDED_OFF),
+            confirmedMessage
+        )
         assertEquals("call uses the dial launcher", listOf(LaunchSpec.Call("5550100")), launcher.launched)
         assertEquals(
             "message is dispatched through SMS",

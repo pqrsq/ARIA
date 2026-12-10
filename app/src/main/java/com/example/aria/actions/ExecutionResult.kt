@@ -39,18 +39,62 @@ package com.example.aria.actions
  * HONESTY RULE: a handler returns [Success] only for the part of the work it
  * actually did. Launching an activity returns [Success] for *launching*, and the
  * message says "opening", never "opened" or "playing" or "navigating".
+ *
+ * ── PHASE A-05: HOW MUCH OF THAT WORK ARIA COULD SEE ([Assurance]) ──────────
+ * [Success] used to mean one thing on the outside while three materially
+ * different things happened on the inside:
+ *  1. a state change ARIA verified by reading it back (volume, ringer, system
+ *     settings, a torch callback),
+ *  2. a request Android accepted but never confirmed (a torch callback that
+ *     timed out),
+ *  3. a hand-off to another app (a launch, a media key, an alarm intent).
+ * Only the first is a completed action. The other two are now marked with
+ * [Assurance] so the UI can say "REQUESTED" or "SENT" instead of "COMPLETED",
+ * without changing a single sentence the user hears.
  */
 sealed interface ExecutionResult {
 
     /** One short, speakable sentence. Never null, never a stack trace. */
     val message: String
 
-    /** True only for a verified [Success]. Convenience for the ViewModel. */
+    /**
+     * True for every [Success] — DELIBERATELY, and now narrower in meaning.
+     *
+     * WHAT IT MEANS: "the handler completed the part of the work ARIA controls".
+     * A launch that Android accepted, a torch request awaiting its callback and a
+     * verified volume change all satisfy that, so all three stay `isSuccess`.
+     * Callers that ask this question (the executor boundary, older tests, any
+     * future retry policy) keep the behaviour they had before A-05.
+     *
+     * WHAT IT DOES NOT MEAN: "the device state changed and ARIA saw it". That is
+     * [isVerified], and only a read-back-confirmed outcome answers it. Using
+     * `isSuccess` to paint the word "COMPLETED" is exactly the defect A-05 fixes;
+     * the ViewModel now asks for [Success.assurance] instead.
+     */
     val isSuccess: Boolean
         get() = this is Success
 
-    /** The action was carried out; [message] describes the visible effect. */
-    data class Success(override val message: String) : ExecutionResult
+    /**
+     * True only when the outcome is a [Success] with [Assurance.VERIFIED].
+     *
+     * PHASE A-05 — the convenience a caller wants when the question is really
+     * "did ARIA confirm the change?", not "did the request leave the device?".
+     */
+    val isVerified: Boolean
+        get() = this is Success && assurance == Assurance.VERIFIED
+
+    /**
+     * The action was carried out to the extent ARIA can control; [message]
+     * describes what ARIA did, and [assurance] says how much of it was observed.
+     *
+     * [assurance] defaults to [Assurance.VERIFIED] so every call site that was
+     * already backed by a read-back (or by a local computation) keeps its exact
+     * meaning and only the genuinely unverified sites are annotated.
+     */
+    data class Success(
+        override val message: String,
+        val assurance: Assurance = Assurance.VERIFIED
+    ) : ExecutionResult
 
     /**
      * The action was attempted and did not take effect.
@@ -114,6 +158,43 @@ sealed interface ExecutionResult {
      * that the device necessarily malfunctioned.
      */
     data class NotSupported(override val message: String) : ExecutionResult
+}
+
+/**
+ * PHASE A-05 — how much of a [ExecutionResult.Success] ARIA could actually see.
+ *
+ * WHY THREE LEVELS, AND WHY THIS IS NOT A NEW RESULT TYPE:
+ * replacing [ExecutionResult.Success] would have forced every existing call site
+ * to pick a level on the day it was written, including the ones that genuinely
+ * are verified. Metadata with a default of [VERIFIED] keeps all of those
+ * untouched and makes the three unverified families explicit instead.
+ *
+ * The levels are ordered by how much ARIA knows, and the UI words them
+ * differently on purpose (see `StatusCard.statusLabel` / `HistoryList.resultPillText`):
+ *
+ *  - [VERIFIED]    ARIA performed the change AND observed the result: a volume
+ *                  or ringer read-back, a `Settings.System` read after the write,
+ *                  a torch callback reporting the state, or a local computation
+ *                  with no device state at all (unit conversion, a note append).
+ *                  This is the only level the card may call "COMPLETED".
+ *  - [REQUESTED]   Android ACCEPTED the request, but the resulting state was not
+ *                  observed (the torch callback timed out). The state *may* now
+ *                  be different; ARIA has no evidence either way, so it says the
+ *                  request was made, never that it worked.
+ *  - [HANDED_OFF]  the request left ARIA for another app or the system UI: an
+ *                  activity launch, a media key dispatch, an alarm/maps/settings
+ *                  intent, a dial intent, an SMS handed to `SmsManager`. The
+ *                  downstream effect is outside ARIA's control and visibility.
+ */
+enum class Assurance {
+    /** Performed and observed: a read-back, a callback, or a local computation. */
+    VERIFIED,
+
+    /** Accepted by Android, but the resulting state was never observed. */
+    REQUESTED,
+
+    /** Passed to another app or the system UI; the outcome is not ARIA's to see. */
+    HANDED_OFF
 }
 
 /**

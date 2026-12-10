@@ -40,6 +40,19 @@ class AppActionHandlerTest {
     }
 
     @Test
+    fun `an accepted launch reports a launch, never a launched app`() = runTest {
+        // PHASE 6 honesty rule, pinned: the sentence describes what ARIA did.
+        // PHASE A-05 adds the matching status — HANDED_OFF — so the card says SENT
+        // rather than COMPLETED for the very same sentence.
+        val result = handler.handle(AssistantCommand.OpenApp("Chrome"))
+
+        assertEquals("Opening Chrome.", result.message)
+        assertEquals(Assurance.HANDED_OFF, (result as ExecutionResult.Success).assurance)
+        assertTrue("no claim that the app is running", !result.message.contains("Opened"))
+        assertEquals(listOf(LaunchSpec.AppPackage("com.android.chrome")), launcher.launched)
+    }
+
+    @Test
     fun `matching ignores case and surrounding spaces`() = runTest {
         handler.handle(AssistantCommand.OpenApp("  spotify "))
 
@@ -51,7 +64,10 @@ class AppActionHandlerTest {
         val result = handler.handle(AssistantCommand.OpenApp("notes"))
 
         assertEquals(listOf(LaunchSpec.AppPackage("com.example.notes")), launcher.launched)
-        assertEquals(ExecutionResult.Success("Opening My Notes."), result)
+        assertEquals(
+            ExecutionResult.Success("Opening My Notes.", Assurance.HANDED_OFF),
+            result
+        )
     }
 
     @Test
@@ -191,7 +207,10 @@ class AppActionHandlerTest {
 
         val result = handler.handle(AssistantCommand.OpenApp("Maps"))
 
-        assertEquals(ExecutionResult.Success("Opening Maps."), result)
+        assertEquals(
+            ExecutionResult.Success("Opening Maps.", Assurance.HANDED_OFF),
+            result
+        )
         assertEquals(listOf(LaunchSpec.AppPackage("com.maps")), launcher.launched)
     }
 }

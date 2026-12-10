@@ -29,7 +29,14 @@ class TorchActionHandler(
                 }
             }
             TorchOutcome.RequestAcceptedUnverified ->
-                ExecutionResult.Success(ActionMessages.flashlightRequest(requestedState))
+                // PHASE A-05: the request was accepted but the callback never
+                // arrived, so the torch state was NOT observed. The sentence is
+                // unchanged ("Requested…"); only the status stops claiming a
+                // completed action.
+                ExecutionResult.Success(
+                    ActionMessages.flashlightRequest(requestedState),
+                    Assurance.REQUESTED
+                )
             TorchOutcome.NoFlashUnit -> ExecutionResult.NotSupported(ActionMessages.NO_FLASH_UNIT)
             TorchOutcome.Unavailable,
             TorchOutcome.Denied,

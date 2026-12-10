@@ -59,7 +59,11 @@ class CallActionHandler(
         return when (val resolution = resolve(rawName)) {
             is Resolution.Blocked -> resolution.result
             is Resolution.Ready -> when (launcher.launch(LaunchSpec.Call(resolution.match.number))) {
-                LaunchOutcome.ACCEPTED -> ExecutionResult.Success(ActionMessages.callingContact(name))
+                // PHASE A-05: the dial intent was accepted by the system, which
+                // is not the same as a connection. Nothing about the call itself
+                // is observable from here.
+                LaunchOutcome.ACCEPTED ->
+                    ExecutionResult.Success(ActionMessages.callingContact(name), Assurance.HANDED_OFF)
                 LaunchOutcome.DENIED -> requiresPermission(ActionMessages.CALL_PHONE_REQUIRED)
                 LaunchOutcome.ACTIVITY_NOT_FOUND -> ExecutionResult.Failure(
                     ActionMessages.callFailed(name),

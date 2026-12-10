@@ -152,6 +152,50 @@ class StatusCardTest {
     }
 
     @Test
+    fun requestedState_isLabelledRequestedAndNotEmptyCompleted() {
+        // PHASE A-05: a torch request Android accepted but never confirmed used to
+        // render as COMPLETED. It must say REQUESTED, and the sentence stays
+        // exactly as the handler wrote it.
+        composeRule.setContent {
+            AriaTheme {
+                StatusCard(
+                    state = AssistantUiState(
+                        status = AssistantStatus.REQUESTED,
+                        rawSpeech = "turn on the flashlight",
+                        message = "Requested the flashlight on."
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("REQUESTED").assertIsDisplayed()
+        composeRule.onNodeWithText("COMPLETED").assertDoesNotExist()
+        composeRule.onNodeWithText("SENT").assertDoesNotExist()
+        composeRule.onNodeWithText("Requested the flashlight on.").assertIsDisplayed()
+    }
+
+    @Test
+    fun handedOffState_isLabelledSentAndNotEmptyCompleted() {
+        // A launch, media key or intent is a hand-off to another app.
+        composeRule.setContent {
+            AriaTheme {
+                StatusCard(
+                    state = AssistantUiState(
+                        status = AssistantStatus.HANDED_OFF,
+                        rawSpeech = "open spotify",
+                        message = "Opening Spotify."
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("SENT").assertIsDisplayed()
+        composeRule.onNodeWithText("COMPLETED").assertDoesNotExist()
+        composeRule.onNodeWithText("REQUESTED").assertDoesNotExist()
+        composeRule.onNodeWithText("Opening Spotify.").assertIsDisplayed()
+    }
+
+    @Test
     fun noPendingPermission_hidesTheSettingsButton() {
         // The negative case matters too: a permanently visible button would be a
         // dead control on every successful command.

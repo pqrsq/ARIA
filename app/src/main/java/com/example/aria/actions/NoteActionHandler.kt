@@ -7,6 +7,13 @@ import com.example.aria.notes.NoteStore
 /**
  * Pure command-to-note logic. Persistence is supplied through [NoteStore]; the
  * handler itself has no Android APIs, permissions, or device-side effects.
+ *
+ * PHASE A-05 — a success here stays [Assurance.VERIFIED]: the claim is backed by
+ * the store's own answer (`append` returning true, `readAll` returning the rows
+ * that produced the count). A NOTE ON THE LIMIT: the store's contract is that it
+ * does not throw, so a false return is the only failure signal available; when it
+ * returns true, the note is in the store, and the read path is a genuine
+ * read-back of what is there.
  */
 class NoteActionHandler(
     private val noteStore: NoteStore,

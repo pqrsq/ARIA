@@ -24,6 +24,10 @@ import com.example.aria.permissions.PolicyAccessChecker
  * access, so asking for it there would be an unnecessary prompt — the project
  * rules forbid exactly that. The check is therefore applied only where the
  * platform applies it.
+ *
+ * ── PHASE A-05 ──────────────────────────────────────────────────────────────
+ * A success here stays [Assurance.VERIFIED]: `currentRingerMode()` is read after
+ * `setRingerMode()` and the claim is only made when the two agree.
  */
 class SoundModeActionHandler(
     private val ringer: RingerController,

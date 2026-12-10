@@ -59,7 +59,9 @@ class SmsActionHandler(
             is Resolution.Blocked -> resolution.result
             is Resolution.Ready -> try {
                 sms.sendTextMessage(resolution.match.number, text)
-                ExecutionResult.Success(ActionMessages.messageSent(name))
+                // PHASE A-05: the text was handed to SmsManager and accepted;
+                // delivery is not observable through this port.
+                ExecutionResult.Success(ActionMessages.messageSent(name), Assurance.HANDED_OFF)
             } catch (error: SecurityException) {
                 requiresPermission(ActionMessages.SEND_SMS_REQUIRED)
             } catch (error: RuntimeException) {

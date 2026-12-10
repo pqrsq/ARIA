@@ -36,7 +36,10 @@ class MapsActionHandlerTest {
             launcher.launched
         )
         assertEquals(
-            ExecutionResult.Success("Opening a map search for \"Eiffel Tower\"."),
+            ExecutionResult.Success(
+                "Opening a map search for \"Eiffel Tower\".",
+                Assurance.HANDED_OFF
+            ),
             result
         )
     }

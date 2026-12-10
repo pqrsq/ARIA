@@ -16,6 +16,45 @@ of every phase, before anything else.
 - Instrumented: NOT RUN this session (device required)
 - Device smoke for the confirmation gate: PASSED (5/5 on Samsung SM-A566B, Android 17)
 
+## PHASE A-05 — result assurance (NOT a release; JVM + build verified by owner, instrumented pending)
+- **Scope:** distinguish a verified change from an accepted request and from a
+  hand-off to another app. `ExecutionResult.Success` gained an `Assurance` field
+  (default `VERIFIED`); new neutral statuses `AssistantStatus.REQUESTED` ("REQUESTED" /
+  "REQ") and `AssistantStatus.HANDED_OFF` ("SENT" / "SENT"); `SPEAKING` no longer
+  renders a green "OK". Documented in `docs/PHASE-A05-ASSURANCE.md`.
+- **Compatibility:** history status names persist verbatim; an unknown status name
+  now decodes to the neutral `NOT_UNDERSTOOD` instead of `SUCCESS`, so a newer
+  build's REQUESTED/HANDED_OFF row cannot appear as COMPLETED on an older build.
+- **Agent execution status:** authored, **not compiled and not executed** in the
+  authoring environment (no JDK/Android SDK/Gradle available there).
+- **Source-level test counts** (`grep -c "@Test"`, not run results): 543 → 573
+  JVM; 44 → 50 instrumented.
+
+### Owner verification (JDK 17, Windows, 2026-12-10) — branch `fix/a05-result-assurance`, head `28c921f`
+- JVM: **573 executed / 0 failures / 0 errors / 0 skipped**, summed from
+  `app/build/test-results/testDebugUnitTest/*.xml` after
+  `:app:testDebugUnitTest --rerun-tasks`. This **confirms the predicted 573** and
+  the 543 → 573 delta exactly (baseline 543 executed / 0 failures).
+- `lintDebug --rerun-tasks`: BUILD SUCCESSFUL (no new errors; the 9 pre-existing
+  warnings remain untouched, as scoped).
+- `assembleDebug`: BUILD SUCCESSFUL.
+- **Device smoke (owner-run on device):**
+  - "turn on flashlight" → card **COMPLETED**, history **OK** — the torch callback
+    fired, so the verified branch is unchanged by A-05.
+  - "set volume to 50" → card **COMPLETED**, history **OK** — read-back verified.
+  - "open chrome" → card **SENT**, history **SENT** — a launch is a hand-off, not
+    a completed action. This is the headline behaviour change of the phase and it
+    behaved as designed (previously this would have read COMPLETED / OK).
+- **Conditional, not yet exercised on device:** the `REQUESTED` / **REQ** path
+  (torch request whose `TorchCallback` times out) is covered on the JVM but was
+  **not** observed on hardware in this run, because the test device's torch
+  callback fires. It remains owner-verifiable by using a device/camera setup where
+  no callback arrives; until then, the on-device rendering of `REQUESTED` is
+  covered only by the instrumented UI test, not by a smoke observation.
+- **Not run this session:** `connectedDebugAndroidTest` (the 50 instrumented
+  tests, including the new REQUESTED/SENT pill and history-compatibility cases).
+  The device smoke above was manual.
+
 ## HISTORICAL RELEASE RECORD — V1.3
 
 - **Release status:** V1.3 is marked **released** as version 1.3.0, dated **2026-11-11**. This is the recorded source/version status; this documentation change does not build, sign, or publish an APK.

@@ -31,6 +31,7 @@ coding agent. Keep it updated at the end of every phase.
 | **R1** | Correctness pass: startup-race data loss, clear-during-load, stale TTS failure, non-atomic save | ✅ done, device-verified |
 | **R2** | Documentation truth and version metadata (`1.0.0`). **No behaviour change** | ✅ done (this phase) |
 | 7–11 | *Retired.* Folded into Phase 6 — see above | 🔀 folded into 6 |
+| **A-05** | Result assurance: verified change vs. accepted request vs. hand-off — `Assurance` on `Success`, neutral `REQUESTED`/`HANDED_OFF` statuses, neutral unknown-status decode, `SPEAKING` no longer a green `OK`. See `PHASE-A05-ASSURANCE.md`. Not compiled by the agent; owner ran JVM 573/0, lint, and a device smoke | ✅ JVM + build verified · instrumented pending |
 | **R3** | Release build | ⬜ next |
 | 13 | Error handling pass | ⬜ not started |
 | 15 | UI polish (also: move `*Messages` strings into `strings.xml`) | ⬜ not started |

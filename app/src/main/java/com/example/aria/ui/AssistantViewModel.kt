@@ -3,6 +3,7 @@ package com.example.aria.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aria.actions.ActionExecutor
+import com.example.aria.actions.Assurance
 import com.example.aria.actions.CommandTypeNaming
 import com.example.aria.actions.ActionMessages
 import com.example.aria.actions.ExecutionResult
@@ -622,10 +623,19 @@ class AssistantViewModel(
     /**
      * Writes the outcome of [command] into the state and speaks it.
      *
-     * The record's [CommandRecord.status] is mapped from the *result type*, not
-     * from optimism: only a verified [ExecutionResult.Success] is `SUCCESS`;
+     * PHASE A-05 — THE RESULT THAT GETS HERE IS THE HANDLER'S, NOT THE FAKE'S:
+     * in production [actionExecutor] is [com.example.aria.actions.AndroidActionExecutor],
+     * so the assurance this method reads is the one the handler attached (torch
+     * timeout → REQUESTED, a launch → HANDED_OFF, a read-back → VERIFIED).
+     *
+     * The record's [CommandRecord.status] is mapped from the *result*, not from
+     * optimism: only a VERIFIED [ExecutionResult.Success] is `SUCCESS`;
      * [ExecutionResult.NotUnderstood] is the distinct neutral
      * `NOT_UNDERSTOOD` outcome, while a real failure is `ERROR`.
+     *
+     * PHASE A-05: an [ExecutionResult.Success] that carries REQUESTED or
+     * HANDED_OFF assurance is recorded as such, so the row and the card cannot
+     * claim a completion the handler never observed.
      */
     private fun publish(
         text: String,
@@ -901,9 +911,18 @@ class AssistantViewModel(
      * failed and nothing was attempted, so it is neither success nor failure.
      * `NotSupported` is **ERROR** because the requested action could not be
      * completed and the user needs to see that it did not happen.
+     *
+     * PHASE A-05 — a [ExecutionResult.Success] is no longer one status. Its
+     * [Assurance] says how much ARIA observed, and the mapping follows it:
+     * VERIFIED → SUCCESS ("COMPLETED"), REQUESTED → REQUESTED, HANDED_OFF →
+     * HANDED_OFF ("SENT"). Every other mapping is unchanged.
      */
     private fun statusFor(result: ExecutionResult): AssistantStatus = when (result) {
-        is ExecutionResult.Success -> AssistantStatus.SUCCESS
+        is ExecutionResult.Success -> when (result.assurance) {
+            Assurance.VERIFIED -> AssistantStatus.SUCCESS
+            Assurance.REQUESTED -> AssistantStatus.REQUESTED
+            Assurance.HANDED_OFF -> AssistantStatus.HANDED_OFF
+        }
         is ExecutionResult.NotUnderstood -> AssistantStatus.NOT_UNDERSTOOD
         // PHASE 6.5: a deliberate refusal is neither a success nor a failure.
         is ExecutionResult.Rejected -> AssistantStatus.REJECTED
@@ -1017,12 +1036,7 @@ class AssistantViewModel(
                     // A failure, refusal, or unrecognised request is spoken too,
                     // but the card keeps its result status. SPEAKING must not
                     // repaint any of these settled outcomes.
-                    status = if (it.status == AssistantStatus.ERROR ||
-                        it.status == AssistantStatus.REJECTED ||
-                        it.status == AssistantStatus.NOT_UNDERSTOOD ||
-                        // V1.4: speaking the prompt must not repaint the gate.
-                        it.status == AssistantStatus.CONFIRMING
-                    ) {
+                    status = if (isSettled(it.status)) {
                         it.status
                     } else {
                         AssistantStatus.SPEAKING
@@ -1241,11 +1255,17 @@ class AssistantViewModel(
      * audio, so speech must never repaint them. V1.4 adds `CONFIRMING`: the
      * prompt is spoken, but the state is the gate — an explicit answer, not the
      * audio, is what may change it.
+     *
+     * PHASE A-05 adds `REQUESTED` and `HANDED_OFF` for the same reason: speaking
+     * "Requested the flashlight on." must not turn an unverified outcome into
+     * SUCCESS ("COMPLETED") when the utterance ends.
      */
     private fun isSettled(status: AssistantStatus): Boolean =
         status == AssistantStatus.ERROR ||
             status == AssistantStatus.REJECTED ||
             status == AssistantStatus.NOT_UNDERSTOOD ||
+            status == AssistantStatus.REQUESTED ||
+            status == AssistantStatus.HANDED_OFF ||
             status == AssistantStatus.CONFIRMING
 
     /**
@@ -1261,6 +1281,17 @@ class AssistantViewModel(
             AssistantStatus.ERROR -> AssistantStatus.ERROR
             AssistantStatus.REJECTED -> AssistantStatus.REJECTED
             AssistantStatus.NOT_UNDERSTOOD -> AssistantStatus.NOT_UNDERSTOOD
+            // PHASE A-05: an unverified request or a hand-off settles to its OWN
+            // status. Falling through to SUCCESS here was the second half of the
+            // defect — the row stayed honest while the card drifted to
+            // "COMPLETED" the moment the reply finished being spoken.
+            AssistantStatus.REQUESTED -> AssistantStatus.REQUESTED
+            AssistantStatus.HANDED_OFF -> AssistantStatus.HANDED_OFF
+            AssistantStatus.SUCCESS -> AssistantStatus.SUCCESS
+            // Everything else is a transient state (IDLE, LISTENING,
+            // PROCESSING, SPEAKING) or a gate (CONFIRMING), none of which is
+            // written as a history row; SUCCESS stays the historical fallback so
+            // this branch behaves exactly as it did before A-05.
             else -> AssistantStatus.SUCCESS
         }
 

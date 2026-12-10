@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.example.aria.R
@@ -93,21 +94,8 @@ private fun HistoryRow(record: CommandRecord) {
 
 @Composable
 private fun ResultPill(status: AssistantStatus) {
-    val (label, color) = when (status) {
-        AssistantStatus.SUCCESS -> "OK" to AriaColors.Success
-        AssistantStatus.NOT_UNDERSTOOD -> "UNKNOWN" to AriaColors.TextSecondary
-        AssistantStatus.ERROR -> "FAIL" to AriaColors.Error
-        AssistantStatus.LISTENING -> "…" to AriaColors.Listening
-        AssistantStatus.PROCESSING -> "…" to AriaColors.Warning
-        AssistantStatus.IDLE -> "—" to AriaColors.TextTertiary
-        // A captured transcript that is being read back is still a success.
-        AssistantStatus.SPEAKING -> "OK" to AriaColors.Success
-        // PHASE 6.5: refused on purpose — not a failure, so not FAIL.
-        AssistantStatus.REJECTED -> "N/A" to AriaColors.TextSecondary
-        // V1.4: a gate writes no history row of its own; this branch exists so
-        // the mapping stays exhaustive if that ever changes.
-        AssistantStatus.CONFIRMING -> "?" to AriaColors.Accent
-    }
+    val label = status.resultPillText()
+    val color = status.resultPillColor()
     Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
@@ -118,6 +106,50 @@ private fun ResultPill(status: AssistantStatus) {
             .background(color.copy(alpha = 0.12f))
             .padding(horizontal = 9.dp, vertical = 4.dp)
     )
+}
+
+/**
+ * PHASE A-05 — the pill's wording, split out so the rule "a result pill never
+ * claims more than the card does" can be asserted on the JVM.
+ */
+internal fun AssistantStatus.resultPillText(): String = when (this) {
+    AssistantStatus.SUCCESS -> "OK"
+    AssistantStatus.REQUESTED -> "REQ"
+    AssistantStatus.HANDED_OFF -> "SENT"
+    AssistantStatus.NOT_UNDERSTOOD -> "UNKNOWN"
+    AssistantStatus.ERROR -> "FAIL"
+    AssistantStatus.LISTENING -> "…"
+    AssistantStatus.PROCESSING -> "…"
+    AssistantStatus.IDLE -> "—"
+    // PHASE A-05 fix: in progress, exactly like LISTENING/PROCESSING above.
+    AssistantStatus.SPEAKING -> "…"
+    AssistantStatus.REJECTED -> "N/A"
+    AssistantStatus.CONFIRMING -> "?"
+}
+
+/** PHASE A-05 — the pill's colour; same categories as [resultPillText]. */
+internal fun AssistantStatus.resultPillColor(): Color = when (this) {
+    AssistantStatus.SUCCESS -> AriaColors.Success
+    // PHASE A-05: the request was accepted but the state was never observed, and
+    // a hand-off left ARIA entirely. Neither is a green "OK": the row must not
+    // claim more than the card does.
+    AssistantStatus.REQUESTED -> AriaColors.Accent
+    AssistantStatus.HANDED_OFF -> AriaColors.Accent
+    AssistantStatus.NOT_UNDERSTOOD -> AriaColors.TextSecondary
+    AssistantStatus.ERROR -> AriaColors.Error
+    AssistantStatus.LISTENING -> AriaColors.Listening
+    AssistantStatus.PROCESSING -> AriaColors.Warning
+    AssistantStatus.IDLE -> AriaColors.TextTertiary
+    // PHASE A-05 FIX: SPEAKING is an IN-PROGRESS state, not a result — the row is
+    // being read aloud, which says nothing yet about whether the action was
+    // verified. It used to render a green "OK", claiming a completed success
+    // before the audio had even finished. Neutral, like LISTENING/PROCESSING.
+    AssistantStatus.SPEAKING -> AriaColors.TextSecondary
+    // PHASE 6.5: refused on purpose — not a failure, so not FAIL.
+    AssistantStatus.REJECTED -> AriaColors.TextSecondary
+    // V1.4: a gate writes no history row of its own; this branch exists so the
+    // mapping stays exhaustive if that ever changes.
+    AssistantStatus.CONFIRMING -> AriaColors.Accent
 }
 
 private val timeFormatter = SimpleDateFormat("HH:mm", Locale.getDefault())

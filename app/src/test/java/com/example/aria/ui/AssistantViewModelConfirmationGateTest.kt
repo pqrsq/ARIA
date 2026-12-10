@@ -2,6 +2,7 @@ package com.example.aria.ui
 
 import com.example.aria.MainDispatcherRule
 import com.example.aria.actions.ActionMessages
+import com.example.aria.actions.Assurance
 import com.example.aria.actions.ExecutionResult
 import com.example.aria.actions.FakeActionExecutor
 import com.example.aria.actions.SettingsActions
@@ -177,7 +178,10 @@ class AssistantViewModelConfirmationGateTest {
     @Test
     fun `the Confirm button dispatches exactly once and writes the dispatch row`() {
         val vm = viewModel()
-        executor.confirmedResult = ExecutionResult.Success("Calling Alex Rivera.")
+        // PHASE A-05: the real handler marks a consented dial HANDED_OFF; the
+        // fake mirrors that shape so the gate tests assert what ships.
+        executor.confirmedResult =
+            ExecutionResult.Success("Calling Alex Rivera.", Assurance.HANDED_OFF)
         vm.openCallGate()
 
         vm.onConfirmationConfirmed()
@@ -188,7 +192,8 @@ class AssistantViewModelConfirmationGateTest {
         )
         assertNull(vm.uiState.value.pendingConfirmation)
         val row = vm.uiState.value.history.single()
-        assertEquals(AssistantStatus.SUCCESS, row.status)
+        // PHASE A-05: an accepted dial is a hand-off, so the row says SENT.
+        assertEquals(AssistantStatus.HANDED_OFF, row.status)
         assertEquals("Calling Alex Rivera.", row.message)
         assertEquals("CALL_CONTACT", row.commandType)
     }
@@ -196,7 +201,10 @@ class AssistantViewModelConfirmationGateTest {
     @Test
     fun `a double Confirm tap still dispatches exactly once`() {
         val vm = viewModel()
-        executor.confirmedResult = ExecutionResult.Success("Calling Alex Rivera.")
+        // PHASE A-05: the real handler marks a consented dial HANDED_OFF; the
+        // fake mirrors that shape so the gate tests assert what ships.
+        executor.confirmedResult =
+            ExecutionResult.Success("Calling Alex Rivera.", Assurance.HANDED_OFF)
         vm.openCallGate()
 
         vm.onConfirmationConfirmed()
@@ -209,7 +217,10 @@ class AssistantViewModelConfirmationGateTest {
     @Test
     fun `a spoken yes through the same runCommand pipeline dispatches exactly once`() {
         val vm = viewModel()
-        executor.confirmedResult = ExecutionResult.Success("Calling Alex Rivera.")
+        // PHASE A-05: the real handler marks a consented dial HANDED_OFF; the
+        // fake mirrors that shape so the gate tests assert what ships.
+        executor.confirmedResult =
+            ExecutionResult.Success("Calling Alex Rivera.", Assurance.HANDED_OFF)
         vm.openCallGate()
 
         vm.onSubmitTextInput("yes")
@@ -218,13 +229,16 @@ class AssistantViewModelConfirmationGateTest {
         assertEquals(AssistantCommand.CallContact("alex rivera"), executor.confirmedExecuted.single())
         assertNull(vm.uiState.value.pendingConfirmation)
         assertEquals(1, vm.uiState.value.history.size)
-        assertEquals(AssistantStatus.SUCCESS, vm.uiState.value.history.single().status)
+        assertEquals(AssistantStatus.HANDED_OFF, vm.uiState.value.history.single().status)
     }
 
     @Test
     fun `a button confirm racing a spoken yes never dispatches twice`() {
         val vm = viewModel()
-        executor.confirmedResult = ExecutionResult.Success("Calling Alex Rivera.")
+        // PHASE A-05: the real handler marks a consented dial HANDED_OFF; the
+        // fake mirrors that shape so the gate tests assert what ships.
+        executor.confirmedResult =
+            ExecutionResult.Success("Calling Alex Rivera.", Assurance.HANDED_OFF)
         vm.openCallGate()
 
         vm.onSubmitTextInput("yes")
@@ -285,7 +299,10 @@ class AssistantViewModelConfirmationGateTest {
     @Test
     fun `a stale confirm after the gate left is a no-op`() {
         val vm = viewModel()
-        executor.confirmedResult = ExecutionResult.Success("Calling Alex Rivera.")
+        // PHASE A-05: the real handler marks a consented dial HANDED_OFF; the
+        // fake mirrors that shape so the gate tests assert what ships.
+        executor.confirmedResult =
+            ExecutionResult.Success("Calling Alex Rivera.", Assurance.HANDED_OFF)
         vm.openCallGate()
         vm.onConfirmationCancelled()
 
@@ -418,7 +435,10 @@ class AssistantViewModelConfirmationGateTest {
     fun `a resolved gate disarms its window so a late elapsed never double-records`() = runTest {
         val windowElapsed = CompletableDeferred<Unit>()
         val vm = viewModel(ConfirmationWindow { windowElapsed.await() })
-        executor.confirmedResult = ExecutionResult.Success("Calling Alex Rivera.")
+        // PHASE A-05: the real handler marks a consented dial HANDED_OFF; the
+        // fake mirrors that shape so the gate tests assert what ships.
+        executor.confirmedResult =
+            ExecutionResult.Success("Calling Alex Rivera.", Assurance.HANDED_OFF)
         vm.openCallGate()
 
         vm.onConfirmationCancelled()

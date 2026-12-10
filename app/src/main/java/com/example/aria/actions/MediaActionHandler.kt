@@ -36,7 +36,7 @@ class MediaActionHandler(
 
         return when (launcher.launch(LaunchSpec.MediaPlayFromSearch(query))) {
             LaunchOutcome.ACCEPTED ->
-                ExecutionResult.Success(ActionMessages.musicSearchRequest(query))
+                ExecutionResult.Success(ActionMessages.musicSearchRequest(query), Assurance.HANDED_OFF)
 
             LaunchOutcome.ACTIVITY_NOT_FOUND -> openMusicAppFallback(query)
 
@@ -51,7 +51,8 @@ class MediaActionHandler(
     /** Existing generic app-open fallback, used only when no search activity exists. */
     private suspend fun openMusicAppFallback(query: String): ExecutionResult =
         when (launcher.launch(LaunchSpec.MusicApp(query))) {
-            LaunchOutcome.ACCEPTED -> ExecutionResult.Success(ActionMessages.OPENING_MUSIC_APP)
+            LaunchOutcome.ACCEPTED ->
+                ExecutionResult.Success(ActionMessages.OPENING_MUSIC_APP, Assurance.HANDED_OFF)
             LaunchOutcome.ACTIVITY_NOT_FOUND -> ExecutionResult.NotSupported(ActionMessages.NO_MUSIC_APP)
             LaunchOutcome.DENIED -> ExecutionResult.Failure(
                 ActionMessages.MUSIC_APP_BLOCKED,
@@ -64,7 +65,7 @@ class MediaActionHandler(
         val firstSent = mediaKeys.press(first)
         val playSent = mediaKeys.press(MediaKey.PLAY)
         return if (firstSent && playSent) {
-            ExecutionResult.Success(successMessage)
+            ExecutionResult.Success(successMessage, Assurance.HANDED_OFF)
         } else {
             ExecutionResult.Failure(ActionMessages.MEDIA_UNAVAILABLE, FailureReason.LAUNCH_FAILED)
         }
@@ -73,7 +74,12 @@ class MediaActionHandler(
     private fun press(key: MediaKey, spokenName: String): ExecutionResult {
         val dispatched = mediaKeys.press(key)
         return if (dispatched) {
-            ExecutionResult.Success("Sent a $spokenName request to the media app.")
+            // PHASE A-05: a dispatched media key is a hand-off. ARIA has no
+            // media-session listener, so "sent" is the strongest true claim.
+            ExecutionResult.Success(
+                "Sent a $spokenName request to the media app.",
+                Assurance.HANDED_OFF
+            )
         } else {
             ExecutionResult.Failure(ActionMessages.MEDIA_UNAVAILABLE, FailureReason.LAUNCH_FAILED)
         }

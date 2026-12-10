@@ -26,6 +26,10 @@ import com.example.aria.command.AssistantCommand
  * ── NO `resolveActivity()` PRE-CHECK ────────────────────────────────────────
  * Under Android 11+ package visibility it produces false negatives; the launch
  * is attempted and `ActivityNotFoundException` becomes "No map app is installed".
+ *
+ * ── PHASE A-05 ─────────────────────────────────────────────────────────────
+ * Every accepted map intent is [Assurance.HANDED_OFF]: ARIA opened a hand-off,
+ * so its status says SENT, never COMPLETED.
  */
 class MapsActionHandler(
     private val launcher: Launcher
@@ -47,7 +51,7 @@ class MapsActionHandler(
         if (
             launcher.launch(LaunchSpec.ViewUri(uri)) == LaunchOutcome.ACCEPTED
         ) {
-            ExecutionResult.Success(successMessage)
+            ExecutionResult.Success(successMessage, Assurance.HANDED_OFF)
         } else {
             // The Phase 6 spec fixes this wording verbatim.
             ExecutionResult.Failure(ActionMessages.NO_MAP_APP, FailureReason.NOT_SUPPORTED)

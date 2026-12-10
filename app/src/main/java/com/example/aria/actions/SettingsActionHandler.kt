@@ -17,6 +17,8 @@ import com.example.aria.command.AssistantCommand
  * be a completely different permission set and a far more invasive action, and
  * the Phase 6 spec asks only for navigation to the screen. The messages say
  * "Opening Wi-Fi settings", which is precisely what happens.
+ *
+ * PHASE A-05: an accepted settings launch is [Assurance.HANDED_OFF].
  */
 class SettingsActionHandler(
     private val launcher: Launcher
@@ -42,7 +44,7 @@ class SettingsActionHandler(
         return if (
             launcher.launch(LaunchSpec.SettingsScreen(action)) == LaunchOutcome.ACCEPTED
         ) {
-            ExecutionResult.Success(message)
+            ExecutionResult.Success(message, Assurance.HANDED_OFF)
         } else {
             ExecutionResult.NotSupported("This device does not offer that settings screen.")
         }
