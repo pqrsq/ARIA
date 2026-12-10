@@ -54,6 +54,62 @@ class AssistantScreenTest {
     }
 
     @Test
+    fun historyRow_showsNeutralRequestedAndHandedOffPills() {
+        // PHASE A-05: an unverified request and a hand-off get their own neutral
+        // pills. Neither may render as the green "OK" of a completed action.
+        composeRule.setContent {
+            AriaTheme {
+                HistoryList(
+                    records = listOf(
+                        CommandRecord(
+                            id = 2L,
+                            timestampMillis = 1_700_000_000_000L,
+                            rawSpeech = "turn on the flashlight",
+                            commandType = "SET_TORCH",
+                            status = AssistantStatus.REQUESTED
+                        ),
+                        CommandRecord(
+                            id = 1L,
+                            timestampMillis = 1_700_000_000_000L,
+                            rawSpeech = "open spotify",
+                            commandType = "OPEN_APP",
+                            status = AssistantStatus.HANDED_OFF
+                        )
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("REQ").assertIsDisplayed()
+        composeRule.onNodeWithText("SENT").assertIsDisplayed()
+        composeRule.onNodeWithText("OK").assertDoesNotExist()
+    }
+
+    @Test
+    fun historyRow_showsSpeakingAsAnInProgressPillRatherThanOK() {
+        // PHASE A-05 (the second defect): SPEAKING rendered a green "OK" before
+        // the audio had finished, claiming a success the row had not settled on.
+        composeRule.setContent {
+            AriaTheme {
+                HistoryList(
+                    records = listOf(
+                        CommandRecord(
+                            id = 1L,
+                            timestampMillis = 1_700_000_000_000L,
+                            rawSpeech = "turn the volume down",
+                            commandType = "VOLUME_DOWN",
+                            status = AssistantStatus.SPEAKING
+                        )
+                    )
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("…").assertIsDisplayed()
+        composeRule.onNodeWithText("OK").assertDoesNotExist()
+    }
+
+    @Test
     fun historyRow_showsNeutralNotUnderstoodPill() {
         composeRule.setContent {
             AriaTheme {

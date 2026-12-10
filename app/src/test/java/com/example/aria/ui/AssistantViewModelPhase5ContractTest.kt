@@ -4,6 +4,7 @@ import android.media.AudioManager
 import com.example.aria.MainDispatcherRule
 import com.example.aria.actions.ActionExecutor
 import com.example.aria.actions.ActionMessages
+import com.example.aria.actions.Assurance
 import com.example.aria.actions.AlarmActionHandler
 import com.example.aria.actions.AndroidActionExecutor
 import com.example.aria.actions.AppActionHandler
@@ -181,13 +182,19 @@ class AssistantViewModelPhase5ContractTest {
         val writeSettings: FakeWriteSettingsChecker
     )
 
+    /**
+     * PHASE A-05 — every row now carries TWO linked facts: the [Assurance] the
+     * handler attaches to its Success, and the [AssistantStatus] that assurance
+     * must produce. The shared assertions below compare both, so a row cannot
+     * claim "COMPLETED" for an outcome the handler marks REQUESTED or HANDED_OFF.
+     */
     private fun matrix(): List<MatrixCase> = listOf(
         MatrixCase(
             name = "volume read-back success",
             input = "turn the volume up",
             command = AssistantCommand.VolumeUp,
             parserMode = ParserMode.FIXED_COMMAND,
-            result = ExecutionResult.Success("Media volume up to 60%."),
+            result = ExecutionResult.Success("Media volume up to 60%.", Assurance.VERIFIED),
             status = AssistantStatus.SUCCESS,
             commandType = "VOLUME_UP",
             handler = "VolumeActionHandler",
@@ -198,8 +205,11 @@ class AssistantViewModelPhase5ContractTest {
             input = "pause the music",
             command = AssistantCommand.PauseMusic,
             parserMode = ParserMode.FIXED_COMMAND,
-            result = ExecutionResult.Success("Sent a pause request to the media app."),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success(
+                "Sent a pause request to the media app.",
+                Assurance.HANDED_OFF
+            ),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "PAUSE_MUSIC",
             handler = "MediaActionHandler",
             deviceEffect = ExpectedDeviceEffect.PAUSE_REQUEST
@@ -209,8 +219,11 @@ class AssistantViewModelPhase5ContractTest {
             input = "play",
             command = AssistantCommand.ResumeMusic,
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Sent a play request to the media app."),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success(
+                "Sent a play request to the media app.",
+                Assurance.HANDED_OFF
+            ),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "RESUME_MUSIC",
             handler = "MediaActionHandler",
             deviceEffect = ExpectedDeviceEffect.PLAY_REQUEST
@@ -220,8 +233,11 @@ class AssistantViewModelPhase5ContractTest {
             input = "play music",
             command = AssistantCommand.ResumeMusic,
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Sent a play request to the media app."),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success(
+                "Sent a play request to the media app.",
+                Assurance.HANDED_OFF
+            ),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "RESUME_MUSIC",
             handler = "MediaActionHandler",
             deviceEffect = ExpectedDeviceEffect.PLAY_REQUEST
@@ -231,8 +247,11 @@ class AssistantViewModelPhase5ContractTest {
             input = "next",
             command = AssistantCommand.NextTrack,
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Sent next-track and play requests to the media app."),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success(
+                "Sent next-track and play requests to the media app.",
+                Assurance.HANDED_OFF
+            ),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "NEXT_TRACK",
             handler = "MediaActionHandler",
             deviceEffect = ExpectedDeviceEffect.NEXT_AND_PLAY_REQUEST
@@ -242,8 +261,11 @@ class AssistantViewModelPhase5ContractTest {
             input = "previous",
             command = AssistantCommand.PreviousTrack,
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Sent previous-track and play requests to the media app."),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success(
+                "Sent previous-track and play requests to the media app.",
+                Assurance.HANDED_OFF
+            ),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "PREVIOUS_TRACK",
             handler = "MediaActionHandler",
             deviceEffect = ExpectedDeviceEffect.PREVIOUS_AND_PLAY_REQUEST
@@ -253,8 +275,11 @@ class AssistantViewModelPhase5ContractTest {
             input = "play jazz",
             command = AssistantCommand.PlayMusic("jazz"),
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Asked your music app to play jazz."),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success(
+                "Asked your music app to play jazz.",
+                Assurance.HANDED_OFF
+            ),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "PLAY_MUSIC",
             handler = "MediaActionHandler",
             deviceEffect = ExpectedDeviceEffect.MUSIC_SEARCH_REQUEST
@@ -264,8 +289,8 @@ class AssistantViewModelPhase5ContractTest {
             input = "play jazz",
             command = AssistantCommand.PlayMusic("jazz"),
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Opening your music app."),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success("Opening your music app.", Assurance.HANDED_OFF),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "PLAY_MUSIC",
             handler = "MediaActionHandler",
             deviceEffect = ExpectedDeviceEffect.MUSIC_SEARCH_FALLBACK,
@@ -276,8 +301,11 @@ class AssistantViewModelPhase5ContractTest {
             input = "navigate to Milan",
             command = AssistantCommand.NavigateTo("Milan"),
             parserMode = ParserMode.FIXED_COMMAND,
-            result = ExecutionResult.Success("Opening navigation to Milan in your map app."),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success(
+                "Opening navigation to Milan in your map app.",
+                Assurance.HANDED_OFF
+            ),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "NAVIGATE_TO",
             handler = "MapsActionHandler",
             deviceEffect = ExpectedDeviceEffect.MAPS_NAVIGATION
@@ -287,7 +315,7 @@ class AssistantViewModelPhase5ContractTest {
             input = "convert 5 meters to feet",
             command = AssistantCommand.ConvertUnit(5.0, UnitType.METER, UnitType.FOOT),
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("5 meters is 16.4 feet."),
+            result = ExecutionResult.Success("5 meters is 16.4 feet.", Assurance.VERIFIED),
             status = AssistantStatus.SUCCESS,
             commandType = "CONVERT_UNIT",
             handler = "UnitConverterActionHandler",
@@ -298,7 +326,7 @@ class AssistantViewModelPhase5ContractTest {
             input = "note that buy milk and bread",
             command = AssistantCommand.SaveNote("buy milk and bread"),
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Saved your note."),
+            result = ExecutionResult.Success("Saved your note.", Assurance.VERIFIED),
             status = AssistantStatus.SUCCESS,
             commandType = "SAVE_NOTE",
             handler = "NoteActionHandler",
@@ -310,7 +338,8 @@ class AssistantViewModelPhase5ContractTest {
             command = AssistantCommand.ReadNotes,
             parserMode = ParserMode.RULE_BASED,
             result = ExecutionResult.Success(
-                "You have 3 notes. The latest three: 1. coffee 2. dentist 3. old reminder"
+                "You have 3 notes. The latest three: 1. coffee 2. dentist 3. old reminder",
+                Assurance.VERIFIED
             ),
             status = AssistantStatus.SUCCESS,
             commandType = "READ_NOTES",
@@ -327,8 +356,8 @@ class AssistantViewModelPhase5ContractTest {
             input = "call Alex",
             command = AssistantCommand.CallContact("Alex"),
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Calling Alex."),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success("Calling Alex.", Assurance.HANDED_OFF),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "CALL_CONTACT",
             handler = "CallActionHandler",
             deviceEffect = ExpectedDeviceEffect.CALL_CONTACT,
@@ -345,8 +374,8 @@ class AssistantViewModelPhase5ContractTest {
             input = "text Alex Hello there.",
             command = AssistantCommand.SendMessage("Alex", "Hello there."),
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Sent your message to Alex."),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success("Sent your message to Alex.", Assurance.HANDED_OFF),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "SEND_MESSAGE",
             handler = "SmsActionHandler",
             deviceEffect = ExpectedDeviceEffect.SEND_MESSAGE,
@@ -365,7 +394,10 @@ class AssistantViewModelPhase5ContractTest {
             input = "how much battery do I have",
             command = AssistantCommand.BatteryLevel,
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Battery is at 73 percent and charging."),
+            result = ExecutionResult.Success(
+                "Battery is at 73 percent and charging.",
+                Assurance.VERIFIED
+            ),
             status = AssistantStatus.SUCCESS,
             commandType = "BATTERY_LEVEL",
             handler = "DeviceStatusActionHandler",
@@ -376,7 +408,7 @@ class AssistantViewModelPhase5ContractTest {
             input = "am I connected to the internet",
             command = AssistantCommand.NetworkStatus,
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("You are connected to Wi-Fi."),
+            result = ExecutionResult.Success("You are connected to Wi-Fi.", Assurance.VERIFIED),
             status = AssistantStatus.SUCCESS,
             commandType = "NETWORK_STATUS",
             handler = "DeviceStatusActionHandler",
@@ -387,7 +419,7 @@ class AssistantViewModelPhase5ContractTest {
             input = "what time is it",
             command = AssistantCommand.CurrentTime,
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("It is 3:45 PM."),
+            result = ExecutionResult.Success("It is 3:45 PM.", Assurance.VERIFIED),
             status = AssistantStatus.SUCCESS,
             commandType = "CURRENT_TIME",
             handler = "DeviceStatusActionHandler",
@@ -398,7 +430,10 @@ class AssistantViewModelPhase5ContractTest {
             input = "what's today's date",
             command = AssistantCommand.CurrentDate,
             parserMode = ParserMode.RULE_BASED,
-            result = ExecutionResult.Success("Today is Saturday, December 5th."),
+            result = ExecutionResult.Success(
+                "Today is Saturday, December 5th.",
+                Assurance.VERIFIED
+            ),
             status = AssistantStatus.SUCCESS,
             commandType = "CURRENT_DATE",
             handler = "DeviceStatusActionHandler",
@@ -458,7 +493,7 @@ class AssistantViewModelPhase5ContractTest {
             input = "turn on the flashlight",
             command = AssistantCommand.SetTorch(true),
             parserMode = ParserMode.FIXED_COMMAND,
-            result = ExecutionResult.Success("Flashlight is on."),
+            result = ExecutionResult.Success("Flashlight is on.", Assurance.VERIFIED),
             status = AssistantStatus.SUCCESS,
             commandType = "SET_TORCH",
             handler = "TorchActionHandler",
@@ -469,8 +504,11 @@ class AssistantViewModelPhase5ContractTest {
             input = "turn off the torch",
             command = AssistantCommand.SetTorch(false),
             parserMode = ParserMode.FIXED_COMMAND,
-            result = ExecutionResult.Success(ActionMessages.flashlightRequest(false)),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success(
+                ActionMessages.flashlightRequest(false),
+                Assurance.REQUESTED
+            ),
+            status = AssistantStatus.REQUESTED,
             commandType = "SET_TORCH",
             handler = "TorchActionHandler",
             deviceEffect = ExpectedDeviceEffect.TORCH_UNVERIFIED_REQUEST,
@@ -493,8 +531,11 @@ class AssistantViewModelPhase5ContractTest {
             input = "set an alarm for 7 am",
             command = AssistantCommand.SetAlarm(7, 0),
             parserMode = ParserMode.FIXED_COMMAND,
-            result = ExecutionResult.Success(ActionMessages.alarmHandoff(7, 0)),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success(
+                ActionMessages.alarmHandoff(7, 0),
+                Assurance.HANDED_OFF
+            ),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "SET_ALARM",
             handler = "AlarmActionHandler",
             deviceEffect = ExpectedDeviceEffect.ALARM_HANDOFF
@@ -504,8 +545,11 @@ class AssistantViewModelPhase5ContractTest {
             input = "set a timer for 10 minutes",
             command = AssistantCommand.SetTimer(600),
             parserMode = ParserMode.FIXED_COMMAND,
-            result = ExecutionResult.Success(ActionMessages.timerHandoff(600)),
-            status = AssistantStatus.SUCCESS,
+            result = ExecutionResult.Success(
+                ActionMessages.timerHandoff(600),
+                Assurance.HANDED_OFF
+            ),
+            status = AssistantStatus.HANDED_OFF,
             commandType = "SET_TIMER",
             handler = "AlarmActionHandler",
             deviceEffect = ExpectedDeviceEffect.TIMER_HANDOFF
@@ -516,9 +560,10 @@ class AssistantViewModelPhase5ContractTest {
             command = AssistantCommand.SetWifiEnabled(true),
             parserMode = ParserMode.FIXED_COMMAND,
             result = ExecutionResult.Success(
-                ActionMessages.connectivityHandoff("internet connectivity settings", "Wi-Fi")
+                ActionMessages.connectivityHandoff("internet connectivity settings", "Wi-Fi"),
+                Assurance.HANDED_OFF
             ),
-            status = AssistantStatus.SUCCESS,
+            status = AssistantStatus.HANDED_OFF,
             commandType = "SET_WIFI_ENABLED",
             handler = "ConnectivityActionHandler",
             deviceEffect = ExpectedDeviceEffect.WIFI_SETTINGS_HANDOFF
@@ -529,9 +574,10 @@ class AssistantViewModelPhase5ContractTest {
             command = AssistantCommand.SetBluetoothEnabled(false),
             parserMode = ParserMode.FIXED_COMMAND,
             result = ExecutionResult.Success(
-                ActionMessages.connectivityHandoff("Bluetooth settings", "it")
+                ActionMessages.connectivityHandoff("Bluetooth settings", "it"),
+                Assurance.HANDED_OFF
             ),
-            status = AssistantStatus.SUCCESS,
+            status = AssistantStatus.HANDED_OFF,
             commandType = "SET_BLUETOOTH_ENABLED",
             handler = "ConnectivityActionHandler",
             deviceEffect = ExpectedDeviceEffect.BLUETOOTH_SETTINGS_HANDOFF
@@ -542,9 +588,10 @@ class AssistantViewModelPhase5ContractTest {
             command = AssistantCommand.SetLocationEnabled(true),
             parserMode = ParserMode.FIXED_COMMAND,
             result = ExecutionResult.Success(
-                ActionMessages.connectivityHandoff("location settings", "it")
+                ActionMessages.connectivityHandoff("location settings", "it"),
+                Assurance.HANDED_OFF
             ),
-            status = AssistantStatus.SUCCESS,
+            status = AssistantStatus.HANDED_OFF,
             commandType = "SET_LOCATION_ENABLED",
             handler = "ConnectivityActionHandler",
             deviceEffect = ExpectedDeviceEffect.LOCATION_SETTINGS_HANDOFF
@@ -554,7 +601,10 @@ class AssistantViewModelPhase5ContractTest {
             input = "set brightness to 40 percent",
             command = AssistantCommand.SetBrightness(40),
             parserMode = ParserMode.FIXED_COMMAND,
-            result = ExecutionResult.Success(ActionMessages.brightnessValue(40)),
+            result = ExecutionResult.Success(
+                ActionMessages.brightnessValue(40),
+                Assurance.VERIFIED
+            ),
             status = AssistantStatus.SUCCESS,
             commandType = "SET_BRIGHTNESS",
             handler = "DeviceSettingsActionHandler",
@@ -595,7 +645,10 @@ class AssistantViewModelPhase5ContractTest {
             input = "turn off auto-rotate",
             command = AssistantCommand.SetAutoRotateEnabled(false),
             parserMode = ParserMode.FIXED_COMMAND,
-            result = ExecutionResult.Success(ActionMessages.autoRotateValue(false)),
+            result = ExecutionResult.Success(
+                ActionMessages.autoRotateValue(false),
+                Assurance.VERIFIED
+            ),
             status = AssistantStatus.SUCCESS,
             commandType = "SET_AUTO_ROTATE_ENABLED",
             handler = "DeviceSettingsActionHandler",
@@ -606,7 +659,10 @@ class AssistantViewModelPhase5ContractTest {
             input = "set screen timeout to 5 minutes",
             command = AssistantCommand.SetScreenTimeout(300_000),
             parserMode = ParserMode.FIXED_COMMAND,
-            result = ExecutionResult.Success(ActionMessages.screenTimeoutValue(300_000)),
+            result = ExecutionResult.Success(
+                ActionMessages.screenTimeoutValue(300_000),
+                Assurance.VERIFIED
+            ),
             status = AssistantStatus.SUCCESS,
             commandType = "SET_SCREEN_TIMEOUT",
             handler = "DeviceSettingsActionHandler",
@@ -740,6 +796,22 @@ class AssistantViewModelPhase5ContractTest {
                 assertEquals("$context row command type", case.commandType, row.commandType)
                 assertEquals("$context row handler", case.handler, row.handler)
                 assertEquals("$context row status", case.status, row.status)
+                // PHASE A-05: the row and the card must agree with the RESULT's
+                // own assurance, not merely with each other.
+                val expectedAssurance =
+                    (case.result as? ExecutionResult.Success)?.assurance
+                if (expectedAssurance != null) {
+                    val expectedStatus = when (expectedAssurance) {
+                        Assurance.VERIFIED -> AssistantStatus.SUCCESS
+                        Assurance.REQUESTED -> AssistantStatus.REQUESTED
+                        Assurance.HANDED_OFF -> AssistantStatus.HANDED_OFF
+                    }
+                    assertEquals(
+                        "$context assurance drives the status",
+                        expectedStatus,
+                        row.status
+                    )
+                }
                 assertEquals("$context row message", case.result.message, row.message)
                 assertEquals("$context row source", source, row.source)
                 assertEquals("$context persisted row matches UI", row, fixture.history.stored.single())

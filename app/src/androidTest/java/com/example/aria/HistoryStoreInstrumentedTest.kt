@@ -11,6 +11,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -101,6 +102,50 @@ class HistoryStoreInstrumentedTest {
     }
 
     @Test
+    fun assuranceStatuses_roundTripByEnumName() = runBlocking {
+        // PHASE A-05: the new names are persisted VERBATIM — no mapping, no
+        // rewrite — so a newer build's rows reload identically here.
+        val written = listOf(
+            record(2, "torch off", status = AssistantStatus.REQUESTED),
+            record(1, "open spotify", status = AssistantStatus.HANDED_OFF)
+        )
+
+        newStore().save(written)
+
+        val raw = newStore().file.readText()
+        assertTrue(raw.contains("\"status\":\"REQUESTED\""))
+        assertTrue(raw.contains("\"status\":\"HANDED_OFF\""))
+        assertEquals(written, newStore().load())
+    }
+
+    @Test
+    fun legacyOnlyFileStillLoadsUnchanged() = runBlocking {
+        // PHASE A-05 compatibility, the other direction: a file that only uses
+        // the legacy names must decode exactly as before, and its bytes must not
+        // be touched by a load.
+        val legacyJson = """[
+            {"id":3,"timestampMillis":3000,"rawSpeech":"third","normalizedText":"third","commandType":"VOLUME_UP","handler":"VolumeActionHandler","status":"SUCCESS","message":"Media volume up to 60%.","source":"VOICE"},
+            {"id":2,"timestampMillis":2000,"rawSpeech":"second","normalizedText":"second","commandType":"REJECTED","handler":"UnknownActionHandler","status":"REJECTED","message":"One command at a time.","source":"TEXT"},
+            {"id":1,"timestampMillis":1000,"rawSpeech":"first","normalizedText":"first","commandType":"VOLUME_UP","handler":"VolumeActionHandler","status":"ERROR","message":"Media volume did not change.","source":"VOICE"}
+        ]"""
+        val store = newStore()
+        store.file.writeText(legacyJson)
+
+        val loaded = store.load()
+
+        assertEquals(
+            listOf(
+                AssistantStatus.SUCCESS,
+                AssistantStatus.REJECTED,
+                AssistantStatus.ERROR
+            ),
+            loaded.map { it.status }
+        )
+        assertEquals(InputSource.TEXT, loaded[1].source)
+        assertEquals(legacyJson, store.file.readText())
+    }
+
+    @Test
     fun historicalSuccessRows_areNotRewrittenOnLoad() = runBlocking {
         // Before V1.2 Package 3, a NotUnderstood outcome was serialized as
         // SUCCESS. Loading history is intentionally not a migration path: keep
@@ -175,7 +220,12 @@ class HistoryStoreInstrumentedTest {
         val read = newStore().load()
 
         assertEquals(1, read.size)
-        assertEquals(AssistantStatus.SUCCESS, read.single().status)
+        // PHASE A-05: the unknown-status fallback is NEUTRAL, not SUCCESS. A
+        // newer build writes REQUESTED/HANDED_OFF; decoding those as SUCCESS
+        // would show an unverified action as COMPLETED on an older build.
+        assertEquals(AssistantStatus.NOT_UNDERSTOOD, read.single().status)
+        assertEquals(FileHistoryStore.UNKNOWN_STATUS_FALLBACK, read.single().status)
+        assertNotEquals(AssistantStatus.SUCCESS, read.single().status)
         assertEquals(InputSource.VOICE, read.single().source)
     }
 
