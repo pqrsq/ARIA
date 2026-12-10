@@ -2,13 +2,13 @@
 
 A personal Android voice assistant: speak a supported command, ARIA parses it, carries out the Android action or hand-off it can actually perform, and reports **what happened**—including when the honest answer is no.
 
-**V1.4 · `versionName` 1.4.0 · `versionCode` 5 · native Kotlin + Jetpack Compose · `minSdk 26` · `targetSdk 35`**
+**V1.5 · `versionName` 1.5.0 · `versionCode` 5 · native Kotlin + Jetpack Compose · `minSdk 26` · `targetSdk 35`**
 
 > **Verification has a source of truth:** [`PROJECT_STATUS.md`](PROJECT_STATUS.md) records owner-run results, source counts, dates, and the limits of this authoring change. This README describes the current implementation; it does not turn an annotation count or a smoke checklist into a passing run. See the [test inventory](#test-inventory-source-counts-not-test-results) and [note on the record](#a-note-on-the-record).
 
 ---
 
-## Version history: V1.0 → V1.4
+## Version history: V1.0 → V1.5
 
 | Release | What changed |
 |---|---|
@@ -19,6 +19,7 @@ A personal Android voice assistant: speak a supported command, ARIA parses it, c
 | **V1.4 · 1.4.0** | **Fail-closed confirmation gate for calls and SMS.** A call or message is resolved first (permission checks and contact ambiguity stay before the gate), then `ExecutionResult.NeedsConfirmation` opens a `CONFIRMING` card showing the resolved contact name, the exact phone number, and — for SMS — the verbatim message text. Nothing is dispatched at that point. Dispatch happens only through `executeConfirmed` after explicit consent (Confirm button, or a spoken/typed "yes" through the same `runCommand` pipeline), exactly once; the gate is consumed before dispatch so a double tap or racing answer cannot send twice. Cancel, a 20-second timeout, backgrounding (`ON_STOP`), a superseding command, or a speech failure each write one truthful cancelled row and never dispatch. Also in this release: the lint fixes from PR #51 (optional telephony hardware feature; narrow `Instantiatable` suppression) and exclusion of `history.json.tmp` from cloud backup and device transfer. |
 | **Phase A-05 (unreleased)** | **Status truth for unverified outcomes.** `ExecutionResult.Success` now carries an `Assurance` (`VERIFIED` / `REQUESTED` / `HANDED_OFF`), and the UI maps it to three different statuses: a verified change is `COMPLETED` / green `OK`, an accepted-but-unobserved request (torch callback timeout) is `REQUESTED` / `REQ`, and a hand-off to another app or system UI (app launch, media key, maps, alarm, connectivity/settings screen, consented call or SMS) is `SENT` / `SENT` — both neutral. `SPEAKING` no longer renders a green `OK`. History status names stay verbatim, and an unknown name now decodes to the neutral `NOT_UNDERSTOOD` instead of `SUCCESS`. See [`docs/PHASE-A05-ASSURANCE.md`](docs/PHASE-A05-ASSURANCE.md). |
 | **Phase A-09 (unreleased)** | **No silent pick between installed apps.** A non-exact app name (`startsWith` / `contains`) that matches two or more apps no longer launches the shortest-labelled one: `AppNameMatcher.resolve()` returns an ambiguity outcome, the handler returns `ExecutionResult.NeedsChoice` (never a `Success`), and the card asks which app was meant — up to three numbered options plus a count of the rest. An exact label still launches unchanged, as does a non-exact name with exactly one candidate; no match is still `Could not find an app named "…"`. The question is answered by tapping an option, or by saying/typing its number ("2", "two", "the second one") or its exact label; anything else — including the ambiguous partial label itself, a bare "yes", or an unrelated sentence — cancels it. A 20-second timeout, `ON_STOP`, muting, a superseding command and a speech failure each write exactly one truthful `REJECTED` row ("nothing was opened") and launch nothing. A selection launches exactly once and reports the existing `Opening {label}.` wording as `SENT` (A-05's `HANDED_OFF`). Call/SMS consent is untouched: picking an app is not consenting to an irreversible action, so the two questions are separate states. See [`docs/PHASE-A09-APP-CHOICE.md`](docs/PHASE-A09-APP-CHOICE.md). |
+| **V1.5 · 1.4.0** | **A-05:** honest result states (`VERIFIED` / `REQUESTED` / `HANDED_OFF`) — torch timeout and app launch no longer say "COMPLETED". **A-09:** ambiguous app names prompt a numbered choice instead of silently launching. |
 
 The names in this table describe the product milestones; the historical owner-run build/test record and earlier corrections remain in `PROJECT_STATUS.md`. V1.3 adds the four packages above; it does not replace the architectural boundary or honesty contract established earlier.
 
