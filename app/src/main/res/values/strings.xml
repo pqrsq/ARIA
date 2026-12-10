@@ -19,6 +19,12 @@
     <string name="label_status">Status</string>
     <string name="label_handler">Handler</string>
 
+    <!-- V1.4: call/SMS confirmation gate -->
+    <string name="label_contact">Contact</string>
+    <string name="label_message">Message</string>
+    <string name="confirmation_confirm">Confirm</string>
+    <string name="confirmation_cancel">Cancel</string>
+
     <!-- Section titles -->
     <string name="section_today">Latest command</string>
     <string name="section_history">History</string>

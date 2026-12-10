@@ -98,7 +98,7 @@ class SmsActionHandlerTest {
     }
 
     @Test
-    fun `a unique match dispatches the verbatim message and reports dispatch`() = runTest {
+    fun `a unique match opens the confirmation gate with the exact text instead of sending`() = runTest {
         val contacts = FakeContactsProvider(listOf(ContactMatch("Sam Lee", "+3902123456")))
         val sms = FakeSmsController()
         val permissions = FakeRuntimePermissionChecker()
@@ -108,16 +108,70 @@ class SmsActionHandlerTest {
             .handle(AssistantCommand.SendMessage("Sam Lee", body))
 
         assertEquals(
+            "gate carries the resolved name, number and EXACT text",
+            ExecutionResult.NeedsConfirmation(
+                message = ActionMessages.smsConfirmationPrompt("Sam Lee", "+3902123456", body),
+                contactName = "Sam Lee",
+                phoneNumber = "+3902123456",
+                smsText = body
+            ),
+            result
+        )
+        assertTrue("no consent, no send", sms.sent.isEmpty())
+        assertEquals("permissions precede lookup", listOf("READ_CONTACTS", "SEND_SMS"), permissions.checks)
+        assertEquals("resolved contact query", listOf("Sam Lee"), contacts.queries)
+    }
+
+    @Test
+    fun `dispatch after consent sends the verbatim message exactly once`() = runTest {
+        val contacts = FakeContactsProvider(listOf(ContactMatch("Sam Lee", "+3902123456")))
+        val sms = FakeSmsController()
+        val permissions = FakeRuntimePermissionChecker()
+        val body = "I'm outside, call me when you're ready!"
+        val handler = SmsActionHandler(contacts, sms, permissions)
+
+        handler.handle(AssistantCommand.SendMessage("Sam Lee", body))
+
+        val result = handler.dispatch(AssistantCommand.SendMessage("Sam Lee", body))
+
+        assertEquals(
             "SMS success wording",
             ExecutionResult.Success("Sent your message to Sam Lee."),
             result
         )
         assertEquals(
-            "destination and message passed unchanged",
+            "destination and message passed unchanged, exactly once",
             listOf(FakeSmsController.SentMessage("+3902123456", body)),
             sms.sent
         )
-        assertEquals("permissions precede lookup", listOf("READ_CONTACTS", "SEND_SMS"), permissions.checks)
-        assertEquals("resolved contact query", listOf("Sam Lee"), contacts.queries)
+        assertEquals(
+            "checks ran for the gate AND for the dispatch",
+            listOf("READ_CONTACTS", "SEND_SMS", "READ_CONTACTS", "SEND_SMS"),
+            permissions.checks
+        )
+    }
+
+    @Test
+    fun `dispatch re-checks permissions so a revoked grant blocks the send`() = runTest {
+        val contacts = FakeContactsProvider(listOf(ContactMatch("Alex", "5550100")))
+        val sms = FakeSmsController()
+        val permissions = FakeRuntimePermissionChecker()
+        val handler = SmsActionHandler(contacts, sms, permissions)
+
+        val gate = handler.handle(AssistantCommand.SendMessage("Alex", "Hello"))
+        assertTrue(gate is ExecutionResult.NeedsConfirmation)
+
+        permissions.smsGranted = false
+        val result = handler.dispatch(AssistantCommand.SendMessage("Alex", "Hello"))
+
+        assertEquals(
+            "revoked grant blocks the dispatch",
+            ExecutionResult.RequiresPermission(
+                ActionMessages.SEND_SMS_REQUIRED,
+                SettingsActions.APPLICATION_DETAILS_SETTINGS
+            ),
+            result
+        )
+        assertTrue("nothing was sent", sms.sent.isEmpty())
     }
 }

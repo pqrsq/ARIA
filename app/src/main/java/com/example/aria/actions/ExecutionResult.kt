@@ -11,7 +11,7 @@ package com.example.aria.actions
  * ViewModel to handle every case explicitly — adding a new outcome later breaks
  * the build instead of silently falling through to "success".
  *
- * ── THE SIX OUTCOMES, AND WHY THEY ARE NOT MERELY "OK / NOT OK" ─────────────
+ * ── THE OUTCOMES, AND WHY THEY ARE NOT MERELY "OK / NOT OK" ────────────────
  *  - [Success]           the action was performed (verified where Android lets
  *                        us verify it) and [message] says what changed.
  *  - [Failure]           we tried, and it did not work.
@@ -32,6 +32,9 @@ package com.example.aria.actions
  *                        complete.
  *  - [Rejected]          the words were understood, and ARIA declined on purpose
  *                        ("I can only handle one command at a time."). Phase 6.5.
+ *  - [NeedsConfirmation] V1.4: a call/SMS is resolved and ready, but nothing
+ *                        was dispatched — the user must consent first. Also not
+ *                        a success; see its own KDoc below.
  *
  * HONESTY RULE: a handler returns [Success] only for the part of the work it
  * actually did. Launching an activity returns [Success] for *launching*, and the
@@ -84,6 +87,25 @@ sealed interface ExecutionResult {
     data class RequiresPermission(
         override val message: String,
         val settingsIntentAction: String?
+    ) : ExecutionResult
+
+    /**
+     * V1.4 — the action is resolved and ready, but dispatch needs explicit
+     * consent first (the call/SMS confirmation gate).
+     *
+     * Returned ONLY after the handler's permission and ambiguity checks have
+     * already passed: [contactName] and [phoneNumber] are the resolved values
+     * the user must see, and [smsText] is the exact message text (null for a
+     * call). Nothing has been dispatched when this is returned — dispatch
+     * happens through `executeConfirmed` exactly once after the user says yes.
+     *
+     * Never a success: [isSuccess] stays false, because no action was taken.
+     */
+    data class NeedsConfirmation(
+        override val message: String,
+        val contactName: String,
+        val phoneNumber: String,
+        val smsText: String?
     ) : ExecutionResult
 
     /**

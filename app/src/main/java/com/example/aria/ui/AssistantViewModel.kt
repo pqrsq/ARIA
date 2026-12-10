@@ -29,6 +29,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -106,6 +107,16 @@ class AssistantViewModel(
         WriteSettingsChecker { false },
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
     /**
+     * V1.4 — the 20-second confirmation window port.
+     *
+     * Production waits the real timeout with `delay`. Tests inject a
+     * controllable awaiter so the auto-cancel is asserted exactly instead of by
+     * sleeping or relying on virtual-time scheduler sharing — the same reasoning
+     * as `clockMillis` for the duplicate window.
+     */
+    private val confirmationWindow: ConfirmationWindow =
+        ConfirmationWindow { delay(it) },
+    /**
      * PHASE 12 — where the history rows live between sessions.
      *
      * REQUIRED, DELIBERATELY: no default. A default could only be a no-op store,
@@ -149,6 +160,21 @@ class AssistantViewModel(
      */
     private var lastCommand: AssistantCommand? = null
     private var lastCommandAtMillis: Long = 0L
+
+    /**
+     * V1.4 — the auto-cancel job for the open confirmation gate.
+     *
+     * The gate itself lives in ONE place only —
+     * [AssistantUiState.pendingConfirmation] — so state and UI can never drift.
+     * Every path that clears the gate goes through [dismissPendingGate] or
+     * [confirmPendingGate], which cancel this job in the same synchronous step,
+     * so a timeout can never fire on a gate that already left (and an id check
+     * inside the timeout path guards the residual race).
+     */
+    private var confirmationTimeoutJob: Job? = null
+
+    /** Monotonic id source for confirmation gates (stale-callback guard). */
+    private val nextConfirmationId = AtomicLong(1L)
 
     /**
      * PHASE 6.5 (D7) — the utterance currently being spoken, if any.
@@ -284,6 +310,12 @@ class AssistantViewModel(
         }
 
         if (!speechRecognizerManager.isRecognitionAvailable()) {
+            // V1.4: same supersede rule as a speech failure — this new
+            // interaction replaces a pending gate with one truthful cancelled
+            // row, and the error row lands on top of it.
+            _uiState.value.pendingConfirmation?.let { gate ->
+                dismissPendingGate(gate, gate.cancelMessage(), speakReply = false)
+            }
             _uiState.update {
                 it.copy(
                     status = AssistantStatus.ERROR,
@@ -470,11 +502,57 @@ class AssistantViewModel(
                 // NOTE: called ON the state, not through copy() — copy()'s first
                 // positional parameter is `status`, so `it.copy(x)` would read as
                 // a status and does not compile.
-                _uiState.update { state -> state.suppressedDuplicateState() }
+                //
+                // V1.4: while a confirmation gate is open there is no settled
+                // card to restore — the gate IS the live card. A suppressed
+                // repeat must leave it untouched (buttons, details and status),
+                // or the duplicate would silently downgrade CONFIRMING to an
+                // older result.
+                _uiState.update { state ->
+                    if (state.pendingConfirmation != null) {
+                        state
+                    } else {
+                        state.suppressedDuplicateState()
+                    }
+                }
                 return@launch
             }
             remember(command)
             val commandType = commandTypeFor(command)
+
+            // V1.4 — the confirmation gate resolves HERE, inside the same
+            // pipeline that opened it, so voice and typed answers behave
+            // identically. An explicit "yes"/"no" consumes the pending gate;
+            // anything else is a NEW command and supersedes it — fail-closed:
+            // absent an explicit yes the gated action is cancelled (with a
+            // truthful row), never dispatched. A resolution publishes through
+            // the gate's own stored transcript, so it returns before the card
+            // reset below: there is no new interaction to reset.
+            val pendingGate = _uiState.value.pendingConfirmation
+            if (pendingGate != null) {
+                when (ConfirmationAnswers.of(text)) {
+                    ConfirmationAnswers.Answer.CONFIRM -> {
+                        confirmPendingGate(pendingGate)
+                        return@launch
+                    }
+                    ConfirmationAnswers.Answer.CANCEL -> {
+                        dismissPendingGate(
+                            pendingGate,
+                            pendingGate.cancelMessage(),
+                            speakReply = true
+                        )
+                        return@launch
+                    }
+                    null -> {
+                        // Not an answer to the gate: this utterance supersedes it.
+                        dismissPendingGate(
+                            pendingGate,
+                            pendingGate.cancelMessage(),
+                            speakReply = false
+                        )
+                    }
+                }
+            }
 
             // Only now, with real work to do, does the card start over.
             _uiState.update {
@@ -497,9 +575,7 @@ class AssistantViewModel(
 
             // PHASE 6.5 (D7): a new utterance is the one case where barge-in is
             // wanted — if ARIA is mid-sentence, the user talking must silence it.
-            currentUtteranceId?.let { textToSpeechManager.stop() }
-            currentUtteranceId = null
-            awaitingUtteranceId = null
+            stopCurrentUtterance()
 
             // Acknowledge now: the microphone is closed, so speech output no
             // longer overlaps the user's voice.
@@ -530,6 +606,20 @@ class AssistantViewModel(
         }
 
     /**
+     * V1.4 — the consented dispatch, with the same safety net as
+     * [executeSafely]: a boundary into `startActivity`/`SmsManager` must never
+     * crash the app, and cancellation keeps working.
+     */
+    private suspend fun executeConfirmedSafely(command: AssistantCommand): ExecutionResult =
+        try {
+            withContext(ioDispatcher) { actionExecutor.executeConfirmed(command) }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: RuntimeException) {
+            ExecutionResult.Failure(ActionMessages.UNEXPECTED)
+        }
+
+    /**
      * Writes the outcome of [command] into the state and speaks it.
      *
      * The record's [CommandRecord.status] is mapped from the *result type*, not
@@ -544,6 +634,14 @@ class AssistantViewModel(
         result: ExecutionResult,
         source: InputSource
     ) {
+        // V1.4: a resolved-but-unconsented call/SMS is not a finished outcome —
+        // no row, no settled card. It opens the gate instead; the ONE truthful
+        // row is written when the gate leaves (dispatch or cancellation).
+        if (result is ExecutionResult.NeedsConfirmation) {
+            openGate(text, command, commandType, result, source)
+            return
+        }
+
         val status = statusFor(result)
         val record = CommandRecord(
             id = nextId.getAndIncrement(),
@@ -599,6 +697,203 @@ class AssistantViewModel(
         speak(result.message)
     }
 
+    // ── V1.4 — call/SMS confirmation gate ────────────────────────────────────
+
+    /**
+     * V1.4 — opens the gate for an already-resolved call/SMS.
+     *
+     * Called from [publish] INSTEAD of writing a history row: an attempt that
+     * is still waiting for consent has not happened yet, so recording it now
+     * would claim more than the truth. The ONE row — dispatch, failure, or
+     * cancellation — is written when the gate leaves.
+     */
+    private fun openGate(
+        text: String,
+        command: AssistantCommand,
+        commandType: String,
+        result: ExecutionResult.NeedsConfirmation,
+        source: InputSource
+    ) {
+        val gate = PendingConfirmation(
+            id = nextConfirmationId.incrementAndGet(),
+            kind = when (command) {
+                is AssistantCommand.SendMessage -> ConfirmationKind.SMS
+                // NeedsConfirmation is produced only for calls and messages;
+                // any other producer fails closed to the call wording.
+                else -> ConfirmationKind.CALL
+            },
+            command = command,
+            contactName = result.contactName,
+            phoneNumber = result.phoneNumber,
+            smsText = result.smsText,
+            rawSpeech = text,
+            normalizedText = text.lowercase().trim(),
+            commandType = commandType,
+            source = source
+        )
+
+        _uiState.update {
+            it.copy(
+                status = AssistantStatus.CONFIRMING,
+                inputSource = source,
+                rawSpeech = text,
+                normalizedText = text.lowercase().trim(),
+                commandType = commandType,
+                commandLabel = command.displayName,
+                handler = HandlerNames.forCommand(command),
+                message = result.message,
+                spokenReply = null,
+                lastSpokenText = null,
+                pendingSettingsAction = null,
+                pendingCommand = null,
+                pendingRawSpeech = null,
+                pendingConfirmation = gate
+            )
+        }
+
+        // Arm the 20-second auto-cancel. The window verifies the gate id before
+        // acting, so a window that outlives its gate can never cancel the next.
+        confirmationTimeoutJob?.cancel()
+        confirmationTimeoutJob = viewModelScope.launch {
+            confirmationWindow.waitForConfirmation(CONFIRMATION_TIMEOUT_MILLIS)
+            val current = _uiState.value.pendingConfirmation
+            if (current?.id == gate.id) {
+                dismissPendingGate(gate, gate.timeoutMessage(), speakReply = true)
+            }
+        }
+
+        // Ask out loud so a hands-free user hears the question. Speech must not
+        // repaint the state: CONFIRMING is in the speak() keep-set.
+        speak(result.message)
+    }
+
+    /**
+     * V1.4 — the Confirm button and the spoken/typed "yes" both land here.
+     *
+     * The gate is consumed from the state FIRST, synchronously on the main
+     * thread, and only then does the dispatch job start — so a double tap, a
+     * racing voice answer, or a late callback finds no gate and is a no-op.
+     * "Dispatch exactly once after consent" is structural, not a flag.
+     */
+    private fun confirmPendingGate(gate: PendingConfirmation) {
+        if (!consumeGate(gate)) return
+        // The prompt may still be speaking; the result sentence replaces it.
+        stopCurrentUtterance()
+        // Single-flight: a parse still in flight must not publish over the
+        // consented result (the same rule runCommand applies to itself).
+        executionJob?.cancel()
+        executionJob = viewModelScope.launch {
+            val result = executeConfirmedSafely(gate.command)
+            publish(gate.rawSpeech, gate.command, gate.commandType, result, gate.source)
+        }
+    }
+
+    /**
+     * V1.4 — every non-consent exit of the gate: cancel button, spoken "no",
+     * 20-second timeout, ON_STOP, a superseding command, a speech failure.
+     *
+     * Writes ONE truthful REJECTED row — what was cancelled, and that nothing
+     * was dispatched — then settles the card on it. [speakReply] is false for
+     * exits that immediately replace the card (supersede) or leave the
+     * foreground (ON_STOP): the row is the record, the audio would be noise.
+     */
+    private fun dismissPendingGate(
+        gate: PendingConfirmation,
+        message: String,
+        speakReply: Boolean
+    ) {
+        // Stale callback: this gate already left (confirmed, cancelled, timed
+        // out). No second row, no second anything.
+        if (!consumeGate(gate)) return
+
+        // The prompt may still be audible; every exit silences it before the
+        // card changes meaning (a supersede's own acknowledgement comes next).
+        stopCurrentUtterance()
+
+        val record = CommandRecord(
+            id = nextId.getAndIncrement(),
+            timestampMillis = clockMillis(),
+            rawSpeech = gate.rawSpeech,
+            normalizedText = gate.normalizedText,
+            commandType = gate.commandType,
+            handler = HandlerNames.forCommand(gate.command),
+            status = AssistantStatus.REJECTED,
+            message = message,
+            source = gate.source
+        )
+
+        _uiState.update {
+            it.copy(
+                status = AssistantStatus.REJECTED,
+                inputSource = gate.source,
+                rawSpeech = gate.rawSpeech,
+                normalizedText = gate.normalizedText,
+                commandType = gate.commandType,
+                commandLabel = gate.command.displayName,
+                handler = record.handler,
+                message = message,
+                history = capHistory(listOf(record) + it.history),
+                pendingSettingsAction = null,
+                pendingCommand = null,
+                pendingRawSpeech = null
+            )
+        }
+
+        rememberSettledState(_uiState.value)
+        persistHistory()
+        if (speakReply) speak(message)
+    }
+
+    /**
+     * V1.4 — takes [gate] out of the state in one synchronous step.
+     *
+     * Returns false when the state no longer holds this exact gate (already
+     * resolved, or a newer gate replaced it), which is what makes every stale
+     * callback a no-op. The timeout job is cancelled in the same step, so an
+     * auto-cancel can never race the resolution it belongs to.
+     */
+    private fun consumeGate(gate: PendingConfirmation): Boolean {
+        if (_uiState.value.pendingConfirmation?.id != gate.id) return false
+        confirmationTimeoutJob?.cancel()
+        confirmationTimeoutJob = null
+        _uiState.update { it.copy(pendingConfirmation = null) }
+        return true
+    }
+
+    /** V1.4 — the Confirm button. No pending gate means nothing to dispatch. */
+    fun onConfirmationConfirmed() {
+        val gate = _uiState.value.pendingConfirmation ?: return
+        confirmPendingGate(gate)
+    }
+
+    /** V1.4 — the Cancel button. No pending gate means nothing to cancel. */
+    fun onConfirmationCancelled() {
+        val gate = _uiState.value.pendingConfirmation ?: return
+        dismissPendingGate(gate, gate.cancelMessage(), speakReply = true)
+    }
+
+    /** V1.4 — truthful wording for each kind of gate exit. */
+    private fun PendingConfirmation.cancelMessage(): String = when (kind) {
+        ConfirmationKind.CALL -> ActionMessages.callCancelled(contactName)
+        ConfirmationKind.SMS -> ActionMessages.smsCancelled(contactName)
+    }
+
+    private fun PendingConfirmation.timeoutMessage(): String = when (kind) {
+        ConfirmationKind.CALL -> ActionMessages.callConfirmationTimedOut(contactName)
+        ConfirmationKind.SMS -> ActionMessages.smsConfirmationTimedOut(contactName)
+    }
+
+    /**
+     * PHASE 6.5 (D7) / V1.4 — barge-in: silence whatever ARIA is saying right
+     * now and detach the utterance ids, so a superseded reply can never settle
+     * the newer card.
+     */
+    private fun stopCurrentUtterance() {
+        currentUtteranceId?.let { textToSpeechManager.stop() }
+        currentUtteranceId = null
+        awaitingUtteranceId = null
+    }
+
     /**
      * Maps an outcome to the status shown on the card.
      *
@@ -615,6 +910,9 @@ class AssistantViewModel(
         is ExecutionResult.Failure -> AssistantStatus.ERROR
         is ExecutionResult.NotSupported -> AssistantStatus.ERROR
         is ExecutionResult.RequiresPermission -> AssistantStatus.ERROR
+        // V1.4: unreachable through publish() (openGate returns first), but the
+        // mapping exists so a future caller cannot forget the gate's status.
+        is ExecutionResult.NeedsConfirmation -> AssistantStatus.CONFIRMING
     }
 
     /**
@@ -721,7 +1019,9 @@ class AssistantViewModel(
                     // repaint any of these settled outcomes.
                     status = if (it.status == AssistantStatus.ERROR ||
                         it.status == AssistantStatus.REJECTED ||
-                        it.status == AssistantStatus.NOT_UNDERSTOOD
+                        it.status == AssistantStatus.NOT_UNDERSTOOD ||
+                        // V1.4: speaking the prompt must not repaint the gate.
+                        it.status == AssistantStatus.CONFIRMING
                     ) {
                         it.status
                     } else {
@@ -938,12 +1238,15 @@ class AssistantViewModel(
      * PHASE 6.5 (D7) — a status that must survive being spoken.
      *
      * `ERROR`, `REJECTED`, and `NOT_UNDERSTOOD` describe the *result*, not the
-     * audio, so speech must never repaint them.
+     * audio, so speech must never repaint them. V1.4 adds `CONFIRMING`: the
+     * prompt is spoken, but the state is the gate — an explicit answer, not the
+     * audio, is what may change it.
      */
     private fun isSettled(status: AssistantStatus): Boolean =
         status == AssistantStatus.ERROR ||
             status == AssistantStatus.REJECTED ||
-            status == AssistantStatus.NOT_UNDERSTOOD
+            status == AssistantStatus.NOT_UNDERSTOOD ||
+            status == AssistantStatus.CONFIRMING
 
     /**
      * PHASE 6.5 (D7) — the status to settle on when audio for the current result
@@ -1049,6 +1352,13 @@ class AssistantViewModel(
     }
 
     private fun onFailure(error: SpeechError) {
+        // V1.4: a failed new interaction supersedes a pending gate (the user
+        // tried to say something and the recogniser produced nothing usable).
+        // One truthful cancelled row first, then the error row on top — both
+        // happened, in that order.
+        _uiState.value.pendingConfirmation?.let { gate ->
+            dismissPendingGate(gate, gate.cancelMessage(), speakReply = false)
+        }
         // Cancellations never reach this point: the manager invalidates the
         // cancelled session before platform cancel(), so any late callback from
         // that session is filtered and cannot create an error card.
@@ -1233,6 +1543,13 @@ class AssistantViewModel(
      * never records in the background — a privacy rule, not a nicety.
      */
     fun onAppBackgrounded() {
+        // V1.4: ON_STOP clears a pending confirmation — the user is no longer
+        // looking at the question, so waiting for an answer would be a lie by
+        // omission. One truthful cancelled row, no speech (we are leaving the
+        // foreground; the row is the record).
+        _uiState.value.pendingConfirmation?.let { gate ->
+            dismissPendingGate(gate, gate.cancelMessage(), speakReply = false)
+        }
         // PHASE 6: an execution started for a sentence the user has now left must
         // not finish and pop a result card over a different screen.
         executionJob?.cancel()
@@ -1286,5 +1603,12 @@ class AssistantViewModel(
          * enough that a user deliberately repeating "volume up" still works.
          */
         const val DUPLICATE_WINDOW_MILLIS = 1_000L
+
+        /**
+         * V1.4 — how long a resolved call/SMS waits for an explicit yes before
+         * auto-cancelling. Fail-closed: the window ends in a truthful cancelled
+         * row, never in a dispatch.
+         */
+        const val CONFIRMATION_TIMEOUT_MILLIS = 20_000L
     }
 }

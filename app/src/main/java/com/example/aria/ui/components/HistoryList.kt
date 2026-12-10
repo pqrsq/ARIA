@@ -104,6 +104,9 @@ private fun ResultPill(status: AssistantStatus) {
         AssistantStatus.SPEAKING -> "OK" to AriaColors.Success
         // PHASE 6.5: refused on purpose — not a failure, so not FAIL.
         AssistantStatus.REJECTED -> "N/A" to AriaColors.TextSecondary
+        // V1.4: a gate writes no history row of its own; this branch exists so
+        // the mapping stays exhaustive if that ever changes.
+        AssistantStatus.CONFIRMING -> "?" to AriaColors.Accent
     }
     Text(
         text = label,

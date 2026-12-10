@@ -100,7 +100,7 @@ class CallActionHandlerTest {
     }
 
     @Test
-    fun `a unique match sends an ACTION_CALL launch request`() = runTest {
+    fun `a unique match opens the confirmation gate instead of dialing`() = runTest {
         val contacts = FakeContactsProvider(listOf(ContactMatch("Alex Rivera", "+3902123456")))
         val launcher = FakeLauncher()
         val permissions = FakeRuntimePermissionChecker()
@@ -108,8 +108,17 @@ class CallActionHandlerTest {
         val result = CallActionHandler(contacts, launcher, permissions)
             .handle(AssistantCommand.CallContact("Alex Rivera"))
 
-        assertEquals("call success wording", ExecutionResult.Success("Calling Alex Rivera."), result)
-        assertEquals("dial request", listOf(LaunchSpec.Call("+3902123456")), launcher.launched)
+        assertEquals(
+            "gate carries the resolved name, number and prompt",
+            ExecutionResult.NeedsConfirmation(
+                message = ActionMessages.callConfirmationPrompt("Alex Rivera", "+3902123456"),
+                contactName = "Alex Rivera",
+                phoneNumber = "+3902123456",
+                smsText = null
+            ),
+            result
+        )
+        assertTrue("no consent, no dial", launcher.launched.isEmpty())
         assertEquals("permissions precede lookup", listOf("READ_CONTACTS", "CALL_PHONE"), permissions.checks)
         assertEquals("resolved contact query", listOf("Alex Rivera"), contacts.queries)
     }
@@ -128,8 +137,54 @@ class CallActionHandlerTest {
         val result = CallActionHandler(contacts, launcher, permissions)
             .handle(AssistantCommand.CallContact("Alex"))
 
-        assertEquals("one unique dial target", ExecutionResult.Success("Calling Alex."), result)
-        assertEquals("one call is launched", 1, launcher.launched.size)
+        assertTrue("one unique dial target gates, it does not dispatch", result is ExecutionResult.NeedsConfirmation)
+        assertEquals("no call without consent", 0, launcher.launched.size)
+    }
+
+    @Test
+    fun `dispatch after consent places the call exactly once`() = runTest {
+        val contacts = FakeContactsProvider(listOf(ContactMatch("Alex Rivera", "+3902123456")))
+        val launcher = FakeLauncher()
+        val permissions = FakeRuntimePermissionChecker()
+        val handler = CallActionHandler(contacts, launcher, permissions)
+
+        handler.handle(AssistantCommand.CallContact("Alex Rivera"))
+
+        val result = handler.dispatch(AssistantCommand.CallContact("Alex Rivera"))
+
+        assertEquals("call success wording", ExecutionResult.Success("Calling Alex Rivera."), result)
+        assertEquals("one dial request", listOf(LaunchSpec.Call("+3902123456")), launcher.launched)
+        assertEquals(
+            "checks ran for the gate AND for the dispatch",
+            listOf("READ_CONTACTS", "CALL_PHONE", "READ_CONTACTS", "CALL_PHONE"),
+            permissions.checks
+        )
+    }
+
+    @Test
+    fun `dispatch re-checks permissions so a revoked grant blocks the dial`() = runTest {
+        val contacts = FakeContactsProvider(listOf(ContactMatch("Alex", "5550100")))
+        val launcher = FakeLauncher()
+        val permissions = FakeRuntimePermissionChecker()
+        val handler = CallActionHandler(contacts, launcher, permissions)
+
+        // The gate opens while the permission is held…
+        val gate = handler.handle(AssistantCommand.CallContact("Alex"))
+        assertTrue(gate is ExecutionResult.NeedsConfirmation)
+
+        // …and is revoked before the user consents: fail-closed, no dial.
+        permissions.callGranted = false
+        val result = handler.dispatch(AssistantCommand.CallContact("Alex"))
+
+        assertEquals(
+            "revoked grant blocks the dispatch",
+            ExecutionResult.RequiresPermission(
+                ActionMessages.CALL_PHONE_REQUIRED,
+                SettingsActions.APPLICATION_DETAILS_SETTINGS
+            ),
+            result
+        )
+        assertTrue("nothing was dialed", launcher.launched.isEmpty())
     }
 
     @Test
@@ -139,7 +194,7 @@ class CallActionHandlerTest {
         val permissions = FakeRuntimePermissionChecker()
 
         val result = CallActionHandler(contacts, launcher, permissions)
-            .handle(AssistantCommand.CallContact("Alex"))
+            .dispatch(AssistantCommand.CallContact("Alex"))
 
         assertEquals(
             "missing call activity is not reported as success",
@@ -159,7 +214,7 @@ class CallActionHandlerTest {
         val permissions = FakeRuntimePermissionChecker()
 
         val result = CallActionHandler(contacts, launcher, permissions)
-            .handle(AssistantCommand.CallContact("Alex"))
+            .dispatch(AssistantCommand.CallContact("Alex"))
 
         assertEquals(
             "Android denial returns the call permission destination",

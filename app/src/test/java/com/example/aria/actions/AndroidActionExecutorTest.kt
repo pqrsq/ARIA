@@ -176,12 +176,24 @@ class AndroidActionExecutorTest {
     }
 
     @Test
-    fun `call and SMS commands reach only their communication ports`() = runTest {
-        val call = executor().execute(AssistantCommand.CallContact("Alex"))
-        val message = executor().execute(AssistantCommand.SendMessage("Alex", "Hello there"))
+    fun `call and SMS commands gate on execute and dispatch only on executeConfirmed`() = runTest {
+        val dispatcher = executor()
 
-        assertEquals("call result", ExecutionResult.Success("Calling Alex."), call)
-        assertEquals("message result", ExecutionResult.Success("Sent your message to Alex."), message)
+        // V1.4: execute() resolves and gates — nothing leaves the device.
+        val call = dispatcher.execute(AssistantCommand.CallContact("Alex"))
+        val message = dispatcher.execute(AssistantCommand.SendMessage("Alex", "Hello there"))
+
+        assertTrue("call gates", call is ExecutionResult.NeedsConfirmation)
+        assertTrue("message gates", message is ExecutionResult.NeedsConfirmation)
+        assertEquals("no dial before consent", emptyList<LaunchSpec>(), launcher.launched)
+        assertEquals("no send before consent", emptyList<FakeSmsController.SentMessage>(), sms.sent)
+
+        // V1.4: executeConfirmed() is the consented half — same ports, once.
+        val confirmedCall = dispatcher.executeConfirmed(AssistantCommand.CallContact("Alex"))
+        val confirmedMessage = dispatcher.executeConfirmed(AssistantCommand.SendMessage("Alex", "Hello there"))
+
+        assertEquals("call result", ExecutionResult.Success("Calling Alex."), confirmedCall)
+        assertEquals("message result", ExecutionResult.Success("Sent your message to Alex."), confirmedMessage)
         assertEquals("call uses the dial launcher", listOf(LaunchSpec.Call("5550100")), launcher.launched)
         assertEquals(
             "message is dispatched through SMS",
@@ -189,8 +201,13 @@ class AndroidActionExecutorTest {
             sms.sent
         )
         assertEquals(
-            "each command checks only its required permissions",
-            listOf("READ_CONTACTS", "CALL_PHONE", "READ_CONTACTS", "SEND_SMS"),
+            "each command checks its permissions for the gate AND the dispatch",
+            listOf(
+                "READ_CONTACTS", "CALL_PHONE",
+                "READ_CONTACTS", "SEND_SMS",
+                "READ_CONTACTS", "CALL_PHONE",
+                "READ_CONTACTS", "SEND_SMS"
+            ),
             runtimePermissions.checks
         )
         assertTrue("no volume action", volume.calls.isEmpty())

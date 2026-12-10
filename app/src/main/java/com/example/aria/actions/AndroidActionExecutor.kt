@@ -61,6 +61,25 @@ class AndroidActionExecutor(
             ExecutionResult.Failure(ActionMessages.UNEXPECTED, FailureReason.UNKNOWN)
         }
 
+    /**
+     * V1.4 — the consented half of the call/SMS gate: re-checks, resolves and
+     * dispatches exactly once. Only the two gated commands have a dispatch path;
+     * anything else falls back to ordinary routing (the ViewModel never sends
+     * them here, this branch is defensive).
+     */
+    override suspend fun executeConfirmed(command: AssistantCommand): ExecutionResult =
+        try {
+            when (command) {
+                is AssistantCommand.CallContact -> callHandler.dispatch(command)
+                is AssistantCommand.SendMessage -> smsHandler.dispatch(command)
+                else -> route(command)
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: RuntimeException) {
+            ExecutionResult.Failure(ActionMessages.UNEXPECTED, FailureReason.UNKNOWN)
+        }
+
     /** The exhaustive routing table. Kept separate so [execute] stays readable. */
     internal suspend fun route(command: AssistantCommand): ExecutionResult = when (command) {
         is AssistantCommand.VolumeUp,
