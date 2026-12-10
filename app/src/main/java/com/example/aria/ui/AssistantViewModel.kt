@@ -3,6 +3,7 @@ package com.example.aria.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aria.actions.ActionExecutor
+import com.example.aria.actions.AppChoice
 import com.example.aria.actions.Assurance
 import com.example.aria.actions.CommandTypeNaming
 import com.example.aria.actions.ActionMessages
@@ -178,6 +179,19 @@ class AssistantViewModel(
     private val nextConfirmationId = AtomicLong(1L)
 
     /**
+     * PHASE A-09 — the auto-cancel job for the open app-choice question.
+     *
+     * Same discipline as [confirmationTimeoutJob], for the same reason: the
+     * question lives in ONE place ([AssistantUiState.pendingAppChoice]), every
+     * path that closes it cancels this job in the same synchronous step, and an id
+     * check inside the timeout path guards the residual race.
+     */
+    private var appChoiceTimeoutJob: Job? = null
+
+    /** Monotonic id source for app-choice questions (stale-callback guard). */
+    private val nextAppChoiceId = AtomicLong(1L)
+
+    /**
      * PHASE 6.5 (D7) — the utterance currently being spoken, if any.
      *
      * Used only to decide barge-in: when the user starts a new utterance, whatever
@@ -316,6 +330,10 @@ class AssistantViewModel(
             // row, and the error row lands on top of it.
             _uiState.value.pendingConfirmation?.let { gate ->
                 dismissPendingGate(gate, gate.cancelMessage(), speakReply = false)
+            }
+            // PHASE A-09: the same rule for an open app question.
+            _uiState.value.pendingAppChoice?.let { choice ->
+                dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
             }
             _uiState.update {
                 it.copy(
@@ -510,7 +528,8 @@ class AssistantViewModel(
                 // or the duplicate would silently downgrade CONFIRMING to an
                 // older result.
                 _uiState.update { state ->
-                    if (state.pendingConfirmation != null) {
+                    // PHASE A-09: an open app question is a live card too.
+                    if (state.pendingConfirmation != null || state.pendingAppChoice != null) {
                         state
                     } else {
                         state.suppressedDuplicateState()
@@ -520,6 +539,38 @@ class AssistantViewModel(
             }
             remember(command)
             val commandType = commandTypeFor(command)
+
+            // PHASE A-09 — the app-choice question resolves HERE, in the same
+            // pipeline that opened it, so a spoken digit, a typed digit and a tap
+            // cannot drift apart. A number, an exact label or a cancel word
+            // consumes the question; anything else supersedes it (fail-closed: no
+            // selection, no launch).
+            val pendingChoice = _uiState.value.pendingAppChoice
+            if (pendingChoice != null) {
+                when (val answer = AppChoiceAnswers.of(text, pendingChoice.options)) {
+                    is AppChoiceAnswers.Answer.Selected -> {
+                        selectPendingAppChoice(pendingChoice, answer.index)
+                        return@launch
+                    }
+                    AppChoiceAnswers.Answer.Cancel -> {
+                        dismissPendingAppChoice(
+                            pendingChoice,
+                            pendingChoice.cancelledMessage(),
+                            speakReply = true
+                        )
+                        return@launch
+                    }
+                    null -> {
+                        // Not an answer to the question: this utterance supersedes
+                        // it. Nothing was launched, and the row says so.
+                        dismissPendingAppChoice(
+                            pendingChoice,
+                            pendingChoice.cancelledMessage(),
+                            speakReply = false
+                        )
+                    }
+                }
+            }
 
             // V1.4 — the confirmation gate resolves HERE, inside the same
             // pipeline that opened it, so voice and typed answers behave
@@ -649,6 +700,15 @@ class AssistantViewModel(
         // row is written when the gate leaves (dispatch or cancellation).
         if (result is ExecutionResult.NeedsConfirmation) {
             openGate(text, command, commandType, result, source)
+            return
+        }
+
+        // PHASE A-09: two apps answer to the same words, so nothing may be
+        // launched yet. Like the consent gate this is not a finished outcome, so it
+        // writes no row of its own — the ONE row is written when the question
+        // leaves (selection, cancel, timeout, ON_STOP, supersede, speech failure).
+        if (result is ExecutionResult.NeedsChoice) {
+            openAppChoice(text, command, commandType, result, source)
             return
         }
 
@@ -893,6 +953,198 @@ class AssistantViewModel(
         ConfirmationKind.SMS -> ActionMessages.smsConfirmationTimedOut(contactName)
     }
 
+    // ── PHASE A-09 — app-disambiguation choice ───────────────────────────────
+
+    /**
+     * PHASE A-09 — asks which app the user meant, and launches nothing.
+     *
+     * Called from [publish] INSTEAD of writing a history row, for the same reason
+     * the consent gate is: a question is not an outcome. The ONE row — the launch,
+     * or the cancellation — is written when the question leaves. Until then the
+     * card shows the spoken name and the numbered options
+     * ([AssistantUiState.pendingAppChoice]).
+     *
+     * The 20-second window is armed here and, exactly like the consent gate's,
+     * re-checks the question's id before acting, so a window that outlives its
+     * question can never cancel the next one.
+     */
+    private fun openAppChoice(
+        text: String,
+        command: AssistantCommand,
+        commandType: String,
+        result: ExecutionResult.NeedsChoice,
+        source: InputSource
+    ) {
+        val choice = PendingAppChoice(
+            id = nextAppChoiceId.incrementAndGet(),
+            spokenName = result.spokenName,
+            options = result.options,
+            remainingCount = result.remainingCount,
+            command = command,
+            rawSpeech = text,
+            normalizedText = text.lowercase().trim(),
+            commandType = commandType,
+            source = source
+        )
+
+        _uiState.update {
+            it.copy(
+                status = AssistantStatus.CHOOSING_APP,
+                inputSource = source,
+                rawSpeech = text,
+                normalizedText = text.lowercase().trim(),
+                commandType = commandType,
+                commandLabel = command.displayName,
+                handler = HandlerNames.forCommand(command),
+                message = choice.message,
+                spokenReply = null,
+                lastSpokenText = null,
+                pendingSettingsAction = null,
+                pendingCommand = null,
+                pendingRawSpeech = null,
+                pendingConfirmation = null,
+                pendingAppChoice = choice
+            )
+        }
+
+        appChoiceTimeoutJob?.cancel()
+        appChoiceTimeoutJob = viewModelScope.launch {
+            confirmationWindow.waitForConfirmation(CONFIRMATION_TIMEOUT_MILLIS)
+            val current = _uiState.value.pendingAppChoice
+            if (current?.id == choice.id) {
+                dismissPendingAppChoice(
+                    choice,
+                    choice.timedOutMessage(),
+                    speakReply = true
+                )
+            }
+        }
+
+        // Ask out loud, so a hands-free user hears the options. Speech must not
+        // repaint the state: CHOOSING_APP is in the speak() keep-set.
+        speak(choice.message)
+    }
+
+    /**
+     * PHASE A-09 — the user chose one of the offered apps.
+     *
+     * The question is consumed from the state FIRST, synchronously on the main
+     * thread, and only then does the launch job start — so a double tap, a racing
+     * spoken answer or a late callback finds no question and is a no-op. "Launch
+     * exactly once after a choice" is structural, not a flag.
+     */
+    private fun selectPendingAppChoice(choice: PendingAppChoice, selectedIndex: Int) {
+        val selected = choice.options.getOrNull(selectedIndex) ?: return
+        if (!consumeAppChoice(choice)) return
+        stopCurrentUtterance()
+        // Single-flight, exactly as the consent gate does: a parse still in flight
+        // must not publish over the chosen result.
+        executionJob?.cancel()
+        executionJob = viewModelScope.launch {
+            val result = executeAppChoiceSafely(selected)
+            publish(choice.rawSpeech, choice.command, choice.commandType, result, choice.source)
+        }
+    }
+
+    /**
+     * PHASE A-09 — every non-selection exit of the question: the Cancel button,
+     * a spoken/typed cancel, the 20-second timeout, ON_STOP, a superseding
+     * command, a speech failure.
+     *
+     * Writes ONE truthful row — what was not chosen, and that nothing was opened —
+     * and settles the card on it. [speakReply] is false for exits that immediately
+     * replace the card (supersede) or leave the foreground (ON_STOP): the row is
+     * the record, the audio would be noise.
+     */
+    private fun dismissPendingAppChoice(
+        choice: PendingAppChoice,
+        message: String,
+        speakReply: Boolean
+    ) {
+        // Stale callback: this question already left. No second row, no launch.
+        if (!consumeAppChoice(choice)) return
+
+        stopCurrentUtterance()
+
+        val record = CommandRecord(
+            id = nextId.getAndIncrement(),
+            timestampMillis = clockMillis(),
+            rawSpeech = choice.rawSpeech,
+            normalizedText = choice.normalizedText,
+            commandType = choice.commandType,
+            handler = HandlerNames.forCommand(choice.command),
+            status = AssistantStatus.REJECTED,
+            message = message,
+            source = choice.source
+        )
+
+        _uiState.update {
+            it.copy(
+                status = AssistantStatus.REJECTED,
+                inputSource = choice.source,
+                rawSpeech = choice.rawSpeech,
+                normalizedText = choice.normalizedText,
+                commandType = choice.commandType,
+                commandLabel = choice.command.displayName,
+                handler = record.handler,
+                message = message,
+                history = capHistory(listOf(record) + it.history),
+                pendingSettingsAction = null,
+                pendingCommand = null,
+                pendingRawSpeech = null
+            )
+        }
+
+        rememberSettledState(_uiState.value)
+        persistHistory()
+        if (speakReply) speak(message)
+    }
+
+    /**
+     * PHASE A-09 — takes [choice] out of the state in one synchronous step.
+     *
+     * Returns false when the state no longer holds this exact question (already
+     * resolved, or replaced), which is what makes every stale callback a no-op.
+     * The timeout job is cancelled in the same step, so an auto-cancel can never
+     * race the selection it belongs to.
+     */
+    private fun consumeAppChoice(choice: PendingAppChoice): Boolean {
+        if (_uiState.value.pendingAppChoice?.id != choice.id) return false
+        appChoiceTimeoutJob?.cancel()
+        appChoiceTimeoutJob = null
+        _uiState.update { it.copy(pendingAppChoice = null) }
+        return true
+    }
+
+    /**
+     * PHASE A-09 — launches the chosen app, with the same error containment as
+     * [executeSafely]: this reaches `startActivity` on a background thread, and a
+     * vendor `PackageManager` must not take the app down.
+     */
+    private suspend fun executeAppChoiceSafely(choice: AppChoice): ExecutionResult =
+        try {
+            withContext(ioDispatcher) { actionExecutor.executeAppChoice(choice) }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: RuntimeException) {
+            ExecutionResult.Failure(ActionMessages.UNEXPECTED)
+        }
+
+    /**
+     * PHASE A-09 — the tap on one offered option (0-based, as the card renders
+     * them). No open question, or an index that is not on the card: a no-op.
+     */
+    fun onAppChoiceSelected(index: Int) {
+        val choice = _uiState.value.pendingAppChoice ?: return
+        selectPendingAppChoice(choice, index)
+    }
+
+    /** PHASE A-09 — the card's Cancel button. No open question means nothing to cancel. */
+    fun onAppChoiceCancelled() {
+        val choice = _uiState.value.pendingAppChoice ?: return
+        dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = true)
+    }
+
     /**
      * PHASE 6.5 (D7) / V1.4 — barge-in: silence whatever ARIA is saying right
      * now and detach the utterance ids, so a superseded reply can never settle
@@ -932,6 +1184,10 @@ class AssistantViewModel(
         // V1.4: unreachable through publish() (openGate returns first), but the
         // mapping exists so a future caller cannot forget the gate's status.
         is ExecutionResult.NeedsConfirmation -> AssistantStatus.CONFIRMING
+        // PHASE A-09: likewise unreachable through publish() (openAppChoice
+        // returns first). A question is not PROCESSING — nothing is running — and
+        // it is emphatically not SUCCESS.
+        is ExecutionResult.NeedsChoice -> AssistantStatus.CHOOSING_APP
     }
 
     /**
@@ -1259,6 +1515,11 @@ class AssistantViewModel(
      * PHASE A-05 adds `REQUESTED` and `HANDED_OFF` for the same reason: speaking
      * "Requested the flashlight on." must not turn an unverified outcome into
      * SUCCESS ("COMPLETED") when the utterance ends.
+     *
+     * PHASE A-09 adds `CHOOSING_APP` for the gate reason again: the question is
+     * spoken, but the state is the question, and only an answer to it may change
+     * that. Letting the end of the prompt repaint the card would hide the options
+     * the user is being asked to pick from.
      */
     private fun isSettled(status: AssistantStatus): Boolean =
         status == AssistantStatus.ERROR ||
@@ -1266,7 +1527,8 @@ class AssistantViewModel(
             status == AssistantStatus.NOT_UNDERSTOOD ||
             status == AssistantStatus.REQUESTED ||
             status == AssistantStatus.HANDED_OFF ||
-            status == AssistantStatus.CONFIRMING
+            status == AssistantStatus.CONFIRMING ||
+            status == AssistantStatus.CHOOSING_APP
 
     /**
      * PHASE 6.5 (D7) — the status to settle on when audio for the current result
@@ -1370,6 +1632,19 @@ class AssistantViewModel(
      */
     fun onTtsEnabledChanged(enabled: Boolean) {
         if (!enabled) textToSpeechManager.stop()
+        // PHASE A-09 — a mute arriving while the prompt is playing must not leave a
+        // question open with no lock on it. `stop()` emits an id-less
+        // SpeakFinished, and before A-09 nothing in the pipeline settled the card
+        // from an id-less finish: the options stayed live indefinitely, so a later
+        // stray "2" could launch an app minutes after the user muted the prompt.
+        // Closing it here keeps the fail-closed rule true — no prompt on screen, no
+        // launch from a stale question — and writes the same truthful row every
+        // other silent exit does.
+        if (!enabled) {
+            _uiState.value.pendingAppChoice?.let { choice ->
+                dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
+            }
+        }
         _uiState.update {
             it.copy(
                 ttsEnabled = enabled,
@@ -1389,6 +1664,11 @@ class AssistantViewModel(
         // happened, in that order.
         _uiState.value.pendingConfirmation?.let { gate ->
             dismissPendingGate(gate, gate.cancelMessage(), speakReply = false)
+        }
+        // PHASE A-09: the same rule for an open app question — one truthful row
+        // saying nothing was opened, then the error row on top.
+        _uiState.value.pendingAppChoice?.let { choice ->
+            dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
         }
         // Cancellations never reach this point: the manager invalidates the
         // cancelled session before platform cancel(), so any late callback from
@@ -1446,6 +1726,12 @@ class AssistantViewModel(
 
     /** Clears the last result card but keeps the history. */
     fun dismissResult() {
+        // PHASE A-09: dismissing the card must not leave a question armed behind
+        // it — a later "2" would then launch an app the user can no longer see a
+        // prompt for. One truthful row, no speech (the user is clearing the card).
+        _uiState.value.pendingAppChoice?.let { choice ->
+            dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
+        }
         _uiState.update {
             it.copy(
                 status = AssistantStatus.IDLE,
@@ -1580,6 +1866,12 @@ class AssistantViewModel(
         // foreground; the row is the record).
         _uiState.value.pendingConfirmation?.let { gate ->
             dismissPendingGate(gate, gate.cancelMessage(), speakReply = false)
+        }
+        // PHASE A-09: ON_STOP dismisses an open app question the same way — the
+        // user is no longer looking at the options, so leaving them armed would
+        // mean a later stray "2" could launch an app from the background.
+        _uiState.value.pendingAppChoice?.let { choice ->
+            dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
         }
         // PHASE 6: an execution started for a sentence the user has now left must
         // not finish and pop a result card over a different screen.

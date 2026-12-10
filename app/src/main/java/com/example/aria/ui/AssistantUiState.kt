@@ -8,12 +8,15 @@ import com.example.aria.command.AssistantCommand
  * WHY A SINGLE ENUM:
  * The screen must always be able to answer "what is happening right now?".
  * The states cover the full lifecycle — IDLE, LISTENING, PROCESSING, SUCCESS,
- * REQUESTED, HANDED_OFF, NOT_UNDERSTOOD, ERROR, REJECTED, CONFIRMING and
- * SPEAKING — and distinguish progress, result outcomes, and speech playback
- * without contradictory combinations of separate flags.
+ * REQUESTED, HANDED_OFF, NOT_UNDERSTOOD, ERROR, REJECTED, CONFIRMING,
+ * CHOOSING_APP and SPEAKING — and distinguish progress, result outcomes, and
+ * speech playback without contradictory combinations of separate flags.
  *
  * PHASE A-05 added REQUESTED and HANDED_OFF so that "the request left ARIA" and
  * "ARIA confirmed the change" are no longer painted the same colour and word.
+ * PHASE A-09 added CHOOSING_APP for the app-disambiguation question, kept
+ * separate from CONFIRMING because picking between apps is not consenting to an
+ * irreversible action.
  */
 enum class AssistantStatus {
     /** Nothing has happened yet, or a result was dismissed. */
@@ -89,6 +92,25 @@ enum class AssistantStatus {
      * buttons while this is the status; every exit is explicit.
      */
     CONFIRMING,
+
+    /**
+     * PHASE A-09: several installed apps match the spoken name, and the card is
+     * offering a numbered choice — nothing has been launched.
+     *
+     * WHY A SEPARATE STATE FROM [CONFIRMING]: the two questions only *look*
+     * alike. CONFIRMING asks permission for one already-resolved, irreversible
+     * action (yes/no, and anything but yes cancels). This asks *which* of several
+     * equally plausible apps was meant (one of N, and an answer that names none of
+     * them cancels). Sharing the enum constant would have shared the wording, the
+     * yes/no vocabulary and the consent rules the V1.4 security model keeps
+     * deliberately narrow, so the state is separate and the two gates can never
+     * resolve each other's questions.
+     *
+     * The card renders [pendingAppChoice] while this is the status; every exit
+     * (selection, cancel, timeout, ON_STOP, a superseding command, a speech
+     * failure) writes exactly one truthful row and launches at most once.
+     */
+    CHOOSING_APP,
 
     /**
      * PHASE 3: ARIA is talking back. A distinct state (not a flag on SUCCESS)
@@ -245,6 +267,18 @@ data class AssistantUiState(
      */
     val pendingConfirmation: PendingConfirmation? = null,
     /**
+     * PHASE A-09 — the app-disambiguation question, when one is open.
+     *
+     * Null unless [status] is [AssistantStatus.CHOOSING_APP]. The card lists the
+     * numbered candidates; a selection (tap, a spoken/typed number, or the exact
+     * label) launches exactly one app, and every other outcome — cancel, timeout,
+     * ON_STOP, a superseding command, a speech failure — writes one truthful row
+     * and launches nothing. Deliberately a SEPARATE field from
+     * [pendingConfirmation] so the call/SMS consent gate can never see, consume or
+     * resolve an app choice.
+     */
+    val pendingAppChoice: PendingAppChoice? = null,
+    /**
      * PHASE P1.6 — which input produced the CURRENT result card.
      *
      * VOICE for everything the recogniser finishes, TEXT only for the debug
@@ -263,7 +297,11 @@ data class AssistantUiState(
      */
     val hasResult: Boolean
         get() = rawSpeech != null || message != null || lastSpokenText != null ||
-            status == AssistantStatus.REJECTED || status == AssistantStatus.NOT_UNDERSTOOD
+            status == AssistantStatus.REJECTED || status == AssistantStatus.NOT_UNDERSTOOD ||
+            // PHASE A-09: the question IS the live card. Without this, a muted
+            // engine and an empty message would hide the very options the user is
+            // being asked to choose from.
+            status == AssistantStatus.CHOOSING_APP
 
     /** True while audio is playing, so the UI can pulse its "speaking" indicator. */
     val isSpeaking: Boolean

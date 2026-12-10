@@ -125,6 +125,9 @@ internal fun AssistantStatus.resultPillText(): String = when (this) {
     AssistantStatus.SPEAKING -> "…"
     AssistantStatus.REJECTED -> "N/A"
     AssistantStatus.CONFIRMING -> "?"
+    // PHASE A-09: a question, not a result. (A choice writes no row of its own —
+    // the launch or the cancellation does — so this is defensive completeness.)
+    AssistantStatus.CHOOSING_APP -> "?"
 }
 
 /** PHASE A-05 — the pill's colour; same categories as [resultPillText]. */
@@ -150,6 +153,8 @@ internal fun AssistantStatus.resultPillColor(): Color = when (this) {
     // V1.4: a gate writes no history row of its own; this branch exists so the
     // mapping stays exhaustive if that ever changes.
     AssistantStatus.CONFIRMING -> AriaColors.Accent
+    // PHASE A-09: same — an open question is never a green OK.
+    AssistantStatus.CHOOSING_APP -> AriaColors.Accent
 }
 
 private val timeFormatter = SimpleDateFormat("HH:mm", Locale.getDefault())
