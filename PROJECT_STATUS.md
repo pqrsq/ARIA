@@ -40,13 +40,14 @@ of every phase, before anything else.
   dependencies, `applicationId`, `versionCode`/`versionName` (still 5 / 1.4.0).
 - **Agent execution status:** authored in an environment with **no JDK/Android
   SDK/Gradle**, so the authoring agent cannot compile or run anything and claims no
-  build or test result for this branch. The owner's runs are the only results that
-  exist: commit `af1870c` compiled, linted and assembled cleanly and executed 639
-  JVM tests with 3 failures in this phase's own tests, whose fixes are described
-  below and have **not** been run yet.
-- **Source-level test counts** (`grep -c "@Test"`, NOT run results): 573 → **640**
-  JVM; 50 → **55** instrumented. Expected run: 640 executed / 0 failures on the
-  post-A-05 baseline of 573 executed / 0 failures — to be confirmed by the owner.
+  build or anything else. The owner's runs are the only results that exist, and they
+  are recorded below: it took three runs to get the JVM suite green. Both kinds of
+  failure were this phase's own — one in product code (the microphone tap) and one in
+  a test fixture asserting a state the matcher cannot produce — not flaky
+  infrastructure.
+- **Source-level test counts** (`grep -c "@Test"`, not run results): 573 → **640**
+  JVM; 50 → **55** instrumented. The JVM figure is now confirmed by a run (640 / 0);
+  the instrumented 55 is still source-only.
 - **What those 3 failures changed, in this phase's own design:**
   1. the microphone tap no longer dismisses an open question — dismissing it made
      the prompt's own "Say 1 to 2, or the app's name" impossible to obey, since
@@ -56,18 +57,28 @@ of every phase, before anything else.
      a label equal to the spoken words would have been launched by the exact tier and
      never asked about, so asserting "a partial label is not an answer" against such
      a fixture tested an impossible state (the replacement pins that impossibility).
-  Both are **pending owner run**.
+  Both were confirmed fixed by the run below.
 - **Second owner run (`11cf55e`):** `lintDebug` and `assembleDebug` succeeded;
   `testDebugUnitTest --rerun-tasks` executed **640 tests with 1 failure** — a stale
   literal in `AssistantViewModelAppChoiceTest` ("Opening Chrome Beta." asserted after
   selecting index 1, which the reshaped fixture makes Chrome *Dev*). The assertion was
   about the wording, not about which label sits at a given index, so the three such
   assertions are now built from the selected option (`"Opening ${options[i].label}."`)
-  and cannot desync from the fixture again. No production code changed. **Pending
-  owner run.**
-- **Owner verification:** PENDING. Run `:app:testDebugUnitTest --rerun-tasks`,
-  `:app:connectedDebugAndroidTest`, `:app:assembleDebug` and `:app:lintDebug`, record
-  the executed counts from the JUnit XML here, and only then drop the
+  and cannot desync from the fixture again. No production code changed. Confirmed
+  green by the run below.
+- **Owner run (`e742976`), authoritative:** `:app:testDebugUnitTest --rerun-tasks`
+  executed **640 tests, 0 failures, 0 errors, 0 skipped**; `:app:lintDebug` and
+  `:app:assembleDebug` BUILD SUCCESSFUL. That clears the JVM suite against the
+  post-A-05 baseline of 573 executed / 0 failures with 67 new tests.
+- **Still outstanding: instrumented (`connectedDebugAndroidTest`) — NOT run.** The 55
+  instrumented tests, including the 5 A-09 `AppChoiceCardTest` cases that are the only
+  place the choice *card* is exercised, have not executed against this branch. The
+  device-level interaction (a real tap on a rendered option, a real "open chro"
+  transcript, a real 20-second window) is unverified.
+- **Owner verification:** the JVM/lint/build half is done (above). What remains is
+  `:app:connectedDebugAndroidTest` (55 instrumented) and, for a feature whose whole
+  point is real installed apps on a real device, the manual smoke in
+  `docs/PHASE-A09-APP-CHOICE.md` §9. Record both here, then drop the
   `verification pending — owner run` label.
 
 ## PHASE A-05 — result assurance (NOT a release; JVM + build verified by owner, instrumented pending)

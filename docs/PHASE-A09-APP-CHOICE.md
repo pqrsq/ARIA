@@ -240,7 +240,8 @@ The V1.4 gate's mechanics are reused as a *pattern*, not as shared state:
 
 ## 7. Tests
 
-All JVM unless marked. Nothing below has been executed yet (see §9).
+All JVM unless marked. Executed on `e742976`: 640 JVM / 0 failures. The instrumented
+row (11) is source-only — not yet run (see §9).
 
 | Requirement | Where |
 |---|---|
@@ -261,14 +262,15 @@ All JVM unless marked. Nothing below has been executed yet (see §9).
 | the question is a visible result | `ui/AssistantUiStateTest` (1) |
 | through the real router | `actions/AndroidActionExecutorTest` (2) |
 
-**Expected source inventory: 640 JVM `@Test` annotations and 55 instrumented ones**
+**Source inventory: 640 JVM `@Test` annotations and 55 instrumented ones**
 (up from 573 / 50 after A-05: +21 `AppChoiceTest`, +15 `AppChoiceAnswersTest`, +24
 `AssistantViewModelAppChoiceTest`, +2 `AndroidActionExecutorTest`, +2
 `ExecutionResultTest`, +2 `StatusCardStyleTest`, +1 `AssistantUiStateTest`, +5
 instrumented `AppChoiceCardTest`; `AppActionHandlerTest` keeps its 16 because the
 three ambiguity cases it used to hold moved into `AppChoiceTest`).
-A source annotation count is not a test run — §9 is where the counts come from
-JUnit XML. This figure moved 639 → 640 when the owner's run showed that one test
+A source annotation count is not a test run. The JVM figure has since been confirmed
+by an actual run (640 executed / 0 failures on `e742976`, see §9); the instrumented 55
+have not been executed. This figure moved 639 → 640 when the owner's run showed that one test
 asserted on a question the matcher can never produce (a label equal to the spoken
 words); the replacement pins that impossibility as its own test.
 
@@ -306,10 +308,15 @@ show:
 ./gradlew :app:assembleDebug :app:lintDebug
 ```
 
-Expected: **640 JVM tests executed, 0 failures** (post-A-05 baseline 573 + 67 new
-annotations; the executed count is read from the JUnit XML under
-`app/build/test-results/testDebugUnitTest/`, not from the source count) and **55
-instrumented tests**, of which 5 are new.
+Observed on `e742976`: **640 JVM tests executed, 0 failures, 0 errors, 0 skipped**
+(post-A-05 baseline 573 + 67 new tests; the count is read from the JUnit XML under
+`app/build/test-results/testDebugUnitTest/`, not from the source inventory), plus
+`:app:lintDebug` and `:app:assembleDebug` BUILD SUCCESSFUL.
+
+Not yet observed: the **55 instrumented tests** (5 of them new), which need a device
+or emulator. They are the only place the choice card itself is exercised — that a
+rendered option can be tapped and reports its position, that the remaining-matches
+count is shown, and that the card empties once the question is gone.
 
 Manual smoke worth doing on a device with two similarly-named apps (Chrome and
 Chrome Beta is the easy pair):

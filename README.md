@@ -317,6 +317,8 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
+Run results are separate from this inventory and are recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md): the JVM set has been executed on `e742976` with **640 executed, 0 failures**, and `assembleDebug`/`lintDebug` succeeded. The 55 instrumented tests have **not** been run yet.
+
 ### JVM source inventory (640 annotations)
 
 | Source file under `app/src/test/java/com/example/aria/` | `@Test` |
