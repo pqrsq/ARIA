@@ -19,7 +19,9 @@ of every phase, before anything else.
 ## PHASE A-09 — ambiguous installed-app names (NOT a release; verification pending — owner run)
 - **PR:** #54 — <https://github.com/pqrsq/ARIA/pull/54>; **base** `origin/master`
   = `da65a770341f3fb4f170029eeb1d754957f7c6b5` (merge of PR #53) at the time the
-  branch was cut; **head** `629b2b9` (see the PR for the live head).
+  branch was cut. **Head:** the tip of `fix/a09-app-ambiguity`; the exact hash is
+  the commit that carries this line's successor, so it is read from the PR rather
+  than frozen here (a hash written into the file it describes would be stale).
 - **Scope:** a non-exact app name (starts-with / contains) that matches two or more
   installed apps no longer launches the shortest-labelled one. `AppNameMatcher`
   gained `resolve()` returning `Exact` / `Unique` / `Ambiguous` / `None`;
