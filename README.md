@@ -2,7 +2,7 @@
 
 A personal Android voice assistant: speak a supported command, ARIA parses it, carries out the Android action or hand-off it can actually perform, and reports **what happened**—including when the honest answer is no.
 
-**V1.3 · `versionName` 1.3.0 · `versionCode` 4 · native Kotlin + Jetpack Compose · `minSdk 26` · `targetSdk 35`**
+**V1.4 · `versionName` 1.4.0 · `versionCode` 5 · native Kotlin + Jetpack Compose · `minSdk 26` · `targetSdk 35`**
 
 > **Verification has a source of truth:** [`PROJECT_STATUS.md`](PROJECT_STATUS.md) records owner-run results, source counts, dates, and the limits of this authoring change. This README describes the current implementation; it does not turn an annotation count or a smoke checklist into a passing run. See the [test inventory](#test-inventory-source-counts-not-test-results) and [note on the record](#a-note-on-the-record).
 
@@ -16,7 +16,7 @@ A personal Android voice assistant: speak a supported command, ARIA parses it, c
 | **V1.1 · 1.1.0** | Speech-session identity/recovery, stale TTS-start callback guard, parser-contract hardening, and a stronger execution/history test plan. Prefer Android's explicit on-device recognizer on API 31+ when the platform reports it available, with a system-recognizer fallback at creation time. English (`en-US`) remains the supported parser language. Recognition errors do not trigger a second-recognizer retry. |
 | **V1.2 · 1.2.0** | **P1:** honest public music requests and transport-key dispatch. **P2:** flashlight, clock hand-offs, connectivity settings, brightness, auto-rotate, and timeout. **P3:** neutral `NOT UNDERSTOOD` UI/history and a version footer sourced from `BuildConfig.VERSION_NAME`. |
 | **V1.3 · 1.3.0** | **P1:** read-only battery, validated-network, local-time, and local-date queries. **P2:** local unit conversion. **P3:** private quick notes. **P4:** direct calls and plain-text SMS with point-of-use permission checks and fail-closed contact ambiguity. Current Android metadata is `versionCode = 4`, `versionName = "1.3.0"`. The release record date is in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). |
-
+| V1.4 · 1.4.0 | Fail-closed confirmation gate for calls & SMS |
 The names in this table describe the product milestones; the historical owner-run build/test record and earlier corrections remain in `PROJECT_STATUS.md`. V1.3 adds the four packages above; it does not replace the architectural boundary or honesty contract established earlier.
 
 ## What ARIA means by “success”
@@ -87,7 +87,7 @@ Voice and the debug text box are two inputs to one command path. The text box is
                                          │
                                          ▼
                  ExecutionResult: Success · Failure · Rejected ·
-                 NotUnderstood · RequiresPermission · NotSupported
+                 NotUnderstood · RequiresPermission · NotSupported . NeedsConfirmation
                                          │
                                          ▼
                     ViewModel publishes immutable AssistantUiState
@@ -208,8 +208,8 @@ There are **40 action/query command variants plus the two deliberate parser outc
 
 | # | Command | Example | Exact result wording | What is confirmed |
 |---:|---|---|---|---|
-| 39 | `CallContact(name)` | “call Alex Morgan” | `Calling {name}.` | Android accepted the direct-call launch for one uniquely resolved number; it does not report call connection or duration. V1.3 has no separate confirmation prompt; permission and unique resolution are the guards. |
-| 40 | `SendMessage(name, text)` | “send a message to Alex Morgan saying Hello there” | `Sent your message to {name}.` | SMS was dispatched to Android's SMS service; delivery is not confirmed. V1.3 has no separate confirmation prompt; permission and unique resolution are the guards. The shorter `text`/`sms` shape takes a one-word contact name; the explicit “send a message to … saying …” form supports multi-word names. |
+| 39 | `CallContact(name)` | “call Alex Morgan” | `Calling {name}.` | Android accepted the direct-call launch for one uniquely resolved number; it does not report call connection or duration. Resolve → NeedsConfirmation (nothing dispatched) → explicit consent (Confirm button or spoken yes) → dispatch once. |
+| 40 | `SendMessage(name, text)` | “send a message to Alex Morgan saying Hello there” | `Sent your message to {name}.` | SMS was dispatched to Android's SMS service; delivery is not confirmed. Resolve → NeedsConfirmation (nothing dispatched) → explicit consent (Confirm button or spoken yes) → dispatch once. The shorter `text`/`sms` shape takes a one-word contact name; the explicit “send a message to … saying …” form supports multi-word names. |
 
 ### 41–42 · Deliberate parser outcomes
 
@@ -364,7 +364,7 @@ The exact file-level inventory is included so these counts can be checked agains
 | `NoteStoreInstrumentedTest.kt` | 6 |
 | `StatusCardTest.kt` | 8 |
 
-`PROJECT_STATUS.md` is the verification authority. It preserves a V1.0.0 owner-verification entry stating 390 JVM tests and 30/30 instrumented tests on SM-A566B / Android 17, plus the documented manual/R1 checks; that entry is dated 2026-11-16, after the current task date of 2026-11-11. Its chronology remains unreconciled, and it is **not** evidence that the current V1.3 source inventory passed or that the run was established by this task date. The V1.3 package smoke results are not recorded as owner-verified there. The status file also retains source/version and historical release dates as recorded without treating them as V1.3 publication or verification.
+`PROJECT_STATUS.md` is the verification authority. It preserves a V1.0.0 owner-verification entry stating 390 JVM tests and 30/30 instrumented tests on SM-A566B / Android 17, plus the documented manual/R1 checks; that entry is dated 2026-11-16, after the current task date. Its chronology remains unreconciled, and it is **not** evidence that the current V1.3 source inventory passed or that the run was established by this task date. The V1.3 package smoke results are not recorded as owner-verified there. The status file also retains source/version and historical release dates as recorded without treating them as V1.3 publication or verification.
 
 ---
 
@@ -499,4 +499,4 @@ Before introducing any LLM-backed `CommandParser`, add and run a table-driven en
 
 ## A note on the record
 
-A source annotation count is not a green test run, and a package smoke script is not an owner result. The latest owner-verification entry preserved in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) is labeled as the V1.0.0 baseline and dated 2026-11-16, after the current task date of 2026-11-11; its chronology remains unreconciled and it does not verify the V1.3 source tree. This V1.3 documentation/release-prep change was **not compiled and no tests or device smoke checks were executed as part of this delivery**. The current source inventory is 516 JVM and 44 instrumented `@Test` annotations. The four V1.3 package documents describe their smoke procedures, but no owner outcome for those four checks is present in the authoritative record, so none is claimed here. Keeping the code's history, owner-verification record, and this change's execution status separate is the honesty culture this README is meant to protect.
+A source annotation count is not a green test run, and a package smoke script is not an owner result. The latest owner-verification entry preserved in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) is labeled as the V1.0.0 baseline and dated 2026-11-16, after the current task date; its chronology remains unreconciled and it does not verify the V1.3 source tree. This V1.3 documentation/release-prep change was **not compiled and no tests or device smoke checks were executed as part of this delivery**. The current source inventory is 516 JVM and 44 instrumented `@Test` annotations. The four V1.3 package documents describe their smoke procedures, but no owner outcome for those four checks is present in the authoritative record, so none is claimed here. Keeping the code's history, owner-verification record, and this change's execution status separate is the honesty culture this README is meant to protect.
