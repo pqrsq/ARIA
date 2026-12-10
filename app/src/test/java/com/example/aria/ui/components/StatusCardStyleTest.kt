@@ -61,6 +61,34 @@ class StatusCardStyleTest {
         assertNotEquals(AriaColors.Success, AssistantStatus.SPEAKING.accentColor())
     }
 
+    // ── PHASE A-09 — the app-choice question is not a result ─────────────────
+
+    @Test
+    fun choosingApp_isANeutralQuestionAndNeverLooksLikeASuccessOrAFailure() {
+        val accent = AssistantStatus.CHOOSING_APP.accentColor()
+
+        assertEquals("the ball is with the user", AriaColors.Accent, accent)
+        assertNotEquals("nothing was opened", AriaColors.Success, accent)
+        assertNotEquals("nothing failed", AriaColors.Error, accent)
+        // Its own word, so the card never implies an app was opened.
+        assertEquals("CHOOSING", AssistantStatus.CHOOSING_APP.statusLabel())
+        assertNotEquals(AssistantStatus.SUCCESS.statusLabel(), AssistantStatus.CHOOSING_APP.statusLabel())
+        assertNotEquals(AssistantStatus.CONFIRMING.statusLabel(), AssistantStatus.CHOOSING_APP.statusLabel())
+    }
+
+    @Test
+    fun choosingApp_hasNoGreenPillAndIsNotTheGate() {
+        // A choice writes no row of its own (the launch or the cancellation does),
+        // but the mapping stays exhaustive and shares the gate's "?" mark — a
+        // question, never a result pill. Neither pill wording nor pill colour may
+        // read as a completed action.
+        assertEquals(AssistantStatus.CONFIRMING.resultPillText(), AssistantStatus.CHOOSING_APP.resultPillText())
+        assertEquals("?", AssistantStatus.CHOOSING_APP.resultPillText())
+        assertNotEquals("OK", AssistantStatus.CHOOSING_APP.resultPillText())
+        assertNotEquals(AriaColors.Success, AssistantStatus.CHOOSING_APP.resultPillColor())
+        assertNotEquals(AriaColors.Error, AssistantStatus.CHOOSING_APP.resultPillColor())
+    }
+
     @Test
     fun everyStatusHasALabelAndAPill() {
         // Exhaustiveness guard: a future status must be given wording, not fall

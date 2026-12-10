@@ -108,6 +108,55 @@ class AndroidActionExecutorTest {
     }
 
     @Test
+    fun `an ambiguous app command reaches the router as a question`() = runTest {
+        // PHASE A-09: through the REAL router, not just the handler — an ambiguous
+        // name must come back as a question and never as a launch.
+        val ambiguous = FakeInstalledAppsProvider(
+            listOf(AppEntry("com.android.chrome", "Chrome"), AppEntry("com.chrome.beta", "Chrome Beta"))
+        )
+        val executor = AndroidActionExecutor(
+            volumeHandler = VolumeActionHandler(volume),
+            soundModeHandler = SoundModeActionHandler(ringer, policy),
+            mediaHandler = MediaActionHandler(launcher, keys),
+            mapsHandler = MapsActionHandler(launcher),
+            appHandler = AppActionHandler(ambiguous, launcher),
+            settingsHandler = SettingsActionHandler(launcher),
+            deviceStatusHandler = deviceStatusHandler,
+            torchHandler = TorchActionHandler(torch),
+            alarmHandler = AlarmActionHandler(launcher),
+            connectivityHandler = ConnectivityActionHandler(launcher),
+            deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+            conversionHandler = conversionHandler,
+            noteHandler = noteHandler,
+            callHandler = callHandler,
+            smsHandler = smsHandler,
+            unknownHandler = UnknownActionHandler()
+        )
+
+        val result = executor.execute(AssistantCommand.OpenApp("chro"))
+
+        assertTrue("$result", result is ExecutionResult.NeedsChoice)
+        val choice = result as ExecutionResult.NeedsChoice
+        assertEquals(listOf("Chrome", "Chrome Beta"), choice.options.map { it.label })
+        assertTrue("nothing may be launched", launcher.launched.isEmpty())
+    }
+
+    @Test
+    fun `a chosen app reaches the router's launch path`() = runTest {
+        // PHASE A-09: executeAppChoice is the consented-by-selection half. It must
+        // launch the package the user picked, by package, exactly as execute() does.
+        val executor = executor()
+
+        val result = executor.executeAppChoice(AppChoice("com.maps", "Maps"))
+
+        assertEquals(
+            ExecutionResult.Success("Opening Maps.", Assurance.HANDED_OFF),
+            result
+        )
+        assertEquals(listOf(LaunchSpec.AppPackage("com.maps")), launcher.launched)
+    }
+
+    @Test
     fun `settings commands reach the settings launcher`() = runTest {
         executor().execute(AssistantCommand.OpenWifiSettings)
 

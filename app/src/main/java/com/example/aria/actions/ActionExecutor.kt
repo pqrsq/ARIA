@@ -39,4 +39,28 @@ interface ActionExecutor {
      * voice answer can never dispatch twice.
      */
     suspend fun executeConfirmed(command: AssistantCommand): ExecutionResult
+
+    /**
+     * PHASE A-09 — launches the ONE app the user picked from a
+     * [ExecutionResult.NeedsChoice] prompt.
+     *
+     * ── WHY THIS IS A THIRD METHOD AND NOT `execute` ─────────────────────────
+     * The user's answer was a *choice*, not a command: "2" is not a sentence the
+     * parser understands, and re-parsing the label would re-run the ambiguity
+     * check that produced the question (and could legitimately produce it again).
+     * The decision is therefore carried as data — the exact [AppEntry]-shaped
+     * [AppChoice] that was offered — and this method launches that package once.
+     *
+     * The handler re-checks that the package is still installed before launching
+     * (a user can uninstall an app inside the 20-second window), failing closed
+     * with the ordinary "could not find" wording rather than throwing.
+     *
+     * The default implementation reports [ActionMessages.UNEXPECTED] as a
+     * [ExecutionResult.NotSupported] so implementations that predate A-09 keep
+     * compiling — but this is the ONLY method with such a default, because the
+     * ViewModel must never have to guess whether a choice can be honoured. The
+     * production executor implements it.
+     */
+    suspend fun executeAppChoice(choice: AppChoice): ExecutionResult =
+        ExecutionResult.NotSupported(ActionMessages.UNEXPECTED)
 }

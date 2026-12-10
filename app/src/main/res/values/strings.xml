@@ -25,6 +25,11 @@
     <string name="confirmation_confirm">Confirm</string>
     <string name="confirmation_cancel">Cancel</string>
 
+    <!-- PHASE A-09: ambiguous installed-app name -->
+    <string name="label_app_choice">Which app?</string>
+    <string name="app_choice_cancel">None of these</string>
+    <string name="app_choice_remaining">%1$d more match your words but are not shown</string>
+
     <!-- Section titles -->
     <string name="section_today">Latest command</string>
     <string name="section_history">History</string>

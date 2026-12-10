@@ -48,7 +48,15 @@ fun StatusCard(
      * is non-null; with no gate pending these are never shown.
      */
     onConfirm: () -> Unit = {},
-    onCancel: () -> Unit = {}
+    onCancel: () -> Unit = {},
+    /**
+     * PHASE A-09 — the tap on one numbered app candidate (0-based). Only rendered
+     * (and only wired to meaning) while [AssistantUiState.pendingAppChoice] is
+     * non-null. Kept apart from [onConfirm]/[onCancel] so an app pick can never be
+     * routed through the call/SMS consent paths.
+     */
+    onAppChoiceSelected: (Int) -> Unit = {},
+    onAppChoiceCancelled: () -> Unit = {}
 ) {
     val accent = state.status.accentColor()
 
@@ -139,6 +147,58 @@ fun StatusCard(
             }
         }
 
+        // PHASE A-09 — the app-disambiguation question. Numbered so the digits on
+        // screen and the words the user can say ("one", "two") point at the same
+        // option; each row is a tap target as well, because tapping is the
+        // obvious gesture for a list. Rendered whenever a question is open,
+        // whatever the status label says, so the options survive a transient
+        // listening/error card layered on top.
+        state.pendingAppChoice?.let { pending ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.label_app_choice).uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AriaColors.TextTertiary
+                )
+                pending.options.forEachIndexed { index, option ->
+                    val number = index + 1
+                    TextButton(
+                        onClick = { onAppChoiceSelected(index) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag(appChoiceOptionTag(number))
+                    ) {
+                        Text(
+                            text = "$number. ${option.label}",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = AriaColors.TextPrimary,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                if (pending.remainingCount > 0) {
+                    Text(
+                        text = stringResource(
+                            R.string.app_choice_remaining,
+                            pending.remainingCount
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AriaColors.TextTertiary
+                    )
+                }
+                TextButton(
+                    onClick = onAppChoiceCancelled,
+                    modifier = Modifier.testTag(APP_CHOICE_CANCEL_TAG)
+                ) {
+                    Text(
+                        text = stringResource(R.string.app_choice_cancel),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = AriaColors.TextSecondary
+                    )
+                }
+            }
+        }
+
         // PHASE 3: what ARIA said out loud. Rendered as text as well, so a muted
         // or unavailable engine still leaves the user with the full reply.
         state.spokenReply?.let { reply ->
@@ -187,6 +247,14 @@ const val SETTINGS_BUTTON_TAG: String = "pending_settings_button"
 /** V1.4 test tags for the confirmation gate's two explicit answers. */
 const val CONFIRM_BUTTON_TAG: String = "confirmation_confirm_button"
 const val CANCEL_BUTTON_TAG: String = "confirmation_cancel_button"
+
+/**
+ * PHASE A-09 test tags: one per numbered app option (1-based, matching the digits
+ * on screen) plus the "none of these" answer. Tags rather than wording, so a UI
+ * test does not break when a sentence is reworded.
+ */
+fun appChoiceOptionTag(number: Int): String = "app_choice_option_$number"
+const val APP_CHOICE_CANCEL_TAG: String = "app_choice_cancel_button"
 
 @Composable
 private fun LabelledValue(label: String, value: String) {
@@ -276,6 +344,10 @@ internal fun AssistantStatus.statusLabel(): String = when (this) {
     AssistantStatus.REJECTED -> "NOT DONE"
     // V1.4: the gate is asking a question; the label must say so.
     AssistantStatus.CONFIRMING -> "CONFIRMING"
+    // PHASE A-09: a different question, so a different word. "CHOOSING" is what
+    // the user is doing; nothing has been opened, so it must not read SENT or
+    // COMPLETED.
+    AssistantStatus.CHOOSING_APP -> "CHOOSING"
 }
 
 internal fun AssistantStatus.accentColor(): Color = when (this) {
@@ -295,4 +367,6 @@ internal fun AssistantStatus.accentColor(): Color = when (this) {
     AssistantStatus.REJECTED -> AriaColors.TextSecondary
     // V1.4: waiting on the user, not on the device — brand accent, no red/green.
     AssistantStatus.CONFIRMING -> AriaColors.Accent
+    // PHASE A-09: same rule as CONFIRMING — the ball is with the user.
+    AssistantStatus.CHOOSING_APP -> AriaColors.Accent
 }

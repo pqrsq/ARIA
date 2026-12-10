@@ -53,4 +53,22 @@ class FakeActionExecutor(
         throwing?.let { throw it }
         return confirmedResult ?: result
     }
+
+    /**
+     * PHASE A-09 — every app the user picked from a choice prompt, in order. The
+     * count is what proves "launched exactly once": a double tap, a racing spoken
+     * answer or a stale callback after the question closed would show up here as a
+     * second entry.
+     */
+    val chosen: MutableList<AppChoice> = mutableListOf()
+
+    /** What [executeAppChoice] returns; defaults to the ordinary hand-off result. */
+    var choiceResult: ExecutionResult? = null
+
+    override suspend fun executeAppChoice(choice: AppChoice): ExecutionResult {
+        chosen += choice
+        throwing?.let { throw it }
+        return choiceResult
+            ?: ExecutionResult.Success("Opening ${choice.label}.", Assurance.HANDED_OFF)
+    }
 }

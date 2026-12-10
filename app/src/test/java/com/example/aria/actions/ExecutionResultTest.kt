@@ -105,10 +105,78 @@ class ExecutionResultTest {
                 contactName = "Alex",
                 phoneNumber = "5550100",
                 smsText = null
+            ),
+            ExecutionResult.NeedsChoice(
+                message = ActionMessages.appChoicePrompt("chrome", 2, 0),
+                spokenName = "chrome",
+                options = listOf(
+                    AppChoice("com.android.chrome", "Chrome"),
+                    AppChoice("com.chrome.beta", "Chrome Beta")
+                ),
+                remainingCount = 0
             )
         )
 
         results.forEach { assertTrue("Blank message on $it", it.message.isNotBlank()) }
+    }
+
+    @Test
+    fun `an app choice is never a success and never invents a launch`() {
+        // PHASE A-09: NeedsChoice means "several apps match, pick one" — nothing
+        // has been launched. If it ever reported isSuccess, the card could claim
+        // an app was opened that the user never chose.
+        val choice = ExecutionResult.NeedsChoice(
+            message = ActionMessages.appChoicePrompt("chrome", 3, 2),
+            spokenName = "chrome",
+            options = listOf(
+                AppChoice("com.android.chrome", "Chrome"),
+                AppChoice("com.chrome.beta", "Chrome Beta"),
+                AppChoice("com.chrome.dev", "Chrome Dev")
+            ),
+            remainingCount = 2
+        )
+
+        assertFalse(choice.isSuccess)
+        assertFalse(choice.isVerified)
+        assertEquals(3, choice.choicesOffered)
+        assertEquals("two further matches are counted, never hidden", 2, choice.remainingCount)
+    }
+
+    @Test
+    fun `a choice and a confirmation are different outcomes, not one overloaded type`() {
+        // The A-09 decision, pinned: picking between apps is not consenting to an
+        // irreversible action, so the two questions are separate types.
+        //
+        // THE ASSERTION IS THE COMPILER'S, NOT OURS: `NeedsChoice` and
+        // `NeedsConfirmation` are distinct unrelated classes, so an `is` check
+        // between them is a constant — the Kotlin compiler warns "Check for
+        // instance is always 'false'", which is exactly the guarantee we want. What
+        // this test adds is the part that is NOT free: every other outcome must
+        // report `isSuccess == false`, so no future refactor can make a question
+        // look like a completed action.
+        val choice = ExecutionResult.NeedsChoice(
+            message = ActionMessages.appChoicePrompt("chrome", 1, 0),
+            spokenName = "chrome",
+            options = listOf(AppChoice("com.android.chrome", "Chrome")),
+            remainingCount = 0
+        )
+        val gate = ExecutionResult.NeedsConfirmation(
+            message = ActionMessages.callConfirmationPrompt("Alex", "5550100"),
+            contactName = "Alex",
+            phoneNumber = "5550100",
+            smsText = null
+        )
+
+        assertEquals(1, choice.choicesOffered)
+        listOf(choice, gate).forEach { question ->
+            assertFalse("$question must not claim the work was done", question.isSuccess)
+            assertFalse("$question must not claim an observed change", question.isVerified)
+        }
+        // The two questions carry different data: a gate carries a resolved
+        // contact, a choice carries ranked candidates. Neither can stand in for
+        // the other because the fields do not exist on both.
+        assertEquals("5550100", gate.phoneNumber)
+        assertEquals(listOf("com.android.chrome"), choice.options.map { it.packageName })
     }
 
     @Test

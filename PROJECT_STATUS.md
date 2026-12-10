@@ -16,6 +16,88 @@ of every phase, before anything else.
 - Instrumented: NOT RUN this session (device required)
 - Device smoke for the confirmation gate: PASSED (5/5 on Samsung SM-A566B, Android 17)
 
+## PHASE A-09 — ambiguous installed-app names (NOT a release)
+
+**Verification: COMPLETE — owner, 2026-12-11, Samsung SM-A566B / Android 17.**
+JVM 640 executed / 0 failures · instrumented 55 / 0 · lint 0 errors · assembleDebug
+OK · device smoke 5/5. No phase of this PR remains unverified.
+
+- **PR:** #54 — <https://github.com/pqrsq/ARIA/pull/54>; **base** `origin/master`
+  = `da65a770341f3fb4f170029eeb1d754957f7c6b5` (merge of PR #53) at the time the
+  branch was cut. **Head:** the tip of `fix/a09-app-ambiguity`; the exact hash is
+  the commit that carries this line's successor, so it is read from the PR rather
+  than frozen here (a hash written into the file it describes would be stale).
+- **Scope:** a non-exact app name (starts-with / contains) that matches two or more
+  installed apps no longer launches the shortest-labelled one. `AppNameMatcher`
+  gained `resolve()` returning `Exact` / `Unique` / `Ambiguous` / `None`;
+  `ExecutionResult.NeedsChoice` (never a `Success`) carries up to three ranked
+  options plus a count of the rest; the card asks which app was meant and the
+  answer may be a number, a spoken ordinal or an exact label. Anything else —
+  including the ambiguous partial label, a bare "yes", an unrelated sentence, the
+  20-second timeout, `ON_STOP`, muting, a superseding command or a speech failure —
+  cancels with one truthful `REJECTED` row ("nothing was opened") and launches
+  nothing. An exact match and a single non-exact candidate still launch unchanged;
+  no match is still `APP_NOT_FOUND`. Call/SMS consent is untouched (separate
+  status, separate pending field, separate answer vocabulary). Documented in
+  `docs/PHASE-A09-APP-CHOICE.md`.
+- **Not changed:** parser grammar, package visibility (`<queries>` only, never
+  `QUERY_ALL_PACKAGES`), app-list caching, confirmation-gate semantics,
+  dependencies, `applicationId`, `versionCode`/`versionName` (still 5 / 1.4.0).
+- **Agent execution status:** authored in an environment with **no JDK/Android
+  SDK/Gradle**, so the authoring agent cannot compile or run anything and claims no
+  build or anything else. The owner's runs are the only results that exist, and they
+  are recorded below: it took three runs to get the JVM suite green. Both kinds of
+  failure were this phase's own — one in product code (the microphone tap) and one in
+  a test fixture asserting a state the matcher cannot produce — not flaky
+  infrastructure.
+- **Source-level test counts** (`grep -c "@Test"`, not run results): 573 → **640**
+  JVM; 50 → **55** instrumented. The JVM figure is now confirmed by a run (640 / 0);
+  the instrumented 55 is still source-only.
+- **What those 3 failures changed, in this phase's own design:**
+  1. the microphone tap no longer dismisses an open question — dismissing it made
+     the prompt's own "Say 1 to 2, or the app's name" impossible to obey, since
+     saying an answer requires opening the microphone (it now behaves like the V1.4
+     consent gate: the tap starts listening, the transcript resolves or supersedes);
+  2. two test fixtures now use only the questions the matcher can actually produce —
+     a label equal to the spoken words would have been launched by the exact tier and
+     never asked about, so asserting "a partial label is not an answer" against such
+     a fixture tested an impossible state (the replacement pins that impossibility).
+  Both were confirmed fixed by the run below.
+- **Second owner run (`11cf55e`):** `lintDebug` and `assembleDebug` succeeded;
+  `testDebugUnitTest --rerun-tasks` executed **640 tests with 1 failure** — a stale
+  literal in `AssistantViewModelAppChoiceTest` ("Opening Chrome Beta." asserted after
+  selecting index 1, which the reshaped fixture makes Chrome *Dev*). The assertion was
+  about the wording, not about which label sits at a given index, so the three such
+  assertions are now built from the selected option (`"Opening ${options[i].label}."`)
+  and cannot desync from the fixture again. No production code changed. Confirmed
+  green by the run below.
+- **VERIFIED BY OWNER — 2026-12-11, Samsung SM-A566B, Android 17.** Full result set
+  for this phase:
+  - `:app:testDebugUnitTest --rerun-tasks` — **640 executed, 0 failures, 0 errors,
+    0 skipped**,
+  - `:app:connectedDebugAndroidTest` — **55 completed, 0 failures**, including the 5
+    `AppChoiceCardTest` cases that are the only place the choice card is exercised,
+  - `:app:lintDebug` — BUILD SUCCESSFUL, 0 errors,
+  - `:app:assembleDebug` — BUILD SUCCESSFUL,
+  - **device smoke 5/5** with Chrome + Chrome Beta + Chrome Dev installed: exact name
+    launches with no question; an ambiguous name shows `CHOOSING` and launches
+    nothing; mic tap + "two" opens the second option exactly once; backgrounding
+    closes the question and a later "2" launches nothing; the 20-second window
+    auto-cancels with a "Nothing was opened" row.
+  Crucially this clears the two things no JVM test could see: `<queries>` really does
+  return both Chromes on a real device (so the ambiguity is detected rather than
+  collapsing to a `Unique` match), and the real lifecycle/window behaviour matches the
+  faked one.
+- **Owner run (`e742976`), authoritative:** `:app:testDebugUnitTest --rerun-tasks`
+  executed **640 tests, 0 failures, 0 errors, 0 skipped**; `:app:lintDebug` and
+  `:app:assembleDebug` BUILD SUCCESSFUL. That clears the JVM suite against the
+  post-A-05 baseline of 573 executed / 0 failures with 67 new tests.
+- **Nothing in this phase remains unverified.** The `verification pending — owner
+  run` label is dropped; see the verified record at the top of this section. This
+  section is kept as the audit trail of the three runs it took to get here: the
+  first exposed a product bug (the microphone tap), the second a stale test literal,
+  and the third passed.
+
 ## PHASE A-05 — result assurance (NOT a release; JVM + build verified by owner, instrumented pending)
 - **Scope:** distinguish a verified change from an accepted request and from a
   hand-off to another app. `ExecutionResult.Success` gained an `Assurance` field

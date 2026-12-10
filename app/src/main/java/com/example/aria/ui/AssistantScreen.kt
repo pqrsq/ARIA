@@ -118,6 +118,10 @@ fun AssistantScreen(
         // V1.4: the two explicit answers to a pending call/SMS confirmation.
         onConfirm = viewModel::onConfirmationConfirmed,
         onCancel = viewModel::onConfirmationCancelled,
+        // PHASE A-09: the app-disambiguation question's answers. Taps only — the
+        // spoken/typed forms go through the same runCommand pipeline as speech.
+        onAppChoiceSelected = viewModel::onAppChoiceSelected,
+        onAppChoiceCancelled = viewModel::onAppChoiceCancelled,
         onOpenAppSettings = { context.startActivity(appDetailsIntent(context)) },
         onOpenPermissionSettings = {
             // Explicit user tap, never automatic (Phase 6.5, D2). Some devices
@@ -168,6 +172,9 @@ private fun AssistantContent(
     // V1.4: the confirmation gate's Confirm/Cancel; no-ops when no gate is open.
     onConfirm: () -> Unit = {},
     onCancel: () -> Unit = {},
+    // PHASE A-09: one numbered app option / "none of these"; no-ops with no question.
+    onAppChoiceSelected: (Int) -> Unit = {},
+    onAppChoiceCancelled: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showSettings by remember { mutableStateOf(false) }
@@ -275,7 +282,9 @@ private fun AssistantContent(
                         modifier = Modifier.fillMaxWidth(),
                         onOpenSettings = onOpenPermissionSettings,
                         onConfirm = onConfirm,
-                        onCancel = onCancel
+                        onCancel = onCancel,
+                        onAppChoiceSelected = onAppChoiceSelected,
+                        onAppChoiceCancelled = onAppChoiceCancelled
                     )
 
                     // Only a permanently blocked permission needs the detour

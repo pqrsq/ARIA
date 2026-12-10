@@ -14,6 +14,13 @@ import org.junit.Test
  * mode in this phase — it is confusing and it erodes trust. The ranking is
  * therefore pinned case by case, including the awkward ones (YouTube vs YouTube
  * Music, a name that is only a substring of two apps).
+ *
+ * PHASE A-09 SPLIT THIS FILE'S SUBJECT IN TWO, so read it accordingly:
+ *  - "several apps match" is now a QUESTION, not a pick. Those cases live in
+ *    `AppChoiceTest` (handler) and `AssistantViewModelAppChoiceTest` (UI).
+ *  - everything below is the part that did NOT change: the ranking itself, the
+ *    matches that are unambiguous, and the honest miss. The fixture app list is
+ *    deliberately free of ties so each test exercises one rule.
  */
 class AppActionHandlerTest {
 
@@ -61,6 +68,8 @@ class AppActionHandlerTest {
 
     @Test
     fun `a partial name falls back to contains`() = runTest {
+        // "notes" is not a prefix of "My Notes" — it only matches in the third tier,
+        // and it is the only app that does, so it launches without asking.
         val result = handler.handle(AssistantCommand.OpenApp("notes"))
 
         assertEquals(listOf(LaunchSpec.AppPackage("com.example.notes")), launcher.launched)
@@ -132,6 +141,9 @@ class AppActionHandlerTest {
 
     @Test
     fun `the shortest label wins within a tier so results are deterministic`() {
+        // PHASE A-09: `bestMatch` is no longer the handler's API — it cannot say
+        // "several apps match" — but the ranking it exposes is still the ranking
+        // the choice card uses, so it stays pinned here.
         val candidates = listOf(
             AppEntry("com.b", "Maps Beta"),
             AppEntry("com.a", "Maps Pro"),
