@@ -45,7 +45,7 @@ ed7c13ee4d6630b4  app/src/main/java/com/example/aria/actions/AndroidSmsControlle
 0f7c6cdd750831a6  app/src/main/java/com/example/aria/actions/AndroidSystemSettingsController.kt
 f873c7899c3469ad  app/src/main/java/com/example/aria/actions/AndroidTorchController.kt
 42e3422dae333807  app/src/main/java/com/example/aria/actions/AppActionHandler.kt
-08008e2d80089572  app/src/main/java/com/example/aria/actions/AppNameMatcher.kt
+58bae6b3c9040080  app/src/main/java/com/example/aria/actions/AppNameMatcher.kt
 7a42c582670293fd  app/src/main/java/com/example/aria/actions/AudioStreamMapping.kt
 2546f7ddeeeb6af0  app/src/main/java/com/example/aria/actions/AudioVolumeController.kt
 d650ab3f7dcf1d99  app/src/main/java/com/example/aria/actions/CachingInstalledAppsProvider.kt
@@ -56,7 +56,7 @@ d650ab3f7dcf1d99  app/src/main/java/com/example/aria/actions/CachingInstalledApp
 67966e84e5e0556c  app/src/main/java/com/example/aria/actions/ContactsProvider.kt
 123132be260971bb  app/src/main/java/com/example/aria/actions/DeviceSettingsActionHandler.kt
 1219b80918e9ebf5  app/src/main/java/com/example/aria/actions/DeviceStatusActionHandler.kt
-8f7ecaec43bf5c2a  app/src/main/java/com/example/aria/actions/ExecutionResult.kt
+d85e2ed4774c2421  app/src/main/java/com/example/aria/actions/ExecutionResult.kt
 625e227716be3799  app/src/main/java/com/example/aria/actions/HandlerNames.kt
 8cbf93a2c21d01fd  app/src/main/java/com/example/aria/actions/InstalledAppsProvider.kt
 d8e527dac5da0dd8  app/src/main/java/com/example/aria/actions/LaunchSpec.kt
@@ -129,7 +129,7 @@ d18ad42dfba3f0a6  app/src/main/res/values/themes.xml
 b5452330414c9b7b  app/src/main/res/xml/backup_rules.xml
 fd2fda421bcfb0b6  app/src/main/res/xml/data_extraction_rules.xml
 afd49f02422628c6  app/src/test/java/com/example/aria/MainDispatcherRule.kt
-365398665bd82747  app/src/test/java/com/example/aria/actions/AndroidActionExecutorTest.kt
+fa958a2c2214b835  app/src/test/java/com/example/aria/actions/AndroidActionExecutorTest.kt
 d527fc79abe9dd36  app/src/test/java/com/example/aria/actions/AppActionHandlerTest.kt
 7cded888a2d3c4c9  app/src/test/java/com/example/aria/actions/AppChoiceTest.kt
 5404555746c73c39  app/src/test/java/com/example/aria/actions/CallActionHandlerTest.kt

@@ -172,8 +172,8 @@ sealed interface ExecutionResult {
      * ── WHAT IT CARRIES ─────────────────────────────────────────────────────
      * [spokenName] is what the user actually said (used in the wording and in the
      * eventual history row). [options] are the ranked candidates to offer, capped
-     * at [MAX_OPTIONS]; [remainingCount] is how many further candidates were left
-     * out, so the message can say "and 2 more" instead of implying the list is
+     * at [ActionMessages.APP_CHOICE_LIMIT]; [remainingCount] is how many further
+     * candidates were left out, so the message can say "and 2 more" instead of implying the list is
      * complete. [choicesOffered] is therefore the number of answers that will be
      * accepted — the choice must be resolvable from the data it shows.
      *

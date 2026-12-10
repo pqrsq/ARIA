@@ -136,10 +136,8 @@ class AndroidActionExecutorTest {
         val result = executor.execute(AssistantCommand.OpenApp("chro"))
 
         assertTrue("$result", result is ExecutionResult.NeedsChoice)
-        assertEquals(
-            listOf("Chrome", "Chrome Beta"),
-            (result as ExecutionResult.NeedsChoice).options.map { it.label }
-        )
+        val choice = result as ExecutionResult.NeedsChoice
+        assertEquals(listOf("Chrome", "Chrome Beta"), choice.options.map { it.label })
         assertTrue("nothing may be launched", launcher.launched.isEmpty())
     }
 

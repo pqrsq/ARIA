@@ -108,7 +108,7 @@ object AppNameMatcher {
             return if (ranked.size == 1) {
                 AppResolution.Unique(ranked.single())
             } else {
-                AppResolution.Ambiguous(ranked.map { (entry, _) -> entry })
+                AppResolution.Ambiguous(ranked)
             }
         }
 
@@ -149,11 +149,14 @@ object AppNameMatcher {
     /**
      * Shortest label, then package name: deterministic across devices whose
      * `PackageManager` returns activities in a different order.
+     *
+     * Returns [AppEntry] values, not the internal `(entry, lowercaseLabel)` pairs:
+     * the pair exists only so the tiers can be filtered cheaply, and letting it
+     * escape this file is how a `Pair` ends up where an `AppEntry` was meant.
      */
-    private fun rankWithinTier(
-        tier: List<Pair<AppEntry, String>>
-    ): List<Pair<AppEntry, String>> = tier.sortedWith(
-        compareBy<Pair<AppEntry, String>> { (_, lower) -> lower.length }
-            .thenBy { (entry, _) -> entry.packageName }
-    )
+    private fun rankWithinTier(tier: List<Pair<AppEntry, String>>): List<AppEntry> =
+        tier.sortedWith(
+            compareBy<Pair<AppEntry, String>> { (_, lower) -> lower.length }
+                .thenBy { (entry, _) -> entry.packageName }
+        ).map { (entry, _) -> entry }
 }
