@@ -218,11 +218,10 @@ class FileHistoryStore(
             normalizedText = optString(KEY_NORMALIZED, ""),
             commandType = optString(KEY_COMMAND_TYPE, DEFAULT_COMMAND_TYPE),
             handler = optString(KEY_HANDLER, DEFAULT_HANDLER),
-            // Unknown names fall back to the record's own default rather than
-            // throwing: the enum may gain values later, or the file may be from a
-            // newer build.
+            // PHASE A-05 — THE FALLBACK IS NEUTRAL, NOT SUCCESS, AND THAT IS THE
+            // POINT. See [UNKNOWN_STATUS_FALLBACK] for the full reasoning.
             status = enumByName(AssistantStatus.values(), optString(KEY_STATUS))
-                ?: AssistantStatus.SUCCESS,
+                ?: UNKNOWN_STATUS_FALLBACK,
             message = optString(KEY_MESSAGE, ""),
             source = enumByName(InputSource.values(), optString(KEY_SOURCE))
                 ?: InputSource.VOICE
@@ -249,6 +248,31 @@ class FileHistoryStore(
         // a partially-constructed record would behave in memory.
         private const val DEFAULT_COMMAND_TYPE = "UNKNOWN_COMMAND"
         private const val DEFAULT_HANDLER = "—"
+
+        /**
+         * PHASE A-05 — what a status name we do not recognise decodes to.
+         *
+         * WHY THIS CHANGED FROM `SUCCESS`: status names are persisted verbatim,
+         * so a file written by a NEWER build can contain a name this build has
+         * never heard of. Before A-05 the only such name in the wild was a
+         * future one and SUCCESS was a harmless default; after A-05, a newer
+         * build writes REQUESTED and HANDED_OFF rows, and an older build reading
+         * them with `SUCCESS` would paint an unverified torch request or an
+         * app hand-off as **COMPLETED** — a fresh version of exactly the lie
+         * this phase removes.
+         *
+         * [AssistantStatus.NOT_UNDERSTOOD] is chosen as the documented neutral:
+         * it is neither green (SUCCESS) nor red (ERROR), its label is "NOT
+         * UNDERSTOOD", and its history pill is the neutral "UNKNOWN". Rendering
+         * "this build cannot interpret that row" is honest; rendering
+         * "COMPLETED" is not.
+         *
+         * WHAT IS NOT AFFECTED: legacy files only contain names this build knows
+         * (SUCCESS, ERROR, REJECTED, NOT_UNDERSTOOD…), so they decode exactly as
+         * before and their bytes are never rewritten — loading has never been a
+         * migration path.
+         */
+        val UNKNOWN_STATUS_FALLBACK: AssistantStatus = AssistantStatus.NOT_UNDERSTOOD
 
         private const val KEY_ID = "id"
         private const val KEY_TIMESTAMP = "timestampMillis"
