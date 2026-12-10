@@ -8,7 +8,7 @@ A personal Android voice assistant: speak a supported command, ARIA parses it, c
 
 ---
 
-## Version history: V1.0 → V1.3
+## Version history: V1.0 → V1.4
 
 | Release | What changed |
 |---|---|
