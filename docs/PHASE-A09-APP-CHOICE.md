@@ -151,7 +151,7 @@ field (`pendingAppChoice`) and a distinct answer resolver
 | `ui/AssistantScreen.kt` | Wires the two new callbacks. |
 | `ui/components/StatusCard.kt` | Renders the numbered options, the “N more” line and a “None of these” button; adds `statusLabel()` `CHOOSING` and the neutral accent; adds `appChoiceOptionTag(n)` and `APP_CHOICE_CANCEL_TAG`. |
 | `ui/components/HistoryList.kt` | `CHOOSING_APP` gets `?` and the neutral accent (exhaustiveness; a question writes no row of its own). |
-| `res/values/strings.xml` | `label_app_choice`, `app_choice_cancel`, `cd_app_choice_option`, `app_choice_remaining`. |
+| `res/values/strings.xml` | `label_app_choice` ("Which app?"), `app_choice_cancel` ("None of these"), `app_choice_remaining` ("%1$d more match your words but are not shown"). |
 
 ---
 

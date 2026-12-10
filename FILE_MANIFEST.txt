@@ -186,7 +186,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 16e0e9395413c907  build.gradle.kts
 96be5645aba65bcb  docs/DEVICE-DIAGNOSIS.md
 9932bc43ccff013f  docs/PHASE-A05-ASSURANCE.md
-7eef94fb07155464  docs/PHASE-A09-APP-CHOICE.md
+dad904ce02f26584  docs/PHASE-A09-APP-CHOICE.md
 7086a30408bfd077  docs/PHASE-P1.6.md
 5f340544834ffeaf  docs/PHASE-P1.md
 8792d68a51f5ed57  docs/PHASE-R1.md
