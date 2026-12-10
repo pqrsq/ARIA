@@ -742,7 +742,7 @@ class AndroidSpeechRecognizerManager(
             audio.activeRecordingConfigurations.joinToString(" ; ") { config ->
                 val device = config.audioDevice
                 val name = device?.run { "${typeName()}/" + (productName ?: "?") } ?: "unknown"
-                "src=${config.clientAudioSessionId} dev=$name silenced=${config.isClientSilenced}"
+                "src=${config.clientAudioSessionId} dev=$name silenced=${RecordingDiagnostics.clientSilenced(config)}"
             }
         }.getOrElse { "error" }
 

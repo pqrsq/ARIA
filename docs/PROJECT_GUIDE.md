@@ -31,8 +31,9 @@ coding agent. Keep it updated at the end of every phase.
 | **R1** | Correctness pass: startup-race data loss, clear-during-load, stale TTS failure, non-atomic save | ✅ done, device-verified |
 | **R2** | Documentation truth and version metadata (`1.0.0`). **No behaviour change** | ✅ done (this phase) |
 | 7–11 | *Retired.* Folded into Phase 6 — see above | 🔀 folded into 6 |
-| **A-05** | Result assurance: verified change vs. accepted request vs. hand-off — `Assurance` on `Success`, neutral `REQUESTED`/`HANDED_OFF` statuses, neutral unknown-status decode, `SPEAKING` no longer a green `OK`. See `PHASE-A05-ASSURANCE.md`. Not compiled by the agent; owner ran JVM 573/0, lint, and a device smoke | ✅ JVM + build verified · instrumented pending |
-| **A-09** | App ambiguity: a non-exact name matching 2+ installed apps asks which one instead of launching the shortest label — `AppResolution`, `NeedsChoice`, neutral `CHOOSING_APP`, separate from the call/SMS gate. See `PHASE-A09-APP-CHOICE.md` | ✅ verified 2026-12-11 — JVM 640/0, instrumented 55/0 (SM-A566B), lint 0 errors, assembleDebug OK, smoke 5/5 |
+| **A-05** | Result assurance: verified change vs. accepted request vs. hand-off — `Assurance` on `Success`, neutral `REQUESTED`/`HANDED_OFF` statuses, neutral unknown-status decode, `SPEAKING` no longer a green `OK`. See `PHASE-A05-ASSURANCE.md` | ✅ implemented · owner-verified JVM 573/0 on its own branch |
+| **A-09** | App ambiguity: a non-exact name matching 2+ installed apps asks which one instead of launching the shortest label — `AppResolution`, `NeedsChoice`, neutral `CHOOSING_APP`, separate from the call/SMS gate. See `PHASE-A09-APP-CHOICE.md` | ✅ verified 2026-12-11 — JVM 640/0, instrumented 55/0 (SM-A566B), assembleDebug OK, smoke 5/5. *Lint later found 4 `[NewApi]` errors on the merged tree (see V1.5)* |
+| **V1.5** | Version identity `1.5.0` / `versionCode 6`, and the `isClientSilenced()` API-29 guard that clears the four `[NewApi]` lint errors (value reports `unknown` on API 26–28, never `false`). See `PROJECT_STATUS.md` | ⏳ lint re-run + suites pending owner run |
 | **R3** | Release build | ⬜ next |
 | 13 | Error handling pass | ⬜ not started |
 | 15 | UI polish (also: move `*Messages` strings into `strings.xml`) | ⬜ not started |
