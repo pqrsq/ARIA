@@ -5,7 +5,7 @@ This file does not list itself (its own hash would change once written).
 d2d493639a7513c1  .gitignore
 50283f80ef630118  .kotlin/errors/errors-1795606489469.log
 e83ec606917052b1  LICENSE
-8815335fd72cb8a8  PROJECT_STATUS.md
+896794384e18395f  PROJECT_STATUS.md
 c7c775344849b37f  README.md
 d24775be5499e977  app/build.gradle.kts
 fc976f80435446d7  app/proguard-rules.pro
@@ -161,7 +161,7 @@ e9364d71089b70ea  app/src/test/java/com/example/aria/history/FakeHistoryStore.kt
 dc1fb1d24954d4b8  app/src/test/java/com/example/aria/notes/FakeNoteStore.kt
 8314f9d479c4bbd7  app/src/test/java/com/example/aria/ui/AppChoiceAnswersTest.kt
 7b295ee9e2693315  app/src/test/java/com/example/aria/ui/AssistantUiStateTest.kt
-9d0514063ff74c37  app/src/test/java/com/example/aria/ui/AssistantViewModelAppChoiceTest.kt
+22f204b35402842b  app/src/test/java/com/example/aria/ui/AssistantViewModelAppChoiceTest.kt
 e129a7268cdd3720  app/src/test/java/com/example/aria/ui/AssistantViewModelAssuranceTest.kt
 35b9ad7222b6a648  app/src/test/java/com/example/aria/ui/AssistantViewModelConfirmationGateTest.kt
 2628c681660c14b8  app/src/test/java/com/example/aria/ui/AssistantViewModelHistoryTest.kt

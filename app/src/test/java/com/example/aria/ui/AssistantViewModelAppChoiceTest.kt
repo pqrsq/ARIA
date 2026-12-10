@@ -194,9 +194,10 @@ class AssistantViewModelAppChoiceTest {
 
         assertEquals(listOf(options[1]), executor.chosen)
         assertEquals(AssistantStatus.HANDED_OFF, vm.uiState.value.status)
-        // "2" is Chrome Dev in this fixture (Beta, Dev, Canary) — the digits on the
-        // card and the words the user says must point at the same option.
-        assertEquals("Opening Chrome Dev.", vm.uiState.value.message)
+        // "2" selects options[1] — the digits on the card and the words the user
+        // says must point at the same option. Derived, so reordering the fixture
+        // cannot make this pass while asserting the wrong app.
+        assertEquals("Opening ${options[1].label}.", vm.uiState.value.message)
         assertEquals(AssistantStatus.HANDED_OFF, vm.uiState.value.history.single().status)
         assertNull("the question is consumed", vm.uiState.value.pendingAppChoice)
     }
@@ -220,7 +221,7 @@ class AssistantViewModelAppChoiceTest {
         vm.onAppChoiceSelected(0)
 
         assertEquals(listOf(options[0]), executor.chosen)
-        assertEquals("Opening Chrome Beta.", vm.uiState.value.message)
+        assertEquals("Opening ${options[0].label}.", vm.uiState.value.message)
     }
 
     @Test
@@ -523,7 +524,12 @@ class AssistantViewModelAppChoiceTest {
 
         assertEquals(listOf(options[1]), executor.chosen)
         assertEquals(AssistantStatus.HANDED_OFF, vm.uiState.value.status)
-        assertEquals("Opening Chrome Beta.", vm.uiState.value.message)
+        // Built from the option actually selected rather than hard-coded: this
+        // assertion is about the WORDING ("Opening {label}.", the same sentence an
+        // exactly-named app produces), not about which label sits at index 1. A
+        // literal here silently desyncs the moment the fixture list is reordered —
+        // which is exactly how this test failed after the fixture changed.
+        assertEquals("Opening ${options[1].label}.", vm.uiState.value.message)
         assertFalse("no claim that the app is running", vm.uiState.value.message!!.contains("Opened"))
     }
 

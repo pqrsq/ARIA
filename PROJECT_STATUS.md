@@ -57,6 +57,14 @@ of every phase, before anything else.
      never asked about, so asserting "a partial label is not an answer" against such
      a fixture tested an impossible state (the replacement pins that impossibility).
   Both are **pending owner run**.
+- **Second owner run (`11cf55e`):** `lintDebug` and `assembleDebug` succeeded;
+  `testDebugUnitTest --rerun-tasks` executed **640 tests with 1 failure** — a stale
+  literal in `AssistantViewModelAppChoiceTest` ("Opening Chrome Beta." asserted after
+  selecting index 1, which the reshaped fixture makes Chrome *Dev*). The assertion was
+  about the wording, not about which label sits at a given index, so the three such
+  assertions are now built from the selected option (`"Opening ${options[i].label}."`)
+  and cannot desync from the fixture again. No production code changed. **Pending
+  owner run.**
 - **Owner verification:** PENDING. Run `:app:testDebugUnitTest --rerun-tasks`,
   `:app:connectedDebugAndroidTest`, `:app:assembleDebug` and `:app:lintDebug`, record
   the executed counts from the JUnit XML here, and only then drop the
