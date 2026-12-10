@@ -8,6 +8,7 @@
         <!-- PHASE 13 Package 3: note data and interrupted-write temps stay local. -->
         <exclude domain="file" path="notes.json" />
         <exclude domain="file" path="notes.json.tmp" />
+        <exclude domain="file" path="history.json.tmp" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="." />
@@ -17,5 +18,6 @@
         <!-- PHASE 13 Package 3: notes and interrupted-write temps are not copied. -->
         <exclude domain="file" path="notes.json" />
         <exclude domain="file" path="notes.json.tmp" />
+        <exclude domain="file" path="history.json.tmp" />
     </device-transfer>
 </data-extraction-rules>
