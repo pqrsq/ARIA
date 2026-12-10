@@ -5,7 +5,18 @@ If any other document disagrees with it — including `docs/PROJECT_GUIDE.md`, w
 keeps the phase table purely as a summary — **this file wins.** Update it at the end
 of every phase, before anything else.
 
-## CURRENT RELEASE RECORD — V1.3 / 1.3.0
+## CURRENT RELEASE RECORD — V1.4 / 1.4.0
+- Tag: v1.4.0 · commit 4f560f2 · versionName 1.4.0 · versionCode 5
+- Scope: PR #51 (lint fixes) + PR #52 (fail-closed call/SMS confirmation gate)
+
+### Owner verification (JDK 17, Windows, 2026-12-10)
+- JVM: 543 executed / 0 failures / 0 errors / 0 skipped
+- lintDebug: BUILD SUCCESSFUL, 0 errors (9 warnings remain as backlog)
+- assembleRelease: BUILD SUCCESSFUL (unsigned — no signing config yet)
+- Instrumented: NOT RUN this session (device required)
+- Device smoke for the confirmation gate: PASSED (5/5 on Samsung SM-A566B, Android 17)
+
+## HISTORICAL RELEASE RECORD — V1.3
 
 - **Release status:** V1.3 is marked **released** as version 1.3.0, dated **2026-11-11**. This is the recorded source/version status; this documentation change does not build, sign, or publish an APK.
 - **Android version metadata:** `versionCode = 4`, `versionName = "1.3.0"`.
