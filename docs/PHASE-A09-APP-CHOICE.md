@@ -1,0 +1,332 @@
+# Phase A-09 — an ambiguous installed-app name is a question, not a guess
+
+**Status: implementation complete; verification pending — owner run.**
+
+This document describes what the code in this branch does. It is **not** a test
+result: the change was authored in an environment with no JDK, no Android SDK and
+no Gradle, so nothing here was compiled or executed by the author. The owner-run
+commands and the counts to expect are in §9.
+
+- Base: `origin/master` = `da65a770341f3fb4f170029eeb1d754957f7c6b5` (the merge of
+  PR #53, Phase A-05)
+- Branch: `fix/a09-app-ambiguity`
+- Version metadata: **unchanged** (`versionCode = 5`, `versionName = "1.4.0"`) —
+  version bumps are handled separately per release.
+
+---
+
+## 1. The defect, stated exactly
+
+`AppNameMatcher.bestMatch()` ranked candidates in three tiers — exact,
+starts-with, contains — and then, inside the winning tier, took the **shortest
+label**, breaking ties by package name. It always returned a single `AppEntry?`,
+and `AppActionHandler.openApp()` launched it immediately.
+
+So with Chrome and Chrome Beta both installed:
+
+| Utterance | Before | Problem |
+|---|---|---|
+| “open chrome” | launched Chrome | correct by luck: the exact tier matched |
+| “open chro” (a truncated transcript) | launched Chrome | two apps matched a non-exact tier; the shorter label won silently |
+| “open you” | launched YouTube | matched YouTube *and* YouTube Music; the user was never asked |
+| “open maps” with Google Maps + Maps Beta | launched Maps Beta or Maps by label length | the tie-break decided, not the user |
+
+There was no ambiguity outcome and no clarification path: the ranking *was* the
+guess, and the card said `SENT` as though the app had been identified.
+
+The honest answer to “two apps match the words you said” is not “the shorter
+label” — it is a question.
+
+---
+
+## 2. The resolution policy (implemented exactly)
+
+Precision over recall. The winning tier is the first non-empty one, exactly as
+before — tiers are never compared with each other.
+
+| Spoken name | Winning tier | Candidates in it | Outcome |
+|---|---|---|---|
+| an exact label (case/space-insensitive) | exact | 1 or more | `Exact(entry)` → **launch**, unchanged from Phase 6 |
+| not exact | starts-with | exactly 1 | `Unique(entry)` → **launch**, unchanged |
+| not exact | starts-with | 2 or more | `Ambiguous(ranked)` → **launch nothing**, ask |
+| not exact | starts-with empty, contains | exactly 1 | `Unique(entry)` → **launch**, unchanged |
+| not exact | starts-with empty, contains | 2 or more | `Ambiguous(ranked)` → **launch nothing**, ask |
+| nothing matches any tier | — | 0 | `None` → the unchanged `APP_NOT_FOUND` failure |
+
+Notes that are decisions, not accidents:
+
+- **An exact match still tie-breaks.** Two entries with the same label (“Same”
+  from two packages) are the same words to the user: no question ARIA can ask
+  would distinguish them, and the card would show two identical rows. That case
+  keeps the pre-existing deterministic package-name order and launches.
+- **Ranking inside a tier is unchanged** — shortest label, then package name — and
+  the ranking is now what *numbers* the options. It is deterministic: the same
+  input and the same installed-app set produce the same list in the same order, so
+  “say 2” cannot mean two different apps on two runs.
+- **Blank names never become a question.** A blank or whitespace-only name has no
+  winning tier and returns `None`, as before; it must not offer every installed
+  app.
+- **Candidates without a package or a label are still discarded** before ranking.
+
+### The API
+
+```kotlin
+sealed interface AppResolution {
+    data class Exact(val entry: AppEntry) : AppResolution
+    data class Unique(val entry: AppEntry) : AppResolution
+    data class Ambiguous(val ranked: List<AppEntry>) : AppResolution   // full winning tier, ordered
+    data object None : AppResolution
+}
+
+object AppNameMatcher {
+    fun resolve(spokenName: String, candidates: List<AppEntry>): AppResolution
+    fun bestMatch(spokenName: String, candidates: List<AppEntry>): AppEntry?   // kept, no longer used by the handler
+}
+```
+
+`bestMatch` is kept because it pins the ranking rules and remains a correct
+“give me your best single answer” helper — but it cannot express “several apps
+match”, which is the whole defect, so **the handler no longer calls it**.
+`Ambiguous` carries the whole winning tier rather than a pre-capped three: the
+remainder is counted from it, and hiding the truth from the type would have made
+“and 2 more” impossible to state honestly.
+
+The matcher stays pure Kotlin: no `android.*`, no `PackageManager`. Every case
+above is a JVM test.
+
+---
+
+## 3. The result type
+
+```kotlin
+data class NeedsChoice(
+    override val message: String,
+    val spokenName: String,
+    val options: List<AppChoice>,
+    val remainingCount: Int
+) : ExecutionResult
+
+data class AppChoice(val packageName: String, val label: String)
+```
+
+`NeedsChoice` is **never a `Success`**: `isSuccess` and `isVerified` are both
+false, because nothing was launched when it is returned.
+
+### Why not reuse `NeedsConfirmation`
+
+The two outcomes look alike — a prompt, a window, one explicit answer — and they
+answer different questions:
+
+| | `NeedsConfirmation` (V1.4) | `NeedsChoice` (A-09) |
+|---|---|---|
+| the question | “shall I place this *already resolved* call?” | “*which* app did you mean?” |
+| what is at stake | one irreversible action, ready to go | nothing yet; no launch is prepared |
+| the answers | yes / no | one of N (a number or an exact label) |
+| the default | anything but an explicit yes **cancels** | anything that names none of the options cancels |
+| shared state? | no — separate enum constant, separate pending field | no |
+
+Reusing the consent type would have forced the call/SMS wording, the yes/no
+vocabulary and the fail-closed consent rules onto a numbered pick — and would have
+let an app pick inherit the shape of a consent the V1.4 security model keeps
+deliberately narrow. Picking an app is not consenting to an irreversible action,
+so it is a distinct type, a distinct status (`CHOOSING_APP`), a distinct pending
+field (`pendingAppChoice`) and a distinct answer resolver
+(`AppChoiceAnswers`). §7 shows the tests that pin they cannot resolve each other.
+
+---
+
+## 4. What changed, file by file
+
+| File | Change |
+|---|---|
+| `actions/AppNameMatcher.kt` | Adds `AppResolution` + `resolve()`; `bestMatch()` now delegates and is documented as the legacy single-answer API. Ranking and filtering are shared. |
+| `actions/AppActionHandler.kt` | Branches on the resolution: exact/unique → `launch()`, ambiguous → `choice()` (`NeedsChoice`), none → the unchanged `APP_NOT_FOUND`. Adds `launch()` (shared by all three launch paths) and `resolveChoice()` (re-reads the installed list, then launches). |
+| `actions/ExecutionResult.kt` | Adds `NeedsChoice` + `AppChoice`, both documented; the outcome list in the file header gains its entry. |
+| `actions/ActionMessages.kt` | Adds `APP_CHOICE_LIMIT = 3`, `appChoicePrompt`, `appChoiceCancelled`, `appChoiceTimedOut`. |
+| `actions/ActionExecutor.kt` | Adds `executeAppChoice(choice)` with a documented default that reports `NotSupported`, so the choice can never be silently ignored by an implementation. |
+| `actions/AndroidActionExecutor.kt` | Implements `executeAppChoice` → `AppActionHandler.resolveChoice`, with the same cancellation/exception containment as `execute`. |
+| `ui/AppChoice.kt` | **New.** `PendingAppChoice` (id, spoken name, options, remaining count, the command, transcript, source) and `AppChoiceAnswers` (the answer vocabulary). |
+| `ui/AssistantUiState.kt` | Adds `AssistantStatus.CHOOSING_APP`, `AssistantUiState.pendingAppChoice`, and `hasResult` coverage for the question. |
+| `ui/AssistantViewModel.kt` | `publish()` opens the question; `statusFor()` maps `NeedsChoice` → `CHOOSING_APP`; new `openAppChoice` / `selectPendingAppChoice` / `dismissPendingAppChoice` / `consumeAppChoice` / `executeAppChoiceSafely` plus the two public entry points; the answer is resolved inside `runCommand` before the consent gate; `isSettled()` includes `CHOOSING_APP`; every silent-exit hook (ON_STOP, supersede, speech failure, unavailable recogniser, mute, `dismissResult`) closes it. |
+| `ui/AssistantScreen.kt` | Wires the two new callbacks. |
+| `ui/components/StatusCard.kt` | Renders the numbered options, the “N more” line and a “None of these” button; adds `statusLabel()` `CHOOSING` and the neutral accent; adds `appChoiceOptionTag(n)` and `APP_CHOICE_CANCEL_TAG`. |
+| `ui/components/HistoryList.kt` | `CHOOSING_APP` gets `?` and the neutral accent (exhaustiveness; a question writes no row of its own). |
+| `res/values/strings.xml` | `label_app_choice`, `app_choice_cancel`, `cd_app_choice_option`, `app_choice_remaining`. |
+
+---
+
+## 5. The interaction vocabulary
+
+The question is answered inside the same `runCommand` pipeline as everything else,
+so a spoken answer, a typed answer and a tap cannot drift apart.
+
+| Input | Meaning |
+|---|---|
+| `1`, `2`, `3` | the option at that position — only positions that are on the card |
+| `one`, `two`, `three`, `first`, `second`, `third`, `1st`, `2nd`, `3rd` | the same positions, in words |
+| `the second one`, `number 2`, `option 3`, `app 1` | the same positions, with a lead-in word |
+| the **exact label** of an offered app (“Chrome Beta”) | that app |
+| `cancel`, `no`, `stop`, `never mind` | dismiss; nothing is opened |
+| anything else | dismiss; nothing is opened |
+
+Everything in the last row is deliberate:
+
+- **A partial label is not an answer.** “chrome” is what made the question
+  necessary; accepting it would answer the question with the question.
+- **“yes” is not an answer.** It belongs to the consent gate, and a bare yes can
+  never pick an app.
+- **A number that is not on the card is not an answer.** Asking about three
+  options and accepting “4” would be a guess.
+- **Homophones are rejected.** “to” and “too” are not “two” here: the cost of
+  ignoring an unclear word is a re-ask, the cost of guessing is the wrong app.
+
+### Exits, and the one row each writes
+
+| Exit | Launches | Row |
+|---|---|---|
+| tap on option *n* | that app, exactly once | the launch: `Opening {label}.` → `SENT` (`HANDED_OFF`) |
+| spoken/typed number or exact label | that app, exactly once | the launch: `Opening {label}.` → `SENT` |
+| “None of these” / a cancel word | nothing | `REJECTED`: `Cancelled choosing an app for "{name}". Nothing was opened.` |
+| 20 s timeout | nothing | `REJECTED`: `Timed out waiting to choose an app for "{name}". Nothing was opened.` |
+| `ON_STOP` | nothing | the cancel row, not spoken (we are leaving the foreground) |
+| a superseding command | nothing | the cancel row, then the new command's own row |
+| a speech failure / unusable recogniser | nothing | the cancel row, then the failure row on top |
+| muting the prompt mid-question | nothing | the cancel row, not spoken |
+| dismissing the card | nothing | the cancel row, not spoken |
+| a stale callback after any of the above | nothing | nothing |
+
+The question itself writes **no** row: a question is not an outcome, and the
+recording rule is “one row, when the question leaves”.
+
+---
+
+## 6. Why the choice is safe by construction, not by flags
+
+The V1.4 gate's mechanics are reused as a *pattern*, not as shared state:
+
+- **Consume before dispatch.** `consumeAppChoice()` removes the question from the
+  state synchronously on the main thread (and cancels the timeout job in the same
+  step). A double tap, a racing spoken answer or a late callback finds no question
+  and is a no-op — “launched exactly once” is structural.
+- **Bounded window.** 20 seconds, the same injected `ConfirmationWindow` port, and
+  the timeout path re-checks the question's id before acting, so a window that
+  outlives its question can never cancel the next one.
+- **Cleared on every silent exit.** `ON_STOP`, a superseding command, a speech
+  failure, an unusable recogniser, the mute switch and `dismissResult()` all close
+  it with one truthful row. That matters: an armed question with no prompt on
+  screen would let a stray “2” launch an app minutes later.
+- **The question cannot be spoken away.** `CHOOSING_APP` is in the `speak()`
+  keep-set (`isSettled`), so the end of the prompt cannot repaint the card and hide
+  the options the user is being asked to pick from.
+- **The chosen package is re-checked.** `resolveChoice()` re-reads the installed
+  list before launching, so an app uninstalled inside the window produces the
+  ordinary “could not find” failure instead of a crash — and the label comes from
+  the current list, so a renamed app is described as it is now.
+
+---
+
+## 7. Tests
+
+All JVM unless marked. Nothing below has been executed yet (see §9).
+
+| Requirement | Where |
+|---|---|
+| 1 — exact match with similar apps installed → launch, no prompt | `actions/AppChoiceTest` (2), `actions/AppActionHandlerTest` |
+| 2 — prefix tier with 2+ candidates → ambiguity, no launch, deterministic order | `actions/AppChoiceTest` (4, incl. shuffled input) |
+| 3 — contains tier with 2+ candidates → ambiguity, no launch | `actions/AppChoiceTest` (2) |
+| 4 — single non-exact candidate → launch | `actions/AppChoiceTest`, `actions/AppActionHandlerTest` |
+| 5 — no candidate → `APP_NOT_FOUND` | `actions/AppChoiceTest`, `actions/AppActionHandlerTest` |
+| 6 — selection by number / label / tap → exactly once, correct package; double tap and racing answers | `ui/AssistantViewModelAppChoiceTest` (5), `ui/AppChoiceAnswersTest` (every option reachable by both forms) |
+| 7 — unrelated utterance / cancel / timeout / `ON_STOP` / supersede / speech failure → no launch, one truthful row | `ui/AssistantViewModelAppChoiceTest` (8) |
+| 8 — stale callbacks after resolution → no-ops | `ui/AssistantViewModelAppChoiceTest` (2) |
+| 9 — typed debug input follows the identical choice path | `ui/AssistantViewModelAppChoiceTest` (typed and spoken entries both covered) |
+| 10 — determinism under shuffled candidate order | `actions/AppChoiceTest` (2), both orders |
+| 11 — instrumented: options render, selection works | `androidTest/AppChoiceCardTest` (5) |
+| the answer vocabulary, exhaustively | `ui/AppChoiceAnswersTest` (13) |
+| the question is never a `Success`, and is not a consent gate | `actions/ExecutionResultTest` (2) |
+| the card is never green and says `CHOOSING` | `ui/components/StatusCardStyleTest` (2) |
+| the question is a visible result | `ui/AssistantUiStateTest` (1) |
+| through the real router | `actions/AndroidActionExecutorTest` (2) |
+
+**Expected source inventory: 637 JVM `@Test` annotations and 55 instrumented ones**
+(up from 573 / 50 after A-05: +21 `AppChoiceTest`, +13 `AppChoiceAnswersTest`, +23
+`AssistantViewModelAppChoiceTest`, +2 `AndroidActionExecutorTest`, +2
+`ExecutionResultTest`, +2 `StatusCardStyleTest`, +1 `AssistantUiStateTest`, +5
+instrumented `AppChoiceCardTest`; `AppActionHandlerTest` keeps its 16 because the
+three ambiguity cases it used to hold moved into `AppChoiceTest`).
+A source annotation count is not a test run — §9 is where the counts come from
+JUnit XML.
+
+---
+
+## 8. What this phase does not change
+
+- **No fuzzy matching, no edit distance.** The tiers are the same three.
+- **No `QUERY_ALL_PACKAGES`.** Package visibility is unchanged, so an app that
+  hides from launcher queries still cannot be opened by name.
+- **No cache-invalidation redesign.** `CachingInstalledAppsProvider` is untouched;
+  `resolveChoice()` reads through the same provider the prompt used.
+- **No change to call/SMS confirmation semantics.** `NeedsConfirmation`,
+  `executeConfirmed`, the yes/no vocabulary and the 20-second consent window are
+  untouched, and the two questions are separate types, statuses and fields.
+- **No parser grammar expansion.** “open X” is parsed exactly as before; the
+  difference is only what happens when X matches several apps.
+- **No dependency, version or `applicationId` change.**
+- **No version bump.** `versionCode`/`versionName` stay `5` / `1.4.0`.
+
+## 9. Owner verification commands
+
+Nothing was compiled or executed while authoring this change (no JDK, no Android
+SDK, no Gradle in the authoring environment). The commands, and what they should
+show:
+
+```bash
+# JVM suite — from a clean rerun, not an incremental one
+./gradlew :app:testDebugUnitTest --rerun-tasks
+
+# Instrumented suite (device/emulator) — the choice card is pinned only here
+./gradlew :app:connectedDebugAndroidTest
+
+# Build + lint
+./gradlew :app:assembleDebug :app:lintDebug
+```
+
+Expected: **637 JVM tests executed, 0 failures** (post-A-05 baseline 573 + 64 new
+annotations; the executed count is read from the JUnit XML under
+`app/build/test-results/testDebugUnitTest/`, not from the source count) and **55
+instrumented tests**, of which 5 are new.
+
+Manual smoke worth doing on a device with two similarly-named apps (Chrome and
+Chrome Beta is the easy pair):
+
+1. “open chrome” → launches Chrome, card `SENT` / pill `SENT`, **no question**.
+2. “open chro” → card `CHOOSING` with two numbered options, nothing launched.
+3. “two” (or tapping option 2) → the second app opens exactly once, `SENT`.
+4. Repeat step 2, then wait 20 seconds → `NOT DONE`, “Timed out… Nothing was
+   opened”, no app opened.
+5. Repeat step 2, press Home → the question closes; return to ARIA, say “2” →
+   nothing is launched.
+
+Record the results in `PROJECT_STATUS.md` and only then drop the
+`verification pending — owner run` label.
+
+## 10. Known limits, stated rather than hidden
+
+- **The question lists at most three apps.** A long tier (say “browser” matching
+  five apps) shows three and counts the rest. The remaining candidates are not
+  reachable by number; the user must say a more specific name. That is a deliberate
+  trade — a card is not a scrollable picker — but it does mean a legitimate
+  candidate can be unselectable.
+- **A selection requires an exact label.** If the user says a *different* partial
+  name, or the app's label is genuinely hard to say, they have to pick by number.
+- **Persisted status names are untouched.** `CHOOSING_APP` is never written to
+  history (a question writes no row), so the history format and its
+  unknown-status fallback (`NOT_UNDERSTOOD`, from A-05) are unchanged. An older
+  build reading a file from this build sees nothing new.
+- **The count is a source inventory until the owner runs the suite** (§9).
+- **`executeAppChoice` has a default implementation** so pre-existing
+  `ActionExecutor` implementations keep compiling. The production executor
+  overrides it; the default reports `NotSupported` rather than pretending to
+  launch, but a future executor that forgets to override it would produce that
+  failure rather than a compile error. The stub in `AssistantViewModelPhase5ContractTest`
+  is the only non-production implementation that relies on the default.

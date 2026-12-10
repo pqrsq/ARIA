@@ -16,6 +16,37 @@ of every phase, before anything else.
 - Instrumented: NOT RUN this session (device required)
 - Device smoke for the confirmation gate: PASSED (5/5 on Samsung SM-A566B, Android 17)
 
+## PHASE A-09 — ambiguous installed-app names (NOT a release; verification pending — owner run)
+- **PR:** #54 — <https://github.com/pqrsq/ARIA/pull/54>; **base** `origin/master`
+  = `da65a770341f3fb4f170029eeb1d754957f7c6b5` (merge of PR #53) at the time the
+  branch was cut; **head** `629b2b9` (see the PR for the live head).
+- **Scope:** a non-exact app name (starts-with / contains) that matches two or more
+  installed apps no longer launches the shortest-labelled one. `AppNameMatcher`
+  gained `resolve()` returning `Exact` / `Unique` / `Ambiguous` / `None`;
+  `ExecutionResult.NeedsChoice` (never a `Success`) carries up to three ranked
+  options plus a count of the rest; the card asks which app was meant and the
+  answer may be a number, a spoken ordinal or an exact label. Anything else —
+  including the ambiguous partial label, a bare "yes", an unrelated sentence, the
+  20-second timeout, `ON_STOP`, muting, a superseding command or a speech failure —
+  cancels with one truthful `REJECTED` row ("nothing was opened") and launches
+  nothing. An exact match and a single non-exact candidate still launch unchanged;
+  no match is still `APP_NOT_FOUND`. Call/SMS consent is untouched (separate
+  status, separate pending field, separate answer vocabulary). Documented in
+  `docs/PHASE-A09-APP-CHOICE.md`.
+- **Not changed:** parser grammar, package visibility (`<queries>` only, never
+  `QUERY_ALL_PACKAGES`), app-list caching, confirmation-gate semantics,
+  dependencies, `applicationId`, `versionCode`/`versionName` (still 5 / 1.4.0).
+- **Agent execution status:** authored, **not compiled and not executed** in the
+  authoring environment (no JDK/Android SDK/Gradle available there). No build or
+  test result is claimed below.
+- **Source-level test counts** (`grep -c "@Test"`, NOT run results): 573 → **637**
+  JVM; 50 → **55** instrumented. Expected run: 637 executed / 0 failures on the
+  post-A-05 baseline of 573 executed / 0 failures — to be confirmed by the owner.
+- **Owner verification:** PENDING. Run `:app:testDebugUnitTest --rerun-tasks`,
+  `:app:connectedDebugAndroidTest`, `:app:assembleDebug` and `:app:lintDebug`, record
+  the executed counts from the JUnit XML here, and only then drop the
+  `verification pending — owner run` label.
+
 ## PHASE A-05 — result assurance (NOT a release; JVM + build verified by owner, instrumented pending)
 - **Scope:** distinguish a verified change from an accepted request and from a
   hand-off to another app. `ExecutionResult.Success` gained an `Assurance` field
