@@ -126,13 +126,18 @@ class AssistantViewModelBargeInTest {
         vm.voiceTurn("turn the volume up")
         assertEquals(AssistantStatus.SPEAKING, vm.uiState.value.status)
         val stopsBefore = tts.stopCount
+        // startCount is CUMULATIVE for the ViewModel's whole life, and voiceTurn()
+        // already opened one microphone. Comparing against a fixed 1 was arithmetic
+        // on the wrong quantity — this is a fixture bug in this test, not a
+        // behaviour of the ViewModel.
+        val startsBefore = speech.startCount
         calls.clear()
 
         vm.onMicrophoneTapped()
 
         assertEquals(AssistantStatus.LISTENING, vm.uiState.value.status)
         assertEquals("the reply must be silenced", stopsBefore + 1, tts.stopCount)
-        assertEquals("the microphone opened once", 1, speech.startCount)
+        assertEquals("the microphone opened exactly once for this tap", startsBefore + 1, speech.startCount)
         // The ORDER, as far as it can be observed from outside the ViewModel: the
         // stop is recorded BEFORE the recogniser start. (The empty-calls assertion
         // in the permission test above pins the other direction — that nothing at
@@ -295,6 +300,13 @@ class AssistantViewModelBargeInTest {
         runTest(dispatcher) {
             val vm = viewModel()
             executor.result = callGate
+            // The SECOND call must return an outcome, not another gate. The fake
+            // falls back to `result` when this is unset, so leaving it alone would
+            // make the consented dispatch open a brand-new gate — which is what an
+            // earlier version of this test did, and why it saw a pending gate that
+            // carried the ORIGINAL gate's TEXT shape.
+            executor.confirmedResult =
+                ExecutionResult.Success("Calling Alex Rivera.", Assurance.HANDED_OFF)
             vm.onSubmitTextInput("call alex rivera")
             vm.onMicrophoneTapped()
 
@@ -324,7 +336,14 @@ class AssistantViewModelBargeInTest {
         val rows = vm.uiState.value.history
         assertEquals(1, rows.size)
         assertEquals(AssistantStatus.REJECTED, rows.single().status)
-        assertEquals(ActionMessages.callCancelled("Alex Rivera"), rows.single().message)
+        // The row is the TIMEOUT exit's wording: the window fired, which is exactly
+        // what "the tap did not disarm it" means. Asserting the cancel wording here
+        // was wrong — the timeout path has its own message, and that distinction is
+        // the point (a timeout is not a cancellation).
+        assertEquals(
+            ActionMessages.callConfirmationTimedOut("Alex Rivera"),
+            rows.single().message
+        )
         assertTrue("never dispatched", executor.confirmedExecuted.isEmpty())
     }
 
@@ -412,8 +431,23 @@ class AssistantViewModelBargeInTest {
 
             tts.emit(TtsEvent.SpeakFailed(stoppedId))
 
-            assertEquals("a stale failure must not repaint LISTENING", AssistantStatus.LISTENING, vm.uiState.value.status)
-            assertEquals("and must not write a warning over the new card", ttsMessageBefore, vm.uiState.value.ttsMessage)
+            assertEquals(
+                "a stale failure must not repaint LISTENING",
+                AssistantStatus.LISTENING,
+                vm.uiState.value.status
+            )
+            // COMPARE, DON'T ASSUME NULL. This used to assert the warning stayed
+            // null, which quietly depended on the fixture (a fake engine that never
+            // reports a failure) rather than on the rule being tested: "a stale
+            // event changes nothing". Capturing the value first and comparing is the
+            // same rule, but it holds whatever the engine did before the tap — and
+            // the previous version failed for exactly that reason, reporting a
+            // warning the fixture itself had left over.
+            assertEquals(
+                "and must not change the warning on the new card",
+                ttsMessageBefore,
+                vm.uiState.value.ttsMessage
+            )
         }
 
     @Test
