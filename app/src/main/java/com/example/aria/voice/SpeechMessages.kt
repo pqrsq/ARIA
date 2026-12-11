@@ -36,6 +36,13 @@ object SpeechMessages {
         SpeechError.NETWORK -> "Speech recognition needs a connection right now. Check your network and try again."
         SpeechError.RECOGNIZER_BUSY -> "The speech service is busy. Wait a moment and tap the microphone again."
         SpeechError.SERVICE_UNAVAILABLE -> "No speech recognition service is available on this device."
+        // PHASE A-08. Deliberately about what failed ("could not be started"), not
+        // about a missing service — the service was found, it just would not open.
+        // "Try again" is honest: the next explicit tap genuinely may succeed (the
+        // failure is often a vendor handle in a bad state), and no retry is
+        // scheduled automatically.
+        SpeechError.RECOGNIZER_START_FAILED ->
+            "The speech service could not be started on this device. Tap the microphone and try again."
         SpeechError.UNKNOWN -> "Speech recognition stopped unexpectedly. Please try again."
     }
 }

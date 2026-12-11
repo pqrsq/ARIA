@@ -19,6 +19,10 @@ internal class ReusableRecognizerSlot<T>(
 
     fun getOrCreate(recreate: Boolean = false): T {
         if (recreate) destroyCurrent()
+        // PHASE A-08: `create()` may throw (a vendor recognizer constructor can).
+        // Nothing is assigned when it does, so no half-built handle is ever cached
+        // and the next explicit start really does try again from scratch instead
+        // of reusing a poisoned slot. The exception is contained by the caller.
         return current ?: create().also { current = it }
     }
 

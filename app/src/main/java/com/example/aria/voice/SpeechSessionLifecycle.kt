@@ -92,6 +92,30 @@ internal class SpeechSessionLifecycle(
         return true
     }
 
+    /**
+     * PHASE A-08 — re-opens delivery for a session that was invalidated on
+     * purpose so its ONE terminal failure can be reported, while keeping the
+     * session non-current.
+     *
+     * WHY BOTH HALVES: `isCurrent` must stay false, because a half-created
+     * recognizer may still post callbacks and every one of them has to be
+     * rejected. But the failure itself is not a callback — it is the manager
+     * explaining why the microphone never opened — so it has to remain
+     * deliverable. The failure is also counted here, so A-08 containment feeds
+     * the same consecutive-failure recovery as a platform-reported error and
+     * does not create a second, invisible recovery path.
+     *
+     * @return false when the session is not the one that just failed, so a
+     *   stale caller cannot resurrect a session or double-count it.
+     */
+    fun markDeliverableAndCountFailure(sessionId: Long): Boolean {
+        if (deliverableSessionId == sessionId) return false
+        if (activeSessionId != null && activeSessionId != sessionId) return false
+        deliverableSessionId = sessionId
+        consecutiveNonCancelErrors++
+        return true
+    }
+
     /** Application teardown invalidates any callback still in flight. */
     fun invalidateCurrent() {
         activeSessionId = null

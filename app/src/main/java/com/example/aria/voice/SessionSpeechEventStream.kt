@@ -35,4 +35,30 @@ internal class SessionSpeechEventStream(
         lifecycle.dispatch(sessionId, event) { accepted ->
             mutableEvents.tryEmit(QueuedEvent(sessionId, accepted))
         }
+
+    /**
+     * PHASE A-08 — dispatches a terminal report for a session that has just been
+     * invalidated on purpose.
+     *
+     * WHY A SEPARATE ENTRY POINT: when the platform throws while opening or
+     * starting the recognizer, the manager invalidates the session FIRST so that
+     * a half-created recognizer cannot deliver a late callback, and only then
+     * reports what happened. Routing that report through [dispatch] would fail —
+     * it requires a *current* session, and there deliberately is none any more —
+     * so the one event that explains the failure would be dropped and the user
+     * would get a silently dead microphone.
+     *
+     * WHY THIS IS STILL SAFE: it marks the session deliverable without making it
+     * current, so `isCurrent` stays false and every platform callback from the
+     * failed handle is still rejected by [SpeechSessionLifecycle.dispatch]. Only
+     * the terminal `Failure` takes this path, and the manager emits it exactly
+     * once per failed start. The lifecycle's non-cancel error counter is bumped
+     * explicitly, so A-08 failures count towards the existing bounded-recovery
+     * policy exactly as a platform-reported failure does.
+     */
+    fun dispatchDeliverable(sessionId: Long, event: SpeechEvent): Boolean {
+        if (!lifecycle.markDeliverableAndCountFailure(sessionId)) return false
+        mutableEvents.tryEmit(QueuedEvent(sessionId, event))
+        return true
+    }
 }
