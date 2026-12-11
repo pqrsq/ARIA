@@ -170,7 +170,7 @@ a90af6788086c888  app/src/test/java/com/example/aria/ui/AssistantViewModelBargeI
 440561ab5045bde9  app/src/test/java/com/example/aria/ui/AssistantViewModelBoundaryFailureTest.kt
 35b9ad7222b6a648  app/src/test/java/com/example/aria/ui/AssistantViewModelConfirmationGateTest.kt
 2628c681660c14b8  app/src/test/java/com/example/aria/ui/AssistantViewModelHistoryTest.kt
-1741fc309645648f  app/src/test/java/com/example/aria/ui/AssistantViewModelPhase5ContractTest.kt
+3879a2d2cb4d0199  app/src/test/java/com/example/aria/ui/AssistantViewModelPhase5ContractTest.kt
 701a22c6eb89087b  app/src/test/java/com/example/aria/ui/AssistantViewModelPhase6Test.kt
 f3d2a2a782bdeb2d  app/src/test/java/com/example/aria/ui/AssistantViewModelTest.kt
 578c5dfc2b53bed7  app/src/test/java/com/example/aria/ui/AssistantViewModelTextInputTest.kt
