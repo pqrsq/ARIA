@@ -91,6 +91,21 @@ SDK or Gradle. Nothing below is a build, lint or test result.
   Expected run: **658 JVM / 56 instrumented** against the V1.5 baseline of 640 / 55.
 - **Documented in** `docs/PHASE-A11-BARGE-IN.md`, including the ordering, the gate
   argument, the stale-callback contract, the test matrix and the A56/A51 device script.
+- **Owner run (`3b4d623`):** instrumented **56/56**, `lintDebug` BUILD SUCCESSFUL and
+  `assembleRelease` BUILD SUCCESSFUL — the production change and its instrumented test
+  are fine. `testDebugUnitTest` executed **658 with 4 failures**, all four in
+  `AssistantViewModelBargeInTest`, i.e. in this phase's own new tests. All four were
+  test defects, not implementation defects, and were fixed in `68ec27c`:
+  1. `speech.startCount` asserted as `1` after a voice turn that had already opened a
+     microphone — the counter is cumulative (fixture bug);
+  2. a TTS warning asserted null while the fixture was mid-reply — the rule is "a stale
+     event changes nothing", so it now compares against the captured value (fixture bug);
+  3. the timeout exit's row asserted with the CANCEL wording — the timeout has its own
+     message, and a timeout is not a cancellation (fixture bug);
+  4. `FakeActionExecutor.executeConfirmed` falls back to `result`, which was the gate,
+     so the consented dispatch opened a *new* gate — `confirmedResult` was never set
+     (fixture bug; the existing gate tests set it for exactly this reason).
+  Counts unchanged at 658 / 56. **Re-run pending owner run.**
 - **What this does NOT establish:** that removing overlapping speech improves
   recognition on the A56. It removes one plausible cause; the device script asks for
   the same utterances the earlier failure reports used so the answer can be compared.
