@@ -191,8 +191,8 @@ There are **40 action/query command variants plus the two deliberate parser outc
 | 29 | `SetWifiEnabled(enabled)` | “turn Wi-Fi on” | `Opening internet connectivity settings — flip Wi-Fi there.` | Opens Android's connectivity panel/settings; ARIA does not switch the radio. |
 | 30 | `SetBluetoothEnabled(enabled)` | “turn Bluetooth off” | `Opening Bluetooth settings — flip it there.` | Opens settings; the user makes the change. |
 | 31 | `SetLocationEnabled(enabled)` | “turn location on” | `Opening location settings — flip it there.` | Opens settings; the user makes the change. |
-| 32 | `SetBrightness(percentage)` | “set brightness to 40 percent” | `Screen brightness is {readBackPercent}%.` | Requires Write Settings special access; success text reflects the read-back value. |
-| 33 | `AdjustBrightness(direction)` | “increase brightness” / “dim the screen” | `Screen brightness is {readBackPercent}%.` | Bounded step and read-back; at a bound it reports the current value. |
+| 32 | `SetBrightness(percentage)` | “set brightness to 40 percent” | `Brightness setting is {readBackPercent}%.` — plus ` Adaptive brightness is on, so the screen may not match this value.` when the system is in automatic mode | Requires Write Settings special access. Confirms the **stored setting** was written and read back (A-05 `VERIFIED`), **not** the value on the screen: under adaptive brightness the system scales the stored number, which is exactly what the disclosure says, and when the mode cannot be read nothing is appended. |
+| 33 | `AdjustBrightness(direction)` | “increase brightness” / “dim the screen” | `Brightness setting is {readBackPercent}%.` — same adaptive disclosure rule as #32 | Bounded step and read-back; at a bound it reports the current value. Same confirmed/not-confirmed split and the same disclosure rule. |
 | 34 | `SetAutoRotateEnabled(enabled)` | “turn auto-rotate off” | `Auto-rotate is on.` / `Auto-rotate is off.` | Requires special access; setting is read back. |
 | 35 | `SetScreenTimeout(timeout)` | “set screen timeout to 5 minutes” | `Screen timeout is 5 minutes.` | Requires special access; setting is read back. |
 
@@ -312,9 +312,9 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 | Source set | `@Test` annotations | Main coverage |
 |---|---:|---|
-| `app/src/test` (JVM) | **689** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, and deterministic concurrency/regression cases. |
+| `app/src/test` (JVM) | **708** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, and deterministic concurrency/regression cases. |
 | `app/src/androidTest` (instrumented) | **56** | Compose screens/debug input/status cards, the A-09 choice card, the A-11 listening-card case, history and notes file adapters, and Android launcher behavior. |
-| **Total source annotations** | **745** | Source inventory only; not a test-run result. |
+| **Total source annotations** | **764** | Source inventory only; not a test-run result. |
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
@@ -322,9 +322,9 @@ Run results are separate from this inventory and are recorded in [`PROJECT_STATU
 
 The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: owner run at `efb8c6c` on a Samsung SM-A566B (Android 17) reported **660 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented**, with `lintDebug` and `assembleRelease` successful. A-11 is complete; the A56 recognition-quality device script in [`docs/PHASE-A11-BARGE-IN.md`](docs/PHASE-A11-BARGE-IN.md) §8 is a separate observation and has not been run.
 
-**A-08** adds **29 JVM** tests and no instrumented ones, and **has been run and passes**: owner run at `decc470` on a Samsung SM-A566B (Android 17) reported **689 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented** — both exactly the predicted counts, so nothing dropped and no existing test was edited. Lint is clean and the release build assembles. A-08 is complete; the containment contract is in [`docs/PHASE-A08-BOUNDARY.md`](docs/PHASE-A08-BOUNDARY.md). A manual permission-deny check passed on the same device (deny mic → tap → usable error card, no crash → re-grant → next command worked), but that exercises the ViewModel's existing permission guard, **not** this containment — Logcat was not checked and the platform call is almost certainly never reached. Note also that `adb shell pm revoke … RECORD_AUDIO` is **not** a valid test for it — the system kills the process, which is correct behaviour and proves nothing about the in-process race that the 29 JVM boundary tests cover.
+**A-08** adds **29 JVM** tests and no instrumented ones, and **has been run and passes**: owner run at `decc470` on a Samsung SM-A566B (Android 17) reported **689 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented** — both exactly the predicted counts, so nothing dropped and no existing test was edited. Lint is clean and the release build assembles. **A-06** adds **19 JVM** tests and no instrumented ones (expect **708 JVM / 56 instrumented**). It is `verification pending — owner run`; the decision and device script are in [`docs/PHASE-A06-BRIGHTNESS.md`](docs/PHASE-A06-BRIGHTNESS.md). A-08 is complete; the containment contract is in [`docs/PHASE-A08-BOUNDARY.md`](docs/PHASE-A08-BOUNDARY.md). A manual permission-deny check passed on the same device (deny mic → tap → usable error card, no crash → re-grant → next command worked), but that exercises the ViewModel's existing permission guard, **not** this containment — Logcat was not checked and the platform call is almost certainly never reached. Note also that `adb shell pm revoke … RECORD_AUDIO` is **not** a valid test for it — the system kills the process, which is correct behaviour and proves nothing about the in-process race that the 29 JVM boundary tests cover.
 
-### Source inventory (689 JVM + 56 instrumented = 745 annotations)
+### Source inventory (708 JVM + 56 instrumented = 764 annotations)
 
 | Source file under `app/src/test/java/com/example/aria/` (or `app/src/androidTest/...` for instrumented) | `@Test` |
 |---|---:|
@@ -339,6 +339,7 @@ The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: ow
 | `actions/MapsActionHandlerTest.kt` | 11 |
 | `actions/MediaActionHandlerTest.kt` | 15 |
 | `actions/NoteActionHandlerTest.kt` | 7 |
+| `actions/BrightnessTruthTest.kt` | 19 |
 | `actions/Package2ActionHandlersTest.kt` | 11 |
 | `actions/ResultAssuranceTest.kt` | 15 |
 | `actions/SettingsActionHandlerTest.kt` | 4 |

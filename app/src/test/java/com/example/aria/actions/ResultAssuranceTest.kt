@@ -242,7 +242,7 @@ class ResultAssuranceTest {
             .handle(AssistantCommand.AdjustBrightness(BrightnessDirection.UP))
 
         assertEquals(
-            ExecutionResult.Success("Screen brightness is 100%.", Assurance.VERIFIED),
+            ExecutionResult.Success("Brightness setting is 100%.", Assurance.VERIFIED),
             result
         )
         assertFalse(

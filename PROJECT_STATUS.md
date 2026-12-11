@@ -58,6 +58,61 @@ not results.
 - **Source-level test counts** (`grep -c "@Test"`): **640** JVM, **55** instrumented
   (695 total). Run results are the table above, which is a different thing.
 
+## PHASE A-06 — brightness says "setting" and discloses adaptive mode (NOT a release)
+
+**Verification: PENDING — owner run.** Authored in an environment with no JDK, Android SDK
+or Gradle. Nothing in this section is a build, lint or test result.
+
+- **PR:** the PR that carries this section. Base `origin/master` =
+  `261e165600f487821272c66c1215ab8b0996c084` (the merge of PR #58). The head is read from
+  the PR rather than frozen here.
+- **Scope:** `DeviceSettingsActionHandler` wrote `Settings.System.SCREEN_BRIGHTNESS` and
+  reported the read-back as *"Screen brightness is 40%."* That value is the **stored
+  setting**, not the brightness on the glass: when `SCREEN_BRIGHTNESS_MODE` is `AUTOMATIC`
+  the system scales it against ambient light. The card therefore asserted something ARIA
+  never observed. The audit was right.
+- **Owner decision — wording plus disclosure, never a mode change.** *"Brightness setting is
+  {p}%."* replaces the old sentence for both `SetBrightness` and `AdjustBrightness`, and when
+  the mode reads `AUTOMATIC` one sentence is appended to the **same** message:
+  *"Adaptive brightness is on, so the screen may not match this value."* Because it is one
+  message, the card and TTS both carry it and no second utterance is introduced. Nothing in
+  A-06 writes `SCREEN_BRIGHTNESS_MODE`; there is no consent gate because there is no side
+  effect to consent to.
+- **Fail-safe on an unreadable mode:** append **nothing**. An unreadable mode is an unknown,
+  not a `false` — rendering it as "adaptive is off" would be fabricated certainty, a fresh
+  instance of the defect this phase removes. The port returns a named tri-state
+  (`BrightnessMode { AUTOMATIC, MANUAL, UNKNOWN }`) rather than a nullable `Boolean`
+  precisely because `null` and `false` are one autobox apart, and that collapse is the bug.
+  A throwing read (vendor ROM, absent key, `SecurityException`) also appends nothing, and is
+  logged behind a debug gate.
+- **A mode-read failure does not corrupt a successful write.** If the write and read-back
+  succeeded and only the mode read threw, the result stays `Success`; reporting
+  `SYSTEM_SETTINGS_UNAVAILABLE` would claim a failure that did not happen.
+- **Assurance stays `VERIFIED`.** A-05's `VERIFIED` means the stored value was written and
+  read back, which is still exactly true. The observation was not weakened; the sentence got
+  narrower. A downgrade would assert ARIA is less sure the setting was written, which is
+  false — the uncertainty is about the *screen*, which was never claimed. Argument recorded
+  in `docs/PHASE-A06-BRIGHTNESS.md` §4 rather than changed silently.
+- **Already safe, untouched:** the Write Settings gate (still first — no settings read at all
+  before the grant, so no mode read either); bounds reporting; refusal and read-back-mismatch
+  wording; auto-rotate and screen-timeout wording (the disclosure does not leak into them).
+- **Also unchanged:** A-05 status mapping, A-08 boundary, A-11 ordering, gate/choice
+  semantics, parser grammar, dependencies, version metadata (still 6 / 1.5.0),
+  `applicationId`.
+- **Tests (source counts, not run results):** **+19 JVM** in `actions/BrightnessTruthTest`,
+  no instrumented tests. Expected run: **708 JVM / 56 instrumented** against the
+  owner-verified A-08 baseline of 689 / 56.
+- **Authorized test edits — six string literals**, listed with before/after in
+  `docs/PHASE-A06-BRIGHTNESS.md` §8. **One further edit is flagged for approval** (§9):
+  `Package2ActionHandlersTest` asserted an exact call list, and the newly required
+  `readBrightnessMode` must appear in it. That is not a wording change, so it is reported
+  rather than assumed. The assertion's intent is unchanged and no behaviour expectation was
+  weakened.
+- **Documented in** `docs/PHASE-A06-BRIGHTNESS.md`: the three options considered, the
+  wording table including the failure rows, the fail-safe rule, why `VERIFIED` stands, the
+  test matrix, the authorized edits, and a four-part device script (adaptive on, off, Write
+  Settings denied, at a bound).
+
 ## PHASE A-08 — contain recognizer creation/start failures (NOT a release)
 
 **Verification: COMPLETE — owner, 2026-12-11, Samsung SM-A566B / Android 17.**
