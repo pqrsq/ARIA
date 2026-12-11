@@ -1,12 +1,18 @@
 # PHASE A-08 — contain recognizer creation/start failures at the Android boundary
 
-**Status: authored, NOT verified.** The authoring environment has no JDK, Android SDK
-or Gradle, so nothing in this file is a build, lint or test result. The counts in §7 are
-*source* `@Test` counts. Owner verification is pending — see §9.
+**Status: VERIFIED — owner run, 2026-12-11, Samsung SM-A566B / Android 17, at `decc470`.**
 
-- Base: `origin/master` = `4643da1088201acf428fec3724b65fc1fc4bca5a` (the merge of
-  PR #56, A-11)
-- Branch: `fix/a08-recognizer-boundary`
+JVM **689 executed / 0 failures / 0 errors / 0 skipped** (JUnit XML), instrumented
+**56/56**, `lintDebug` BUILD SUCCESSFUL (0 errors, 9 pre-existing warnings),
+`assembleRelease` BUILD SUCCESSFUL. Both counts match the prediction in §7 exactly.
+
+The authoring environment had no JDK, Android SDK or Gradle, so nothing measured here is
+the agent's. §7 lists *source* `@Test` counts; the executed figures above are the owner's.
+§9's device script is still outstanding — the JVM tests prove the in-process contract, the
+script covers what a user actually sees (see "What verification does and does not cover").
+
+- Base: `origin/master` = `1b9288ca9dce1937517bd296e30db9cc2e7a592b`
+- Branch: `fix/a08-recognizer-boundary`, head `decc4708bcd17cae27e65b6ded8984d2b61ae28e`
 - Version metadata: **unchanged** (`versionCode = 6`, `versionName = "1.5.0"`). A-08 is
   a crash fix, not a release identity change.
 
@@ -291,6 +297,25 @@ check and the platform call) is covered by the JVM boundary tests, which is why 
 Report what you observe either way. A null result — no crash occurs because the device
 never throws — is still a result; the containment is defensive and a device that behaves
 will never exercise it.
+
+## 9a. What verification does and does not cover
+
+Verification at `decc470` established the things that can be established by building and
+running: the code compiles on both variants, all 689 JVM tests pass including the 22
+boundary-contract tests, the instrumented suite stays at 56/56, lint reports no errors, and
+a release build assembles. It also proved the numbers moved by exactly the expected amount:
+660 → 689 and 56 → 56, so nothing was silently dropped and no existing test was edited.
+
+What it **cannot** establish is that a real vendor recogniser throws the way the JVM tests
+script it. The tests exercise [containRecognizerBoundary] with a throwing lambda; they
+cannot make a physical device's speech service actually raise `SecurityException` mid-call.
+That gap is what §9's device script is for, and it remains the one open item for this
+phase.
+
+This matters for how to read a green run: **the containment is defensive, so a device that
+behaves correctly will never exercise it.** A successful four-command run is therefore
+strong evidence that A-08 broke nothing — it is not evidence that the containment works on
+a hostile device. Those are different claims and only the second needs the manual script.
 
 ## 10. What the first submission got wrong (kept in the record)
 

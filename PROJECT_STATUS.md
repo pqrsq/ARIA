@@ -60,8 +60,14 @@ not results.
 
 ## PHASE A-08 — contain recognizer creation/start failures (NOT a release)
 
-**Verification: PENDING — owner run.** Authored in an environment with no JDK, Android
-SDK or Gradle. Nothing below is a build, lint or test result.
+**Verification: COMPLETE — owner, 2026-12-11, Samsung SM-A566B / Android 17.**
+JVM **689 executed / 0 failures / 0 errors / 0 skipped** (JUnit XML), instrumented
+**56/56**, `lintDebug` BUILD SUCCESSFUL (0 errors, 9 known warnings), `assembleRelease`
+BUILD SUCCESSFUL — all at **`decc470`**. Counts match the predicted 689 / 56 exactly;
+nothing dropped, no pre-existing test was edited.
+
+Authored in an environment with no JDK, Android SDK or Gradle. No build, lint or test
+result below is the agent's; the run figures are the owner's.
 
 - **PR:** #57 — <https://github.com/pqrsq/ARIA/pull/57>. Base `origin/master` =
   `1b9288ca9dce1937517bd296e30db9cc2e7a592b`. The head is read from the PR rather than
@@ -134,14 +140,33 @@ SDK or Gradle. Nothing below is a build, lint or test result.
   observable half. Containment is defensive — a well-behaved device never exercises it, so
   a null device result is still a result.
 
-### Owner run 1 — the first attempt did not compile (recorded, not hidden)
+### Owner run 1 — two separate things went wrong, and only one was the compiler
 
-The first head of this branch (`e00bf5c`) **failed to compile**. All four owner commands
-— `testDebugUnitTest --rerun-tasks`, `connectedDebugAndroidTest`, `lintDebug
---rerun-tasks` and `assembleRelease` — died at `:app:compileDebugKotlin` /
-`:app:compileReleaseKotlin`, so **no test ran and no executed count exists for that
-head**. The failures were mine, both from earlier string-replace edits, and both are
-fixed in `222fefb`:
+**Superseded by the verified run at `decc470` below. Kept because the diagnosis matters.**
+
+The first owner run failed at `:app:compileDebugKotlin` / `:app:compileReleaseKotlin`, so
+**no test ran** in that run. Two independent things were wrong:
+
+**(a) The pushed head `e00bf5c` genuinely did not compile.** This is not in doubt and does
+not depend on which checkout the owner used: the committed tree still contains both
+defects. `e00bf5c:…/SpeechRecognizerManager.kt` declares `private fun createRecognizer`
+**twice** (identical text), and `e00bf5c:…/RecognizerBoundary.kt` still marks
+`containRecognizerBoundary` `inline` while passing its lambda parameters onward as values.
+Both faults were committed, not a checkout artifact.
+
+**(b) The compile log the owner sent came from a stale local checkout**, not from
+`e00bf5c`. The owner identified this: their local branch pointed at a stale merge commit
+`f1ec443`, and after `git reset --hard origin/fix/a08-recognizer-boundary` the tree
+compiled. That commit `f1ec443` is not present in this repository, so its exact contents
+cannot be inspected here.
+
+**What this means for the fixes below, stated plainly:** they are correct and were
+required — the duplication in (a) had to go regardless. But this record does **not** claim
+that each specific line in the owner's log maps to a fix, because that log was produced from
+a tree that is not in the repository. The honest attribution is: (a) was real and is fixed;
+(b) explains why the log did not correspond one-to-one to (a).
+
+The fixes are in `e04d8e4` (rebased; it is `222fefb` on the pre-rebase branch):
 
 | Compiler error | Real cause | Fix |
 |---|---|---|
@@ -159,6 +184,34 @@ which is the stronger assertion), and two `block = { throw … }` sites could no
 `e00bf5c` and still it did not compile. Textual balance cannot detect a duplicated
 definition. The check that does is counting each declared member by name and asserting
 a count of 1 — see `docs/PHASE-A08-BOUNDARY.md` §11.
+
+**Second lesson, about this workflow generally:** a verification result is only meaningful
+if the tree that produced it is identified by hash. Report 1 arrived as a compile log with
+no head named, from a checkout that had drifted, and the natural reading — "the pushed code
+is broken in exactly these ways" — was wrong in its details even though it was right in
+substance. Naming the commit alongside the result removes the ambiguity entirely.
+
+### Owner run 2 — VERIFIED at `decc470` (2026-12-11)
+
+After `git reset --hard origin/fix/a08-recognizer-boundary`, all four commands passed on
+the pushed head:
+
+| Command | Result |
+|---|---|
+| `:app:testDebugUnitTest --rerun-tasks` | **689 executed / 0 failures / 0 errors / 0 skipped** |
+| `:app:connectedDebugAndroidTest` | **56 / 56** on SM-A566B (Android 17) |
+| `:app:lintDebug --rerun-tasks` | BUILD SUCCESSFUL — 0 errors, 9 known warnings |
+| `:app:assembleRelease` | BUILD SUCCESSFUL |
+
+Both counts match the prediction exactly (689 JVM, 56 instrumented) against the
+owner-verified A-11 baseline of 660 / 56. **Nothing dropped. No pre-existing test was
+edited** — the test diff for this branch contains only the two new files. The 9 lint
+warnings are the pre-existing baseline; A-08 neither added nor cleaned any, as scoped.
+
+**Attribution, since run 1 blamed the code:** the compile fixes in `e04d8e4` were real and
+necessary — the duplicated block in `e00bf5c` would have failed on any checkout. Run 2 did
+not need *further* code changes, which is what the owner means by "no further code changes
+were needed": the fixes already in the branch were sufficient.
 
 ## PHASE A-11 — barge in when listening begins (NOT a release)
 

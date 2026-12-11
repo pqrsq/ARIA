@@ -5,8 +5,8 @@ This file does not list itself (its own hash would change once written).
 d2d493639a7513c1  .gitignore
 50283f80ef630118  .kotlin/errors/errors-1795606489469.log
 e83ec606917052b1  LICENSE
-2a7f70f42dd7e1b8  PROJECT_STATUS.md
-eeea880fdbbce072  README.md
+b89afac17c421107  PROJECT_STATUS.md
+cd577fb9e9e6896d  README.md
 be7f58b2fd614a80  app/build.gradle.kts
 fc976f80435446d7  app/proguard-rules.pro
 1086274509b9267f  app/release/app-release.apk
@@ -192,7 +192,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 16e0e9395413c907  build.gradle.kts
 96be5645aba65bcb  docs/DEVICE-DIAGNOSIS.md
 9932bc43ccff013f  docs/PHASE-A05-ASSURANCE.md
-4b41f60761bbedc5  docs/PHASE-A08-BOUNDARY.md
+944221f9098fc5c5  docs/PHASE-A08-BOUNDARY.md
 f37460b872b46773  docs/PHASE-A09-APP-CHOICE.md
 02ac7f729524c99a  docs/PHASE-A11-BARGE-IN.md
 7086a30408bfd077  docs/PHASE-P1.6.md
