@@ -1,8 +1,18 @@
 # PHASE A-11 — barge in when listening begins
 
-**Status: authored, NOT verified.** The authoring environment has no JDK, Android SDK
-or Gradle, so nothing in this file is a build, lint or test result. The numbers in §7
-are *source* `@Test` counts. Owner verification is pending — see §8.
+**Status: COMPLETE — owner-verified at `efb8c6c`, 2026-12-10, Samsung SM-A566B
+(Android 17).** JVM **660 executed / 0 failures / 0 errors / 0 skipped**,
+instrumented **56/56**, `lintDebug` and `assembleRelease` BUILD SUCCESSFUL. Counts in §7
+are *source* `@Test` counts; they matched the run exactly.
+
+Two things stay outside that verdict, and §8 records them as observations only: the
+A56/A51 **recognition-quality** script has not been run, and whether removing
+overlapping speech improves recogniser accuracy is unproven — this phase removes one
+plausible cause.
+
+**Correction history.** The first delivery claimed the id-bearing stale-callback
+contract already held. It did not; the owner run exposed a real leak (§6.2). That is
+recorded rather than rewritten, because the passing test that hid it was itself a lesson.
 
 - Base: `origin/master` = `e23820c61173b4f6a45fe4d11ffd78b3f5efd72f` (the merge of
   PR #55, the V1.5 micro-fix)
@@ -249,8 +259,20 @@ sequence rather than inferred from two independent counters.
 **Counts are source `@Test` annotations, not run results.** Pre-change owner baseline
 on this tree: JVM 640 executed / 0 failures / 0 errors / 0 skipped; instrumented 55/55
 on a Samsung SM-A566B (Android 17). A-11 adds 20 JVM and 1 instrumented test, so the
-expected counts are **660 JVM** / **56 instrumented** — to be confirmed from JUnit XML
-by the owner, not claimed here.
+expected counts were **660 JVM** / **56 instrumented**.
+
+**Owner run at `efb8c6c` — CONFIRMED GREEN.** `:app:testDebugUnitTest --rerun-tasks`
+reported **660 tests, 0 failures, 0 errors, 0 skipped**, summed from
+`app/build/test-results/testDebugUnitTest/*.xml`; `:app:connectedDebugAndroidTest`
+reported **56/56 on an SM-A566B (Android 17)**, 0 skipped, 0 failed; `:app:lintDebug` and
+`:app:assembleRelease` were both BUILD SUCCESSFUL.
+
+That the red test went green after a change to the **production predicate**, with no
+pre-existing test edited, is the proof that it had been measuring a real defect. Counts
+rose 658 → 660 by exactly the added tests; nothing dropped.
+
+The unit suite does not cover the observation in §8 below. Whether overlapping speech
+was affecting recogniser accuracy on the A56 is still an open device question.
 
 ## 8. Owner device-test script (A56 and A51)
 

@@ -60,8 +60,13 @@ not results.
 
 ## PHASE A-11 — barge in when listening begins (NOT a release)
 
-**Verification: PENDING — owner run.** Authored in an environment with no JDK, Android
-SDK or Gradle. Nothing below is a build, lint or test result.
+**Verification: COMPLETE — owner, 2026-12-10, Samsung SM-A566B / Android 17.**
+JVM **660 executed / 0 failures / 0 errors / 0 skipped** (JUnit XML), instrumented
+**56/56**, `lintDebug` BUILD SUCCESSFUL, `assembleRelease` BUILD SUCCESSFUL — all at
+`efb8c6c`. Counts match the predicted 660 / 56 exactly; nothing dropped.
+
+Authored in an environment with no JDK, Android SDK or Gradle. No build, lint or test
+result below is the agent's; the run figures are the owner's.
 
 - **PR:** the PR that carries this section (base `origin/master` =
   `e23820c61173b4f6a45fe4d11ffd78b3f5efd72f`, the merge of PR #55). The head is read
@@ -135,7 +140,24 @@ SDK or Gradle. Nothing below is a build, lint or test result.
 - **+2 JVM tests** pin the correction: one asserts all three stale id-bearing events are
   inert **without relying on the status guard**, one keeps the id-less failure permissive
   (it still warns, and still does not repaint LISTENING). Counts now **660 / 56**.
-  **Re-run pending owner run.**
+- **Owner re-run at `efb8c6c` — GREEN, and it confirms the correction.** The suite that
+  had 1 failure now has none:
+
+  | Command | Result |
+  |---|---|
+  | `:app:testDebugUnitTest --rerun-tasks` | **660 tests, 0 failures, 0 errors, 0 skipped** (summed from `app/build/test-results/testDebugUnitTest/*.xml`) |
+  | `:app:connectedDebugAndroidTest` | **56/56 on SM-A566B (Android 17)**, 0 skipped, 0 failed |
+  | `:app:lintDebug` | BUILD SUCCESSFUL |
+  | `:app:assembleRelease` | BUILD SUCCESSFUL |
+
+  This is the evidence the diagnosis needed: fixing the **production** predicate turned
+  the red test green without touching any pre-existing test, so the test was measuring a
+  real defect rather than a fixture property. The count rose 658 → 660 by exactly the two
+  added tests, with no drop anywhere.
+- **Still not established:** the device script in `docs/PHASE-A11-BARGE-IN.md` §8 (A56
+  recognition quality with and without overlapping speech) has **not** been run. Nothing
+  about recognition accuracy is claimed. The green suite proves the ordering and the
+  stale-callback contract, not that A56 misrecognition improves.
 - **What this does NOT establish:** that removing overlapping speech improves
   recognition on the A56. It removes one plausible cause; the device script asks for
   the same utterances the earlier failure reports used so the answer can be compared.

@@ -318,9 +318,9 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
-Run results are separate from this inventory and are recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). Last owner runs on the V1.5 tree: JVM **640 / 0 failures**, instrumented **55 / 0** on a Samsung SM-A566B, `assembleDebug` and `assembleRelease` successful. `lintDebug --rerun-tasks` reported **4 `[NewApi]` errors** on that tree; they are fixed in V1.5 and the re-run is pending.
+Run results are separate from this inventory and are recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). Latest owner run, at `efb8c6c` on a Samsung SM-A566B (Android 17): JVM **660 executed / 0 failures / 0 errors / 0 skipped**, instrumented **56/56**, `lintDebug` and `assembleRelease` **BUILD SUCCESSFUL**. The **4 `[NewApi]` errors** reported on the earlier V1.5 tree stay fixed — this `lintDebug` run is clean. The previous V1.5 baseline on that tree was JVM 640 and instrumented 55.
 
-The 20 JVM and 1 instrumented tests added by **A-11 have not been run** — that phase is `verification pending — owner run`, and its expected counts are **660 JVM / 56 instrumented**.
+The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: owner run at `efb8c6c` on a Samsung SM-A566B (Android 17) reported **660 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented**, with `lintDebug` and `assembleRelease` successful. A-11 is complete; the A56 recognition-quality device script in [`docs/PHASE-A11-BARGE-IN.md`](docs/PHASE-A11-BARGE-IN.md) §8 is a separate observation and has not been run.
 
 ### Source inventory (660 JVM + 56 instrumented = 716 annotations)
 
