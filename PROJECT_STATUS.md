@@ -62,9 +62,17 @@ not results.
 
 **Verification: COMPLETE — owner, 2026-12-11, Samsung SM-A566B / Android 17.**
 JVM **689 executed / 0 failures / 0 errors / 0 skipped** (JUnit XML), instrumented
-**56/56**, `lintDebug` BUILD SUCCESSFUL (0 errors, 9 known warnings), `assembleRelease`
-BUILD SUCCESSFUL — all at **`decc470`**. Counts match the predicted 689 / 56 exactly;
-nothing dropped, no pre-existing test was edited.
+**56/56**, `lintDebug` BUILD SUCCESSFUL (**0 errors, 53 warnings**, from
+`app/build/reports/lint-results-debug.txt`), `assembleRelease` BUILD SUCCESSFUL — all at
+**`decc470`**. Counts match the predicted 689 / 56 exactly; nothing dropped, no
+pre-existing test was edited.
+
+**The 53 is the pre-existing baseline, not a figure this phase introduced.** It is the same
+count recorded by A-09 and quoted in `docs/PHASE-A08-BOUNDARY.md` §8's scope note, so A-08
+neither added nor removed a single lint warning — which is what "no lint-warning cleanup"
+in that section requires. An earlier draft of this header said **9**; that number predated
+A-05/A-09 and contradicted the file's own §8. Corrected here once the owner confirmed the
+text report.
 
 Authored in an environment with no JDK, Android SDK or Gradle. No build, lint or test
 result below is the agent's; the run figures are the owner's.
@@ -135,10 +143,43 @@ result below is the agent's; the run figures are the owner's.
   the test matrix, and the device script — including why
   `adb shell pm revoke … RECORD_AUDIO` is **not** a valid test (the system kills the
   process, which is correct behaviour and proves nothing).
-- **What this does NOT establish:** that a real vendor service throws the way the JVM
-  tests script it. The tests prove the in-process contract; the device script covers the
-  observable half. Containment is defensive — a well-behaved device never exercises it, so
-  a null device result is still a result.
+- **What this does NOT establish:** that this containment is what the user sees on a
+  denied permission. See the device observation below — it cannot establish that, and the
+  manual check cannot be made to.
+
+### Manual device check — PASSED for the user-visible outcome only
+
+Owner observation, 2026-12-11, Samsung SM-A566B (Android 17), debug build: Settings → Apps
+→ ARIA → Permissions → Microphone → **Deny** → return to ARIA → tap mic → **usable error
+card, no crash** → re-grant → **next command worked**.
+
+**That is a real pass for what it shows:** no crash on a denied permission, a usable
+message, and a recoverable microphone after re-granting.
+
+**It is NOT proof that the containment ran.** Logcat was not inspected, so the
+`BOUNDARY_CONTAINED` line — the only positive signal that the new code path executed — was
+never confirmed. And with the permission already denied, the ViewModel's own `RECORD_AUDIO`
+check almost certainly short-circuits **before** any platform call, so the card the user saw
+is most likely the **pre-existing `RequiresPermission` path**, which has always behaved this
+way and is untouched by A-08. The observation is consistent both with the containment
+working and with it never being reached.
+
+**Why this cannot be closed by hand, and why that is expected, not a gap:** reproducing the
+defect means revoking `RECORD_AUDIO` in the milliseconds **between** the ViewModel's check
+and `recognizerSlot.getOrCreate()`. No human can hit that window, and `adb shell pm revoke`
+does not reproduce it either — revoking a permission typically makes the **system** kill the
+process, which is correct platform behaviour and says nothing about ARIA. A race that exists
+because two operations are not atomic cannot be reproduced by performing them slowly.
+
+**The evidence for the containment branch is the 29 JVM boundary tests** (`
+voice/RecognizerBoundaryTest` ×22, `ui/AssistantViewModelBoundaryFailureTest` ×7), which
+drive the boundary directly with `SecurityException`, `IllegalStateException` and vendor
+`RuntimeException` and assert the freeze-then-emit ordering, exactly one event,
+stale-callback filtering and `CancellationException` pass-through. The device check is
+evidence for the user-visible outcome, which is a different and narrower claim.
+
+**Nothing on this phase is now outstanding**, and this section deliberately does not say
+"containment verified on device".
 
 ### Owner run 1 — two separate things went wrong, and only one was the compiler
 
@@ -200,7 +241,7 @@ the pushed head:
 |---|---|
 | `:app:testDebugUnitTest --rerun-tasks` | **689 executed / 0 failures / 0 errors / 0 skipped** |
 | `:app:connectedDebugAndroidTest` | **56 / 56** on SM-A566B (Android 17) |
-| `:app:lintDebug --rerun-tasks` | BUILD SUCCESSFUL — 0 errors, 9 known warnings |
+| `:app:lintDebug --rerun-tasks` | BUILD SUCCESSFUL — 0 errors, 53 warnings |
 | `:app:assembleRelease` | BUILD SUCCESSFUL |
 
 Both counts match the prediction exactly (689 JVM, 56 instrumented) against the
