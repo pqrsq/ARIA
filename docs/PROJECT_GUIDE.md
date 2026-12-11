@@ -34,6 +34,7 @@ coding agent. Keep it updated at the end of every phase.
 | **A-05** | Result assurance: verified change vs. accepted request vs. hand-off — `Assurance` on `Success`, neutral `REQUESTED`/`HANDED_OFF` statuses, neutral unknown-status decode, `SPEAKING` no longer a green `OK`. See `PHASE-A05-ASSURANCE.md` | ✅ implemented · owner-verified JVM 573/0 on its own branch |
 | **A-09** | App ambiguity: a non-exact name matching 2+ installed apps asks which one instead of launching the shortest label — `AppResolution`, `NeedsChoice`, neutral `CHOOSING_APP`, separate from the call/SMS gate. See `PHASE-A09-APP-CHOICE.md` | ✅ verified 2026-12-11 — JVM 640/0, instrumented 55/0 (SM-A566B), assembleDebug OK, smoke 5/5. *Lint later found 4 `[NewApi]` errors on the merged tree (see V1.5)* |
 | **V1.5** | Version identity `1.5.0` / `versionCode 6`, and the `isClientSilenced()` API-29 guard that clears the four `[NewApi]` lint errors (value reports `unknown` on API 26–28, never `false`). See `PROJECT_STATUS.md` | ⏳ lint re-run + suites pending owner run |
+| **A-11** | Barge-in at listening start: TTS is silenced when the microphone opens, not after the transcript, so the user no longer speaks over the previous reply. Permissions are checked first; pending gate/app-question state survives the tap. See `PHASE-A11-BARGE-IN.md` | ⏳ verification pending — owner run |
 | **R3** | Release build | ⬜ next |
 | 13 | Error handling pass | ⬜ not started |
 | 15 | UI polish (also: move `*Messages` strings into `strings.xml`) | ⬜ not started |

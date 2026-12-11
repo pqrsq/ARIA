@@ -58,6 +58,111 @@ not results.
 - **Source-level test counts** (`grep -c "@Test"`): **640** JVM, **55** instrumented
   (695 total). Run results are the table above, which is a different thing.
 
+## PHASE A-11 — barge in when listening begins (NOT a release)
+
+**Verification: COMPLETE — owner, 2026-12-10, Samsung SM-A566B / Android 17.**
+JVM **660 executed / 0 failures / 0 errors / 0 skipped** (JUnit XML), instrumented
+**56/56**, `lintDebug` BUILD SUCCESSFUL, `assembleRelease` BUILD SUCCESSFUL — all at
+`efb8c6c`. Counts match the predicted 660 / 56 exactly; nothing dropped.
+
+Authored in an environment with no JDK, Android SDK or Gradle. No build, lint or test
+result below is the agent's; the run figures are the owner's.
+
+- **PR:** the PR that carries this section (base `origin/master` =
+  `e23820c61173b4f6a45fe4d11ffd78b3f5efd72f`, the merge of PR #55). The head is read
+  from the PR rather than frozen here.
+- **Scope:** TTS was silenced only inside `runCommand`, i.e. after a final transcript,
+  so the user spoke a whole sentence over ARIA's previous reply. The stop now happens
+  at listening start (`startListening()`), before the recogniser opens. Order is
+  permission → stop → publish LISTENING → start recogniser. No second stop mechanism:
+  the existing `stopCurrentUtterance()` is reused, and it is idempotent, so the voice
+  path stops a playing reply exactly once.
+- **Why the stop is not in `onMicrophoneTapped`:** a tap that hits the permission
+  dialog listens to nothing, and silencing the reply there would be a lie by omission.
+  `startListening()` has two callers and both mean a session will genuinely open.
+- **Gate safety:** `stopCurrentUtterance()` touches the utterance ids only. A pending
+  call/SMS confirmation and a pending A-09 app question keep their object, their id
+  and their armed timeout job, so both stay answerable by voice after the tap — which
+  is the only reason voice consent is reachable at all.
+- **Stale callbacks:** the **id-less** branch was NOT tightened (it is the engine's
+  intentional stop and `onAppBackgrounded()` depends on it). The **id-bearing** rule was
+  corrected — see the correction below. Ordering alone was not sufficient.
+- **Not changed:** parser grammar, handlers, assurance levels, gate/choice semantics,
+  duplicate-suppression window, history persistence, permission flows, typed-input
+  behaviour, dependencies, version metadata (still 6 / 1.5.0), `applicationId`.
+- **Tests (source counts, not run results):** +20 JVM in
+  `ui/AssistantViewModelBargeInTest`, +1 instrumented in `ui/AssistantScreenTest`.
+  Expected run: **660 JVM / 56 instrumented** against the V1.5 baseline of 640 / 55.
+- **Documented in** `docs/PHASE-A11-BARGE-IN.md`, including the ordering, the gate
+  argument, the stale-callback contract, the test matrix and the A56/A51 device script.
+- **Owner run (`3b4d623`):** instrumented **56/56**, `lintDebug` BUILD SUCCESSFUL and
+  `assembleRelease` BUILD SUCCESSFUL — the production change and its instrumented test
+  are fine. `testDebugUnitTest` executed **658 with 4 failures**, all four in
+  `AssistantViewModelBargeInTest`, i.e. in this phase's own new tests.
+- **Three of those four were genuine test defects**, fixed in `68ec27c`:
+  1. `speech.startCount` asserted as `1` after a voice turn that had already opened a
+     microphone — the counter is cumulative, so the assertion had to be `before + 1`;
+  2. the timeout exit's row asserted with the CANCEL wording — the timeout has its own
+     message (`callConfirmationTimedOut`), and a timeout is not a cancellation;
+  3. `FakeActionExecutor.executeConfirmed` falls back to `result`, which was the gate, so
+     the consented dispatch opened a *new* gate — `confirmedResult` was never set (the
+     existing gate tests set it for exactly this reason).
+- **The fourth was NOT a test defect.** It was a **real leak in the production code**, and
+  the test was right to fail. It was first misdiagnosed as a fixture problem ("the engine
+  must already have warned, so compare against the captured value instead of asserting
+  null"). That change of shape was harmless and is still there, but the diagnosis was
+  wrong: the warning the test saw was the leak itself. Owner re-run at `68ec27c`:
+  `testDebugUnitTest` executed **658 with 1 failure** —
+  `an id-bearing failure from the stopped utterance cannot warn on the new card`,
+  `expected:<null> but was:<ARIA could not speak that reply. The text is still above.>`
+- **The leak, from the source:**
+  1. `stopCurrentUtterance()` clears **both** ids on the tap, so `awaitingUtteranceId`
+     is null for the whole barge-in — by design, that is what the phase does;
+  2. `isCurrentUtterance` was `id == null || awaitingUtteranceId == null || id == awaiting`,
+     so with nothing awaited its **middle term admitted the stale id-bearing
+     `SpeakFailed(stoppedId)` as "ours"**;
+  3. `SpeakFailed` writes `ttsMessage` **unconditionally** — deliberately, because a
+     genuine mid-utterance failure must warn even over a settled card. So the stale
+     failure painted "ARIA could not speak that reply" onto the new LISTENING card.
+- **Why the neighbouring `SpeakFinished` test passed all along:** its settle branch is
+  guarded by `status == SPEAKING`, and the tap had already made the card `LISTENING`.
+  **That test passed for a reason unrelated to the property it named**, which is why the
+  predicate defect survived the first delivery. `SpeakFailed` warns on any card, so it
+  was the only handler that could expose it.
+- **Fix:** an id-bearing event must now match a **live awaited id** —
+  `id == null || (awaitingUtteranceId != null && id == awaitingUtteranceId)`. The
+  id-less branch is untouched and remains deliberately permissive (it is the engine's
+  intentional stop, and `onAppBackgrounded()` depends on it). `isCurrentUtteranceStart`
+  was deleted: one rule, one function. `acknowledgeOutLoud()` now records
+  `awaitingUtteranceId` — it previously set only `currentUtteranceId`, so its own events
+  were "ours" only through the term just removed, and leaving that alone would have
+  silently swallowed a genuine acknowledgement failure.
+- **+2 JVM tests** pin the correction: one asserts all three stale id-bearing events are
+  inert **without relying on the status guard**, one keeps the id-less failure permissive
+  (it still warns, and still does not repaint LISTENING). Counts now **660 / 56**.
+- **Owner re-run at `efb8c6c` — GREEN, and it confirms the correction.** The suite that
+  had 1 failure now has none:
+
+  | Command | Result |
+  |---|---|
+  | `:app:testDebugUnitTest --rerun-tasks` | **660 tests, 0 failures, 0 errors, 0 skipped** (summed from `app/build/test-results/testDebugUnitTest/*.xml`) |
+  | `:app:connectedDebugAndroidTest` | **56/56 on SM-A566B (Android 17)**, 0 skipped, 0 failed |
+  | `:app:lintDebug` | BUILD SUCCESSFUL |
+  | `:app:assembleRelease` | BUILD SUCCESSFUL |
+
+  This is the evidence the diagnosis needed: fixing the **production** predicate turned
+  the red test green without touching any pre-existing test, so the test was measuring a
+  real defect rather than a fixture property. The count rose 658 → 660 by exactly the two
+  added tests, with no drop anywhere.
+- **Still not established:** the device script in `docs/PHASE-A11-BARGE-IN.md` §8 (A56
+  recognition quality with and without overlapping speech) has **not** been run. Nothing
+  about recognition accuracy is claimed. The green suite proves the ordering and the
+  stale-callback contract, not that A56 misrecognition improves.
+- **What this does NOT establish:** that removing overlapping speech improves
+  recognition on the A56. It removes one plausible cause; the device script asks for
+  the same utterances the earlier failure reports used so the answer can be compared.
+  A null result is a result.
+
 ## PHASE A-09 — ambiguous installed-app names (NOT a release)
 
 **Verification: COMPLETE — owner, 2026-12-11, Samsung SM-A566B / Android 17.**

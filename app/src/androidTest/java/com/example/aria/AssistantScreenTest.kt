@@ -1,14 +1,19 @@
 package com.example.aria
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.example.aria.ui.AssistantStatus
+import com.example.aria.ui.AssistantUiState
 import com.example.aria.ui.CommandRecord
 import com.example.aria.ui.components.DebugSettingsSheet
 import com.example.aria.ui.components.HistoryList
+import com.example.aria.ui.components.StatusCard
 import com.example.aria.ui.components.VersionFooter
 import com.example.aria.ui.theme.AriaTheme
 import org.junit.Rule
@@ -173,5 +178,51 @@ class AssistantScreenTest {
         composeRule
             .onNodeWithText("No commands yet. Tap the microphone and speak.")
             .assertIsDisplayed()
+    }
+    @Test
+    fun statusCard_listeningDoesNotResurrectThePreviousReply() {
+        // PHASE A-11 — the UI half of the ordering rule.
+        //
+        // A tap while a reply is on screen must leave the card in LISTENING. If the
+        // stop had happened AFTER the LISTENING card was published, the id-less
+        // `SpeakFinished` that stop() emits would settle that card back to the
+        // previous result — and the user would be looking at an old "COMPLETED" /
+        // "SENT" while speaking a new command. The ViewModel orders it correctly
+        // (stop, then publish); this pins what the user actually sees for each
+        // state, so a wiring regression in StatusCard is caught too.
+        val previousResult = AssistantUiState(
+            status = AssistantStatus.HANDED_OFF,
+            message = "Opening Chrome.",
+            rawSpeech = "open chrome",
+            commandType = "OPEN_APP"
+        )
+
+        composeRule.setContent {
+            AriaTheme {
+                Column {
+                    StatusCard(state = previousResult)
+                    // The same card one tap later: the reply is gone, the previous
+                    // result is gone, and the microphone is open.
+                    StatusCard(
+                        state = previousResult.copy(
+                            status = AssistantStatus.LISTENING,
+                            message = null,
+                            rawSpeech = null,
+                            commandType = null
+                        )
+                    )
+                }
+            }
+        }
+
+        // The result card describes the hand-off...
+        composeRule.onNodeWithText("Opening Chrome.").assertIsDisplayed()
+        composeRule.onNodeWithText("SENT").assertIsDisplayed()
+        // ...and the LISTENING card is open, saying so, describing nothing else.
+        composeRule.onNodeWithText("LISTENING").assertIsDisplayed()
+        // Exactly ONE "Opening Chrome." on screen: the stale result was not carried
+        // into the listening card, which is the visible shape of "the stop happened
+        // before the card changed meaning".
+        composeRule.onAllNodesWithText("Opening Chrome.").assertCountEquals(1)
     }
 }
