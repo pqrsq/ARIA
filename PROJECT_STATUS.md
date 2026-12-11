@@ -63,9 +63,15 @@ not results.
 **Verification: PENDING — owner run.** Authored in an environment with no JDK, Android
 SDK or Gradle. Nothing below is a build, lint or test result.
 
-- **PR:** the PR carrying this section. Base `origin/master` =
-  `4643da1088201acf428fec3724b65fc1fc4bca5a` (the merge of PR #56 / A-11). The head is
-  read from the PR rather than frozen here.
+- **PR:** #57 — <https://github.com/pqrsq/ARIA/pull/57>. Base `origin/master` =
+  `1b9288ca9dce1937517bd296e30db9cc2e7a592b`. The head is read from the PR rather than
+  frozen here.
+  - **Base history.** The branch was first cut from `4643da1` (the merge of PR #56 /
+    A-11). `origin/master` then advanced by one commit, `1b9288c` ("Update README.md",
+    which edits the V1.5 row of the milestone table). The branch has been **rebased onto
+    `1b9288c`**, so the base below is current and no longer stale. The upstream README
+    change and this phase's README counts touch the same file but different hunks; the
+    rebase merged them cleanly and both edits are present.
 - **Scope:** the ViewModel checks `RECORD_AUDIO` and then the manager opens the
   recognizer. Those steps are not atomic, and the platform calls can throw. Before this
   phase, `recognizerSlot.getOrCreate()` ran **outside every try** in `startListening()`,
@@ -105,15 +111,15 @@ SDK or Gradle. Nothing below is a build, lint or test result.
   microphone and try again."* It arrives as an ordinary `SpeechEvent.Failure` through the
   existing stream, so there is **no parallel error channel**.
 - **Policies preserved unchanged:** bounded consecutive-failure recovery (contained
-  failures feed the **same** counter via `markDeliverableAndCountFailure`, so A-08 creates
-  no invisible second recovery path); **no** automatic provider retry after a recognition
+  failures feed the **same** counter, through `freezeForTerminalFailureReport`, so A-08
+  creates no invisible second recovery path); **no** automatic provider retry after a recognition
   error (the documented residual limitation, deliberately not "fixed"); creation-time-only
   fallback; A-11 ordering; gate/app-choice semantics; the `debuggable`-only `ARIA_STT`
   gate, which now also carries a `BOUNDARY_CONTAINED` line so containment is not silence.
 - **Not changed:** parser, handlers, assurance, TTS, duplicate-suppression window, history
   persistence, permission flows, typed input, dependencies, version metadata (still 6 /
   1.5.0), `applicationId`.
-- **Tests (source counts, not run results):** +29 JVM — 20 in
+- **Tests (source counts, not run results):** +29 JVM — 22 in
   `voice/RecognizerBoundaryTest`, 7 in `ui/AssistantViewModelBoundaryFailureTest` — and no
   instrumented tests. No pre-existing test was modified. Expected run: **689 JVM / 56
   instrumented** against the owner-verified A-11 baseline of 660 / 56. **Re-run pending
@@ -127,6 +133,32 @@ SDK or Gradle. Nothing below is a build, lint or test result.
   tests script it. The tests prove the in-process contract; the device script covers the
   observable half. Containment is defensive — a well-behaved device never exercises it, so
   a null device result is still a result.
+
+### Owner run 1 — the first attempt did not compile (recorded, not hidden)
+
+The first head of this branch (`e00bf5c`) **failed to compile**. All four owner commands
+— `testDebugUnitTest --rerun-tasks`, `connectedDebugAndroidTest`, `lintDebug
+--rerun-tasks` and `assembleRelease` — died at `:app:compileDebugKotlin` /
+`:app:compileReleaseKotlin`, so **no test ran and no executed count exists for that
+head**. The failures were mine, both from earlier string-replace edits, and both are
+fixed in `222fefb`:
+
+| Compiler error | Real cause | Fix |
+|---|---|---|
+| `Illegal usage of inline parameter 'freezeSession: (Long) -> Unit'` (and `'emitFailure'`) at `RecognizerBoundary.kt:167` | `containRecognizerBoundary` was `inline` but passed function-typed parameters **as values** into a non-inline function. | Dropped `inline` (and the now-pointless `@PublishedApi`). The suggested `noinline` would have left `inline` doing nothing. |
+| `Conflicting overloads` for `createRecognizer`, `buildRecognizerIntent`, `platformListener`, `emitForSession` | The class body held **two byte-identical copies** of the whole private block (574–751 and 753–930). | Verified with `diff` that the copies were identical, deleted one, then asserted each member occurs exactly once. |
+| `Overload resolution ambiguity` (13 sites), `Cannot infer type` (5), `Unresolved reference` on `destroy` / `setRecognitionListener` / `startListening` / `stopListening` / `cancel` | **Not separate defects** — every one is a cascade from the duplicated block above. | Resolved by removing the duplicate; no call site changed. |
+
+Two test-side type errors the compiler had not reached yet were also fixed:
+`Recorder.contain` in `RecognizerBoundaryTest` was declared `: SpeechError?` but
+returned the containment's `Unit?` (it now derives the emitted error from the recorder,
+which is the stronger assertion), and two `block = { throw … }` sites could not infer
+`T` for `<T : Any>` and now pass `<Boolean>` explicitly rather than casting to `Nothing`.
+
+**The lesson worth keeping:** brace/paren balance and import checks were all clean on
+`e00bf5c` and still it did not compile. Textual balance cannot detect a duplicated
+definition. The check that does is counting each declared member by name and asserting
+a count of 1 — see `docs/PHASE-A08-BOUNDARY.md` §11.
 
 ## PHASE A-11 — barge in when listening begins (NOT a release)
 

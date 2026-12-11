@@ -291,3 +291,42 @@ check and the platform call) is covered by the JVM boundary tests, which is why 
 Report what you observe either way. A null result — no crash occurs because the device
 never throws — is still a result; the containment is defensive and a device that behaves
 will never exercise it.
+
+## 10. What the first submission got wrong (kept in the record)
+
+The first head of this branch did not compile, and the reason is worth writing down
+because the checks that were run on it all passed.
+
+Two edits broke it, both mine:
+
+1. `containRecognizerBoundary` was marked `inline` while passing its function-typed
+   parameters `freezeSession` and `emitFailure` **as values** into
+   `onContainedBoundaryFailure`, which is not inline. Kotlin forbids that. The fix is to
+   drop `inline`; adding `noinline` as the compiler suggested would have left the keyword
+   achieving nothing. Nothing is lost — the function runs at most once per microphone tap.
+
+2. `SpeechRecognizerManager` carried **two byte-identical copies** of its entire private
+   helper block. Every "conflicting overloads", "overload resolution ambiguity", "cannot
+   infer type" and "unresolved reference" error in the log was a cascade from that one
+   duplication — not eighteen separate defects. Deleting the second copy resolved all of
+   them and changed no call site.
+
+## 11. The check that would have caught #2
+
+Brace and parenthesis balance was **zero** on the broken file, and the imports were clean.
+Textual balance cannot see a duplicated definition — the file was perfectly balanced and
+still invalid. The cheap check that does catch it counts each declared member:
+
+```bash
+grep -c "private fun createRecognizer" SpeechRecognizerManager.kt   # must be 1
+```
+
+Do this for every member named in a "conflicting overloads" error, and prefer a scan that
+asserts *every* `private`/`internal` `fun`/`val`/`var` in a touched file occurs once.
+Note that an interface declaration plus its `override` is a legitimate pair (this codebase
+does it for every port), so the count-1 rule applies to the implementing class body, not
+naively to the whole file.
+
+Corollary for this workflow: a multi-replace script that asserts midway can abort *after*
+earlier writes have landed, which is exactly how a block ends up duplicated. If such a
+script fails, re-read the file rather than assuming it is unchanged.
