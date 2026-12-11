@@ -312,9 +312,9 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 | Source set | `@Test` annotations | Main coverage |
 |---|---:|---|
-| `app/src/test` (JVM) | **710** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, and deterministic concurrency/regression cases. |
+| `app/src/test` (JVM) | **730** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, and deterministic concurrency/regression cases. |
 | `app/src/androidTest` (instrumented) | **56** | Compose screens/debug input/status cards, the A-09 choice card, the A-11 listening-card case, history and notes file adapters, and Android launcher behavior. |
-| **Total source annotations** | **766** | Source inventory only; not a test-run result. |
+| **Total source annotations** | **786** | Source inventory only; not a test-run result. |
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
@@ -322,9 +322,9 @@ Run results are separate from this inventory and are recorded in [`PROJECT_STATU
 
 The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: owner run at `efb8c6c` on a Samsung SM-A566B (Android 17) reported **660 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented**, with `lintDebug` and `assembleRelease` successful. A-11 is complete; the A56 recognition-quality device script in [`docs/PHASE-A11-BARGE-IN.md`](docs/PHASE-A11-BARGE-IN.md) §8 is a separate observation and has not been run.
 
-**A-08** adds **29 JVM** tests and no instrumented ones, and **has been run and passes**: owner run at `decc470` on a Samsung SM-A566B (Android 17) reported **689 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented** — both exactly the predicted counts, so nothing dropped and no existing test was edited. Lint is clean and the release build assembles. **A-06** adds **19 JVM** tests and no instrumented ones (expect **710 JVM / 56 instrumented**). It is `verification pending — owner run`; the decision and device script are in [`docs/PHASE-A06-BRIGHTNESS.md`](docs/PHASE-A06-BRIGHTNESS.md). A-08 is complete; the containment contract is in [`docs/PHASE-A08-BOUNDARY.md`](docs/PHASE-A08-BOUNDARY.md). A manual permission-deny check passed on the same device (deny mic → tap → usable error card, no crash → re-grant → next command worked), but that exercises the ViewModel's existing permission guard, **not** this containment — Logcat was not checked and the platform call is almost certainly never reached. Note also that `adb shell pm revoke … RECORD_AUDIO` is **not** a valid test for it — the system kills the process, which is correct behaviour and proves nothing about the in-process race that the 29 JVM boundary tests cover.
+**A-08** adds **29 JVM** tests and no instrumented ones, and **has been run and passes**: owner run at `decc470` on a Samsung SM-A566B (Android 17) reported **689 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented** — both exactly the predicted counts, so nothing dropped and no existing test was edited. Lint is clean and the release build assembles. **A-06** adds **21 JVM** tests and no instrumented ones (expect **710 JVM / 56 instrumented**). It is `verification pending — owner run`; the decision and device script are in [`docs/PHASE-A06-BRIGHTNESS.md`](docs/PHASE-A06-BRIGHTNESS.md). A-08 is complete; the containment contract is in [`docs/PHASE-A08-BOUNDARY.md`](docs/PHASE-A08-BOUNDARY.md). A manual permission-deny check passed on the same device (deny mic → tap → usable error card, no crash → re-grant → next command worked), but that exercises the ViewModel's existing permission guard, **not** this containment — Logcat was not checked and the platform call is almost certainly never reached. Note also that `adb shell pm revoke … RECORD_AUDIO` is **not** a valid test for it — the system kills the process, which is correct behaviour and proves nothing about the in-process race that the 29 JVM boundary tests cover.
 
-### Source inventory (710 JVM + 56 instrumented = 766 annotations)
+### Source inventory (730 JVM + 56 instrumented = 786 annotations)
 
 | Source file under `app/src/test/java/com/example/aria/` (or `app/src/androidTest/...` for instrumented) | `@Test` |
 |---|---:|
@@ -367,6 +367,8 @@ The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: ow
 | `ui/AssistantViewModelTest.kt` | 35 |
 | `ui/AssistantViewModelTextInputTest.kt` | 15 |
 | `ui/components/StatusCardStyleTest.kt` | 7 |
+| `ui/PermissionSettingsIntentTest.kt` | 8 |
+| `ui/PermissionSettingsLaunchTest.kt` | 12 |
 | `voice/RecognizerBoundaryTest.kt` | 22 |
 | `voice/ReusableRecognizerSlotTest.kt` | 1 |
 | `voice/SessionSpeechEventStreamTest.kt` | 1 |

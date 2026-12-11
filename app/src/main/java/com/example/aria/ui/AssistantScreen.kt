@@ -1,7 +1,6 @@
 package com.example.aria.ui
 
 import android.content.Context
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -49,7 +48,6 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.aria.BuildConfig
 import com.example.aria.R
-import com.example.aria.actions.SettingsActions
 import com.example.aria.ui.components.DebugSettingsSheet
 import com.example.aria.ui.components.DebugTextInputIfDebug
 import com.example.aria.ui.components.HistoryList
@@ -124,29 +122,21 @@ fun AssistantScreen(
         onAppChoiceCancelled = viewModel::onAppChoiceCancelled,
         onOpenAppSettings = { context.startActivity(appDetailsIntent(context)) },
         onOpenPermissionSettings = {
-            // Explicit user tap, never automatic (Phase 6.5, D2). Some devices
-            // have no matching settings screen; that must be a no-op rather than
-            // a crash, and the hint stays so the user is not stranded.
+            // Explicit user tap, never automatic (Phase 6.5, D2).
+            //
+            // WIRED THROUGH PermissionSettingsLauncher, which tries the documented intent
+            // form first and then a package-scoped and a generic fallback, and logs every
+            // attempt behind the debug gate.
+            //
+            // WHY IT NO LONGER SWALLOWS SILENTLY: the old code built the intent inline,
+            // offered only the `package:`-scoped form, and caught
+            // ActivityNotFoundException with a bare comment. On a device that does not
+            // resolve that form, tapping the button did nothing at all, with no log line
+            // and no test that could notice — reported from a Samsung SM-A566B on
+            // Android 17. See docs/FINDING-WRITE-SETTINGS-ACTION.md.
             val action = state.pendingSettingsAction
             if (action != null) {
-                try {
-                    val permissionIntent = when (action) {
-                        SettingsActions.MANAGE_WRITE_SETTINGS ->
-                            // Android presents this special grant for the named package.
-                            Intent(action, Uri.parse("package:${context.packageName}"))
-                        SettingsActions.APPLICATION_DETAILS_SETTINGS ->
-                            // Runtime permissions are granted manually from this app page.
-                            appDetailsIntent(context)
-                        else -> Intent(action)
-                    }
-                    context.startActivity(
-                        permissionIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                } catch (ignored: ActivityNotFoundException) {
-                    // Nothing to open on this device. Keep the card as it is.
-                } catch (ignored: SecurityException) {
-                    // A vendor may block the screen; the missing-grant hint remains.
-                }
+                PermissionSettingsLauncher(context).launch(action, context.packageName)
             }
         },
         onDebugModeChanged = viewModel::onDebugModeChanged,
