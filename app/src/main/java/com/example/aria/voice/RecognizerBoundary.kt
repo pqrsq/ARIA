@@ -134,7 +134,7 @@ internal fun boundaryFailureFor(
  * contained exception rather than being re-implemented per call site.
  *
  * @param shouldReport consulted on a contained failure, BEFORE anything is
- *   invalidated or emitted. It preserves the pre-A-08 guard on the start path:
+ *   frozen or emitted. It preserves the pre-A-08 guard on the start path:
  *   if the session is no longer current by the time the platform throws, the user
  *   has already cancelled or a newer session has begun, and reporting this
  *   failure would resurrect a session that was deliberately abandoned. Defaults
@@ -150,7 +150,7 @@ internal fun boundaryFailureFor(
 internal inline fun <T : Any> containRecognizerBoundary(
     call: RecognizerBoundaryCall,
     sessionId: Long,
-    invalidateSession: (Long) -> Unit,
+    freezeSession: (Long) -> Unit,
     emitFailure: (Long, SpeechError) -> Unit,
     logContained: (RecognizerBoundaryCall, Throwable) -> Unit = { _, _ -> },
     shouldReport: () -> Boolean = { true },
@@ -164,35 +164,39 @@ internal inline fun <T : Any> containRecognizerBoundary(
     } catch (contained: RuntimeException) {
         logContained(call, contained)
         if (shouldReport()) {
-            onContainedBoundaryFailure(call, sessionId, contained, invalidateSession, emitFailure)
+            onContainedBoundaryFailure(call, sessionId, contained, freezeSession, emitFailure)
         }
         null
     }
 }
 
 /**
- * The failure half of [containRecognizerBoundary], extracted so the "invalidate
- * first, then emit" ordering is stated once and remains readable.
+ * The failure half of [containRecognizerBoundary], extracted so the
+ * freeze-then-emit ordering is stated once and remains readable.
  *
- * ORDER IS LOAD-BEARING: the session is invalidated BEFORE the event is emitted.
- * [SpeechSessionLifecycle.invalidateCurrent] drops the active and deliverable
- * ids, and the event is then re-admitted through the deliverable slot (see
- * [SessionSpeechEventStream.dispatchDeliverable]) precisely so that the ONE
- * explanation still gets out while every callback the failed recogniser posts
- * afterwards is filtered. Reversing the two would leave a window in which a late
- * `onError` from the broken handle is still current and could produce a SECOND
- * error row.
+ * ORDER IS LOAD-BEARING: the session is frozen BEFORE the event is emitted.
+ * [SpeechSessionLifecycle.freezeForTerminalFailureReport] drops the session's
+ * "current" status (so a late callback from the broken handle is rejected) while
+ * opening its deliverable slot for exactly one terminal report. Emitting first
+ * would leave a window in which that late `onError` is still current and could
+ * produce a SECOND error row.
+ *
+ * WHY FREEZE RATHER THAN `invalidateCurrent()` + "make deliverable": those are the
+ * same ids cancellation clears, so the pair could not distinguish a session the
+ * boundary just failed from one the user cancelled earlier — and a late report
+ * could then resurrect an abandoned session. Freezing requires the session to
+ * still be live, which is the pre-A-08 `isCurrent` guard expressed atomically.
  */
 @PublishedApi
 internal fun onContainedBoundaryFailure(
     call: RecognizerBoundaryCall,
     sessionId: Long,
     throwable: RuntimeException,
-    invalidateSession: (Long) -> Unit,
+    freezeSession: (Long) -> Unit,
     emitFailure: (Long, SpeechError) -> Unit
 ): SpeechError {
     val error = boundaryFailureFor(call, throwable)
-    invalidateSession(sessionId)
+    freezeSession(sessionId)
     emitFailure(sessionId, error)
     return error
 }

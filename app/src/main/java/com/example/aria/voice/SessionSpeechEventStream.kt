@@ -48,16 +48,21 @@ internal class SessionSpeechEventStream(
      * so the one event that explains the failure would be dropped and the user
      * would get a silently dead microphone.
      *
-     * WHY THIS IS STILL SAFE: it marks the session deliverable without making it
+     * WHY THIS IS STILL SAFE: the lifecycle freezes the session WITHOUT making it
      * current, so `isCurrent` stays false and every platform callback from the
      * failed handle is still rejected by [SpeechSessionLifecycle.dispatch]. Only
-     * the terminal `Failure` takes this path, and the manager emits it exactly
-     * once per failed start. The lifecycle's non-cancel error counter is bumped
-     * explicitly, so A-08 failures count towards the existing bounded-recovery
-     * policy exactly as a platform-reported failure does.
+     * the terminal `Failure` takes this path, the freeze requires the session to
+     * still be live (so a user-cancelled session stays silent), and the deliverable
+     * slot is consumed as it is taken — so the manager cannot emit it twice. The
+     * non-cancel error counter is bumped by the freeze, so A-08 failures count
+     * towards the existing bounded-recovery policy exactly as a platform failure
+     * does.
+     *
+     * @return false when the session was already cancelled (silent by design) or
+     *   its one report has already been taken.
      */
     fun dispatchDeliverable(sessionId: Long, event: SpeechEvent): Boolean {
-        if (!lifecycle.markDeliverableAndCountFailure(sessionId)) return false
+        if (!lifecycle.consumeDeliverable(sessionId)) return false
         mutableEvents.tryEmit(QueuedEvent(sessionId, event))
         return true
     }

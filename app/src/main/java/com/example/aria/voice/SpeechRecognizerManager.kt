@@ -459,7 +459,7 @@ class AndroidSpeechRecognizerManager(
                     call = recoveryCall,
                     sessionId = session.id,
                     throwable = failure,
-                    invalidateSession = { sessionLifecycle.invalidateCurrent() },
+                    freezeSession = { sessionLifecycle.freezeForTerminalFailureReport(it) },
                     emitFailure = { id, error -> emitBoundaryFailure(id, error) }
                 )
                 return@runOnMain
@@ -476,7 +476,7 @@ class AndroidSpeechRecognizerManager(
             val recognizer = containRecognizerBoundary(
                 call = RecognizerBoundaryCall.Create(detail = "session=${session.id}"),
                 sessionId = session.id,
-                invalidateSession = { sessionLifecycle.invalidateCurrent() },
+                freezeSession = { sessionLifecycle.freezeForTerminalFailureReport(it) },
                 emitFailure = { id, error -> emitBoundaryFailure(id, error) },
                 logContained = ::logContainedBoundaryFailure
             ) {
@@ -508,7 +508,7 @@ class AndroidSpeechRecognizerManager(
             val started = containRecognizerBoundary(
                 call = RecognizerBoundaryCall.Start(detail = "session=${session.id}"),
                 sessionId = session.id,
-                invalidateSession = { sessionLifecycle.invalidateCurrent() },
+                freezeSession = { sessionLifecycle.freezeForTerminalFailureReport(it) },
                 emitFailure = { id, error -> emitBoundaryFailure(id, error) },
                 logContained = ::logContainedBoundaryFailure,
                 // Pre-A-08 parity: the old catch refused to report once the session

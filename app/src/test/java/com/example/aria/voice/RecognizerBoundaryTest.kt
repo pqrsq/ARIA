@@ -30,8 +30,8 @@ class RecognizerBoundaryTest {
         val log = mutableListOf<String>()
         val failures = mutableListOf<Pair<Long, SpeechError>>()
 
-        fun invalidate(sessionId: Long) {
-            log += "invalidate:$sessionId"
+        fun freeze(sessionId: Long) {
+            log += "freeze:$sessionId"
         }
 
         fun emit(sessionId: Long, error: SpeechError) {
@@ -52,7 +52,7 @@ class RecognizerBoundaryTest {
     ): SpeechError? = containRecognizerBoundary(
         call = call,
         sessionId = sessionId,
-        invalidateSession = ::invalidate,
+        freezeSession = ::freeze,
         emitFailure = ::emit,
         logContained = { _, _ -> logs(sessionId) },
         block = { block() }
@@ -80,8 +80,8 @@ class RecognizerBoundaryTest {
         assertEquals("exactly one typed event", 1, recorder.failures.size)
         assertEquals(sessionId to SpeechError.PERMISSION_DENIED, recorder.failures.single())
         assertEquals(
-            "invalidate FIRST, then emit — otherwise a late callback could add a second row",
-            listOf("log:$sessionId", "invalidate:$sessionId", "emit:$sessionId:PERMISSION_DENIED"),
+            "freeze FIRST, then emit — otherwise a late callback could add a second row",
+            listOf("log:$sessionId", "freeze:$sessionId", "emit:$sessionId:PERMISSION_DENIED"),
             recorder.log
         )
     }
@@ -168,7 +168,7 @@ class RecognizerBoundaryTest {
 
             assertTrue("$call must rethrow cancellation", propagated is CancellationException)
             assertTrue("no error event for cancellation: ${recorder.failures}", recorder.failures.isEmpty())
-            assertTrue("and no session invalidation: ${recorder.log}", recorder.log.isEmpty())
+            assertTrue("and no session freeze: ${recorder.log}", recorder.log.isEmpty())
         }
     }
 
@@ -208,7 +208,7 @@ class RecognizerBoundaryTest {
         val contained = containRecognizerBoundary(
             call = start,
             sessionId = sessionId,
-            invalidateSession = recorder::invalidate,
+            freezeSession = recorder::freeze,
             emitFailure = recorder::emit,
             shouldReport = { current },
             block = { throw SecurityException("too late") }
@@ -226,7 +226,7 @@ class RecognizerBoundaryTest {
         val contained = containRecognizerBoundary(
             call = start,
             sessionId = sessionId,
-            invalidateSession = recorder::invalidate,
+            freezeSession = recorder::freeze,
             emitFailure = recorder::emit,
             shouldReport = { true },
             block = { throw SecurityException("right now") }
@@ -245,7 +245,7 @@ class RecognizerBoundaryTest {
         val contained = containRecognizerBoundary(
             call = start,
             sessionId = sessionId,
-            invalidateSession = recorder::invalidate,
+            freezeSession = recorder::freeze,
             emitFailure = recorder::emit,
             block = { true }
         )
@@ -315,8 +315,10 @@ class RecognizerBoundaryTest {
         val lifecycle = SpeechSessionLifecycle()
         val stream = SessionSpeechEventStream(lifecycle, extraBufferCapacity = 8)
         val session = lifecycle.startSession()
-        lifecycle.invalidateCurrent()
-        assertFalse("invalidated, so not current", lifecycle.isCurrent(session.id))
+        // The production ordering: the manager FREEZES the session (not a bare
+        // invalidate), which is what opens the one deliverable report.
+        assertTrue(lifecycle.freezeForTerminalFailureReport(session.id))
+        assertFalse("frozen, so not current", lifecycle.isCurrent(session.id))
 
         // A late platform callback from the broken handle must be dropped.
         assertFalse(
@@ -346,7 +348,7 @@ class RecognizerBoundaryTest {
 
         repeat(SpeechSessionLifecycle.RECOVERY_FAILURE_THRESHOLD) {
             val session = lifecycle.startSession()
-            lifecycle.invalidateCurrent()
+            lifecycle.freezeForTerminalFailureReport(session.id)
             stream.dispatchDeliverable(
                 session.id,
                 SpeechEvent.Failure(SpeechError.RECOGNIZER_START_FAILED)
@@ -378,7 +380,7 @@ class RecognizerBoundaryTest {
         val stream = SessionSpeechEventStream(lifecycle, extraBufferCapacity = 8)
 
         val session = lifecycle.startSession()
-        lifecycle.invalidateCurrent()
+        lifecycle.freezeForTerminalFailureReport(session.id)
 
         assertTrue(stream.dispatchDeliverable(session.id, SpeechEvent.Failure(SpeechError.RECOGNIZER_START_FAILED)))
         assertFalse(
@@ -410,8 +412,7 @@ class RecognizerBoundaryTest {
 
         repeat(SpeechSessionLifecycle.RECOVERY_FAILURE_THRESHOLD) {
             val session = lifecycle.startSession()
-            lifecycle.invalidateCurrent()
-            lifecycle.markDeliverableAndCountFailure(session.id)
+            lifecycle.freezeForTerminalFailureReport(session.id)
         }
 
         val recovered = lifecycle.startSession()
@@ -434,8 +435,7 @@ class RecognizerBoundaryTest {
         )
         repeat(SpeechSessionLifecycle.RECOVERY_FAILURE_THRESHOLD) {
             val session = lifecycle.startSession()
-            lifecycle.invalidateCurrent()
-            lifecycle.markDeliverableAndCountFailure(session.id)
+            lifecycle.freezeForTerminalFailureReport(session.id)
         }
 
         var propagated: Throwable? = null
@@ -445,6 +445,61 @@ class RecognizerBoundaryTest {
             propagated = cancellation
         }
         assertTrue(propagated is CancellationException)
+    }
+
+    @Test
+    fun `a report for a session the user CANCELLED stays silent`() {
+        // A defect found while auditing this very change, now pinned. The first
+        // version of this feature invalidated the session and then re-opened its
+        // deliverable slot. Those two steps inspect the ids that CANCELLATION also
+        // clears, so they could not tell "the boundary just failed this live
+        // session" from "the user cancelled this session earlier" — and a late
+        // report resurrected a session the user had deliberately abandoned.
+        // Freezing requires the session to still be live, which is the pre-A-08
+        // isCurrent guard, expressed atomically.
+        val lifecycle = SpeechSessionLifecycle()
+        val stream = SessionSpeechEventStream(lifecycle, extraBufferCapacity = 8)
+
+        val session = lifecycle.startSession()
+        assertTrue(lifecycle.cancel(session.id))
+
+        assertFalse(
+            "a cancelled session must not be frozen for a report",
+            lifecycle.freezeForTerminalFailureReport(session.id)
+        )
+        assertFalse(
+            "and nothing may be delivered for it",
+            stream.dispatchDeliverable(session.id, SpeechEvent.Failure(SpeechError.UNKNOWN))
+        )
+        assertEquals("a cancelled session is not a failure", 0, lifecycle.consecutiveNonCancelErrors)
+    }
+
+    @Test
+    fun `reporting a boundary failure does not block the NEXT session's report`() {
+        // The second defect found while auditing this change. The original check
+        // demanded `activeSessionId == null || activeSessionId == sessionId`, so a
+        // previous failure's leftover deliverable id could refuse the next live
+        // session's report — the second consecutive failure would have been silent,
+        // which is exactly when the user most needs to be told.
+        val lifecycle = SpeechSessionLifecycle()
+        val stream = SessionSpeechEventStream(lifecycle, extraBufferCapacity = 8)
+
+        repeat(2) { attempt ->
+            val session = lifecycle.startSession()
+            assertTrue(
+                "attempt ${attempt + 1} must be reportable",
+                lifecycle.freezeForTerminalFailureReport(session.id)
+            )
+            assertTrue(
+                "attempt ${attempt + 1} must deliver",
+                stream.dispatchDeliverable(
+                    session.id,
+                    SpeechEvent.Failure(SpeechError.RECOGNIZER_START_FAILED)
+                )
+            )
+        }
+
+        assertEquals("both counted", 2, lifecycle.consecutiveNonCancelErrors)
     }
 
     @Test

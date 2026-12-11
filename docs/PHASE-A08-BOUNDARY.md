@@ -94,24 +94,46 @@ the project already uses for `chooseRecognizer` and `SpeechSessionLifecycle`.
 | any | `CancellationException` | *none — rethrown* | See §4.2. |
 | any | `Error` / `Throwable` | *none — propagated* | See §4.2. |
 
-### 4.1 Ordering: invalidate first, then report
+### 4.1 Ordering: freeze first, then report
 
-On a contained failure the session is invalidated **before** the event is emitted, and
-the event is then re-admitted through a deliverable slot:
+On a contained failure the session is **frozen** before the event is emitted. Freezing is
+one atomic lifecycle step: it clears the session's *current* status (so late callbacks
+from the broken handle are rejected) while opening its deliverable slot for exactly one
+report.
 
 ```
 platform call throws
-  → invalidateCurrent()            (active + deliverable ids cleared: late callbacks dead)
-  → dispatchDeliverable(session)   (marks THIS session deliverable, not current)
-  → one SpeechEvent.Failure        (goes through the existing session stream)
+  → freezeForTerminalFailureReport(session)   (current cleared, deliverable opened, counted)
+  → one SpeechEvent.Failure                   (through the existing session stream)
+  → consumeDeliverable(session)               (slot cleared as it is read: exactly once)
 ```
 
 If reversed, a half-created recognizer's late `onError` would still be current and could
 produce a **second** error row. `isCurrent` stays `false` throughout, so platform
-callbacks are still rejected — only the manager's own terminal report takes the
-deliverable path, and `dispatchDeliverable` refuses a second report for the same session.
+callbacks are still rejected; only the manager's own terminal report takes the deliverable
+path, and the slot is consumed as it is read so it cannot be taken twice.
 
 This is the same consume-before-publish discipline the V1.4 gate uses.
+
+**Why "freeze" and not "invalidate, then make deliverable".** The first version of this
+change did exactly that, and auditing it against a state model found two defects:
+
+1. **A cancelled session could be resurrected.** `invalidateCurrent()` clears the same ids
+   that `cancel()` clears, so the two-step version could not tell *"the boundary just
+   failed this live session"* from *"the user cancelled this session earlier"* — and a late
+   report would produce an error card for a session the user had deliberately abandoned.
+   Fix: freeze requires `activeSessionId == sessionId`, so only a **live** session can be
+   frozen. That is the pre-A-08 `isCurrent` guard, expressed atomically.
+2. **The second consecutive failure could be silent.** The first version's guard was
+   `activeSessionId == null || activeSessionId == sessionId`, so a previous failure's
+   leftover deliverable id could refuse the next live session's report. Consecutive
+   boundary failures — exactly when the user most needs telling — would have reported only
+   the first.
+
+Both are pinned by tests (`a report for a session the user CANCELLED stays silent`,
+`reporting a boundary failure does not block the NEXT session's report`). They were found
+by simulating the lifecycle against the intended contract, not by a failing run — this
+environment cannot run the suite.
 
 ### 4.2 What must NOT be contained
 
@@ -175,8 +197,8 @@ a member to the taxonomy, not a second way of reporting things.
 
 ## 7. Test matrix
 
-JVM. New files: `voice/RecognizerBoundaryTest.kt` (**20 tests**) and
-`ui/AssistantViewModelBoundaryFailureTest.kt` (**7 tests**) — **27 new**, no existing
+JVM. New files: `voice/RecognizerBoundaryTest.kt` (**22 tests**) and
+`ui/AssistantViewModelBoundaryFailureTest.kt` (**7 tests**) — **29 new**, no existing
 test modified.
 
 | Requirement | Test |
@@ -193,6 +215,8 @@ test modified.
 | 4 — `IllegalStateException` regression pin | `an IllegalStateException while starting keeps the pre-existing busy mapping` |
 | 5 — stale callback filtered | `an invalidated session can still report its one failure while its callbacks stay rejected` |
 | 5 — superseded session silent | `a contained failure for a superseded session is silent but still not propagated` |
+| 5 — cancelled session silent | `a report for a session the user CANCELLED stays silent` |
+| 5 — consecutive reports not blocked | `reporting a boundary failure does not block the NEXT session's report` |
 | 5 — still-current reported | `a contained failure for a still-current session is reported` |
 | 6 — cancellation rethrown | `CancellationException is rethrown, never converted into an error event` (+ the recovery-callback variant) |
 | 6 — `Error` not contained | `Error is not contained, because a broken process must not look recoverable` |
@@ -205,8 +229,8 @@ test modified.
 | listening state cleared | `the listening state is cleared, so the card is not left pretending to listen` |
 
 **Counts are source `@Test` annotations, not run results.** Last owner-verified baseline
-(PR #56): JVM **660 executed / 0 failures**, instrumented **56/56**. A-08 adds 27 JVM
-tests and no instrumented ones, so the expected counts are **687 JVM / 56 instrumented**.
+(PR #56): JVM **660 executed / 0 failures**, instrumented **56/56**. A-08 adds 29 JVM
+tests and no instrumented ones, so the expected counts are **689 JVM / 56 instrumented**.
 
 ## 8. What this phase does not change
 

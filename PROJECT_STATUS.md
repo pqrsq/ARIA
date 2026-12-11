@@ -113,9 +113,9 @@ SDK or Gradle. Nothing below is a build, lint or test result.
 - **Not changed:** parser, handlers, assurance, TTS, duplicate-suppression window, history
   persistence, permission flows, typed input, dependencies, version metadata (still 6 /
   1.5.0), `applicationId`.
-- **Tests (source counts, not run results):** +27 JVM — 20 in
+- **Tests (source counts, not run results):** +29 JVM — 20 in
   `voice/RecognizerBoundaryTest`, 7 in `ui/AssistantViewModelBoundaryFailureTest` — and no
-  instrumented tests. No pre-existing test was modified. Expected run: **687 JVM / 56
+  instrumented tests. No pre-existing test was modified. Expected run: **689 JVM / 56
   instrumented** against the owner-verified A-11 baseline of 660 / 56. **Re-run pending
   owner run.**
 - **Documented in** `docs/PHASE-A08-BOUNDARY.md`: the containment contract, the boundary
