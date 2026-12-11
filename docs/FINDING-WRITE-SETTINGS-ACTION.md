@@ -1,6 +1,13 @@
 # FINDING — the WRITE_SETTINGS "Open settings" button
 
-**Status: REPORTED — fix implemented on a separate branch, pending owner verification.**
+**Status: FIXED and owner-verified — 2026-12-11, Samsung SM-A566B / Android 17, at `bcb54f1`.**
+
+JVM **730 executed / 0 failures / 0 errors / 0 skipped**, instrumented **56/56**,
+`lintDebug` BUILD SUCCESSFUL, `assembleRelease` BUILD SUCCESSFUL. Device: revoke
+WRITE_SETTINGS → "set brightness to 40 percent" → card appears → tap **Open settings** →
+a settings screen opens and the permission can be granted. Logcat (see §5a) confirms the
+fallback chain ran and shows **which** form opened.
+
 Found by the owner during A-06 device testing on a Samsung SM-A566B (Android 17), 2026-12-11.
 
 **It is not an A-06 regression.** Evidence in §3. The fix branch is
@@ -71,7 +78,13 @@ git fetch --unshallow
 git log --oneline -L 128,150:app/src/main/java/com/example/aria/ui/AssistantScreen.kt
 ```
 
-## 5. The most likely cause — a hypothesis to test, not a conclusion
+## 5. A hypothesis that the device evidence FALSIFIED — kept because it matters
+
+**Read §5a first: this section is wrong, and the device log proves it.** It is preserved
+because the reasoning was reasonable, the test was cheap, and the conclusion it produced was
+still the right *fix* for the wrong *reason* — which is worth distinguishing.
+
+The original hypothesis:
 
 One asymmetry stands out, and it is the reason I am not calling this "the button is broken":
 
@@ -105,6 +118,47 @@ silently**:
 "No activity opened, no error shown" is exactly what that catch produces. This is a
 **hypothesis**, not a diagnosis: it cannot be confirmed without a device, and it might equally
 be that the tap never reaches the handler.
+
+## 5a. What the device actually showed — and what it corrects
+
+Owner run on the SM-A566B, Android 17, filtering `adb logcat -s ARIA_SETTINGS`:
+
+```
+MISS | action=android.settings.MANAGE_WRITE_SETTINGS | data=none            | attempt=1/3 | ActivityNotFoundException
+MISS | action=android.settings.MANAGE_WRITE_SETTINGS | data=package:...    | attempt=2/3 | ActivityNotFoundException
+OPENED | action=android.settings.SETTINGS            | data=none            | attempt=3/3 | lastResort=true
+```
+
+**Both `MANAGE_WRITE_SETTINGS` forms threw `ActivityNotFoundException`.** The action is
+unresolvable on this device in *any* form — with data or without it.
+
+So the §5 hypothesis was **wrong on its key claim**. Dropping the URI would not have fixed
+this device: the data-free form fails exactly as the data-bearing one does. My guess that a
+"stricter OEM resolver declines the data-bearing form" was false; Samsung One UI does not
+handle this action at all, which is consistent with the screen being reachable only through
+*Special access → Modify system settings* rather than a top-level intent.
+
+**Why the fix is still correct, for a different reason.** What actually repairs the button is
+the **fallback chain and the honest reporting**, not the ordering:
+
+- The old code tried one form and swallowed the failure → a dead button.
+- The new code tries three, and the third (`ACTION_SETTINGS`) **opens a navigable screen** →
+  the user can reach *Special access → Modify system settings* by hand and grant it. That is
+  exactly what the owner did, and it now works from the button.
+
+The reordering to data-free-first remains defensible — it is the documented contract, matches
+the rest of the codebase, and costs nothing — but it is **not** what fixed this device. An
+earlier version of this document implied it was. That correction is the point of this section.
+
+**What this also confirms:** the tap always reached the handler. The failure was
+`ActivityNotFoundException`, not a dead touch target, so the "other bug" floated in the PR
+description (an overlay or hit-testing problem) does not exist.
+
+**Residual limitation, stated plainly:** on this device the button lands the user on **generic
+Settings**, not the special-access screen. The outcome is reported as `OPENED_FALLBACK`
+precisely so nothing claims otherwise. Getting *directly* to the right screen would need a
+component-specific intent or a deep link, which is a separate investigation — and the
+`ACTION_SETTINGS` hop is honest about where it put the user.
 
 ## 6. Why the existing tests did not catch it
 

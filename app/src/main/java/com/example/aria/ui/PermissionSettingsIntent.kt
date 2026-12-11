@@ -27,21 +27,36 @@ internal object PermissionSettingsIntent {
     /**
      * Ordered `Intent` forms to try for [action], most specific first.
      *
-     * THE ORDER IS THE FIX:
+     * WHAT ACTUALLY FIXED THE DEVICE — and it was not the ordering.
      *
-     *  1. **The documented form, with no data.** `Settings.ACTION_MANAGE_WRITE_SETTINGS`
-     *     with no URI, matching AOSP's own `ManageWriteSettings` and the rest of this
-     *     codebase (`AndroidLauncher.buildIntent` builds `LaunchSpec.SettingsScreen` with no
-     *     data). The old code offered ONLY the data-bearing form below, which is not the
-     *     documented contract.
-     *  2. **The `package:`-scoped form.** Some OEM settings apps do accept it, and on such a
-     *     device it lands the user directly on ARIA's row instead of a list. Worth offering
-     *     — but only after the documented form, not instead of it.
-     *  3. **Plain system settings.** Last resort: the user is at least somewhere navigable
-     *     rather than staring at a button that did nothing.
+     * Device evidence (Samsung SM-A566B, Android 17) falsified the original theory. The bug
+     * was reported as "the `package:`-scoped form is not resolved", so the first attempt here
+     * was the documented data-free form. The device log showed **both** forms throwing
+     * `ActivityNotFoundException`:
      *
-     * A list is also what makes the failure *visible*: the launcher can report which forms
-     * it tried when all of them fail, instead of returning silently.
+     *     MISS | MANAGE_WRITE_SETTINGS | data=none         | attempt=1/3
+     *     MISS | MANAGE_WRITE_SETTINGS | data=package:…    | attempt=2/3
+     *     OPENED | SETTINGS            | data=none         | attempt=3/3 | lastResort
+     *
+     * `ACTION_MANAGE_WRITE_SETTINGS` is simply unresolvable on that device in any form. What
+     * repairs the button is **having a second and third attempt at all** — the old code made
+     * exactly one attempt and swallowed the failure, so the tap did nothing. The third form
+     * opens a navigable settings screen, from which the user reaches
+     * *Special access → Modify system settings* and grants it by hand.
+     *
+     * The ordering is still defensible and is kept: the data-free form is the documented
+     * contract and matches the rest of this codebase, so it costs nothing to try first. But
+     * it is not the fix, and this comment used to claim it was.
+     *
+     * THE ORDER:
+     *
+     *  1. **The documented form, with no data** — `ACTION_MANAGE_WRITE_SETTINGS`, no URI,
+     *     matching AOSP's own `ManageWriteSettings` and `AndroidLauncher.buildIntent`.
+     *  2. **The `package:`-scoped form** — where an OEM accepts it, the user lands on ARIA's
+     *     row instead of a list.
+     *  3. **Plain system settings** — last resort. The user is somewhere navigable rather
+     *     than staring at a button that did nothing. Marked [isLastResort] so the caller
+     *     reports `OPENED_FALLBACK` instead of claiming the right screen opened.
      */
     fun candidates(
         action: String,
