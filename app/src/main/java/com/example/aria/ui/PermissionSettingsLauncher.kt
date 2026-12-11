@@ -100,16 +100,6 @@ internal class PermissionSettingsLauncher(
     }
 
     /**
-     * The single place a spec becomes a real `Intent`.
-     *
-     * `FLAG_ACTIVITY_NEW_TASK` is required because the click fires from a composable and the
-     * context may not be an Activity.
-     */
-    private fun PermissionSettingsIntentSpec.toIntent(): Intent =
-        Intent(action, dataUri?.let(Uri::parse))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-
-    /**
      * THE DEBUG GATE. Compiled in, emitted only from a debuggable APK — the rule A-08/A-11
      * already apply to recogniser diagnostics, so a release build stays silent.
      */
@@ -122,3 +112,22 @@ internal class PermissionSettingsLauncher(
         const val TAG: String = "ARIA_SETTINGS"
     }
 }
+
+/**
+ * The single place a spec becomes a real `Intent`.
+ *
+ * WHY THIS IS TOP-LEVEL AND NOT A MEMBER EXTENSION, which is how it started: the production
+ * constructor passes `spec.toIntent()` inside a lambda to the primary constructor's
+ * `open` parameter. A member function call there captures `this` in the delegation argument,
+ * and Kotlin rejects that — *"Cannot access '<this>' before the instance has been
+ * initialized"* — because the primary constructor has not finished assigning its properties
+ * when the delegating constructor's arguments are evaluated. A top-level function captures no
+ * receiver, so the wiring is legal and, more importantly, the conversion no longer pretends to
+ * depend on launcher state it never needed.
+ *
+ * `FLAG_ACTIVITY_NEW_TASK` is required because the click fires from a composable and the
+ * context may not be an Activity.
+ */
+private fun PermissionSettingsIntentSpec.toIntent(): Intent =
+    Intent(action, dataUri?.let(Uri::parse))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

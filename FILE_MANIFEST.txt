@@ -99,7 +99,7 @@ f57076c98cac1ba7  app/src/main/java/com/example/aria/ui/AssistantScreen.kt
 43520e1c9623c9b4  app/src/main/java/com/example/aria/ui/AssistantUiState.kt
 2e7f63817ca8e70a  app/src/main/java/com/example/aria/ui/AssistantViewModel.kt
 0c2be59e3fb5dbee  app/src/main/java/com/example/aria/ui/PermissionSettingsIntent.kt
-baae79c78b226b3a  app/src/main/java/com/example/aria/ui/PermissionSettingsLauncher.kt
+5fcd152afc23be31  app/src/main/java/com/example/aria/ui/PermissionSettingsLauncher.kt
 a526ba7506c42c64  app/src/main/java/com/example/aria/ui/ConfirmationGate.kt
 7892cb44b9b6b4c6  app/src/main/java/com/example/aria/ui/MicrophonePermissionController.kt
 d4594e76babfc1d3  app/src/main/java/com/example/aria/ui/ViewModelFactory.kt
