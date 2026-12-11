@@ -157,10 +157,13 @@ class Package2ActionHandlersTest {
         val result = handler.handle(AssistantCommand.SetBrightness(40))
 
         assertEquals(102, settings.brightnessLevel)
-        assertEquals(ExecutionResult.Success("Screen brightness is 40%."), result)
-        // Absolute set needs no pre-read; AdjustBrightness reads first.
+        assertEquals(ExecutionResult.Success("Brightness setting is 40%."), result)
+        // Absolute set needs no pre-read; AdjustBrightness reads first. PHASE A-06
+        // adds exactly one trailing read — the brightness MODE, which decides whether
+        // the adaptive disclosure is appended. It reads a different setting and never
+        // writes, so the write-then-read-back contract above is unchanged.
         assertEquals(
-            listOf("writeBrightness(102)", "readBrightness"),
+            listOf("writeBrightness(102)", "readBrightness", "readBrightnessMode"),
             settings.calls
         )
     }
@@ -173,7 +176,7 @@ class Package2ActionHandlersTest {
             .handle(AssistantCommand.AdjustBrightness(BrightnessDirection.UP))
 
         assertEquals(154, settings.brightnessLevel)
-        assertEquals(ExecutionResult.Success("Screen brightness is 60%."), result)
+        assertEquals(ExecutionResult.Success("Brightness setting is 60%."), result)
     }
 
     @Test
@@ -199,7 +202,7 @@ class Package2ActionHandlersTest {
 
         assertEquals(
             ExecutionResult.Failure(
-                "${ActionMessages.WRITE_SETTINGS_WRITE_REFUSED} Screen brightness is 50%."
+                "${ActionMessages.WRITE_SETTINGS_WRITE_REFUSED} Brightness setting is 50%."
             ),
             result
         )
@@ -218,7 +221,7 @@ class Package2ActionHandlersTest {
 
         assertEquals(
             ExecutionResult.Failure(
-                "${ActionMessages.WRITE_SETTINGS_NOT_VERIFIED} Screen brightness is 50%."
+                "${ActionMessages.WRITE_SETTINGS_NOT_VERIFIED} Brightness setting is 50%."
             ),
             result
         )

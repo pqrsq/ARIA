@@ -589,7 +589,7 @@ class AssistantViewModelPhase6Test {
         // The opposite combination proves the action-specific checker is used.
         dndGranted = false
         writeGranted = true
-        executor.result = ExecutionResult.Success("Screen brightness is 50%.")
+        executor.result = ExecutionResult.Success("Brightness setting is 50%.")
         vm.onReturnedFromSettings()
 
         assertEquals(2, executor.executed.size)

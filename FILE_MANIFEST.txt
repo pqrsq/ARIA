@@ -5,8 +5,8 @@ This file does not list itself (its own hash would change once written).
 d2d493639a7513c1  .gitignore
 50283f80ef630118  .kotlin/errors/errors-1795606489469.log
 e83ec606917052b1  LICENSE
-2de30914369f7d08  PROJECT_STATUS.md
-b53140b9ccf27acc  README.md
+71489f959e5046f8  PROJECT_STATUS.md
+4b17a2d60a6a09eb  README.md
 be7f58b2fd614a80  app/build.gradle.kts
 fc976f80435446d7  app/proguard-rules.pro
 1086274509b9267f  app/release/app-release.apk
@@ -31,8 +31,8 @@ e7e201ed21fb6f51  app/src/debug/java/com/example/aria/probe/ReportDiff.kt
 c248af2774eb4b4e  app/src/main/java/com/example/aria/AriaApplication.kt
 56a7c14d831f4d3e  app/src/main/java/com/example/aria/MainActivity.kt
 a1f70873d5cd9a7c  app/src/main/java/com/example/aria/actions/ActionExecutor.kt
-135924060dbd8307  app/src/main/java/com/example/aria/actions/ActionExecutorFactory.kt
-556a55beef856cf9  app/src/main/java/com/example/aria/actions/ActionMessages.kt
+9f7479bc330c5ac2  app/src/main/java/com/example/aria/actions/ActionExecutorFactory.kt
+95b8076088a445fa  app/src/main/java/com/example/aria/actions/ActionMessages.kt
 e08ca4049e28da37  app/src/main/java/com/example/aria/actions/AlarmActionHandler.kt
 7accd0067a850cef  app/src/main/java/com/example/aria/actions/AndroidActionExecutor.kt
 8c49a50184030e4c  app/src/main/java/com/example/aria/actions/AndroidAudioVolumeController.kt
@@ -42,7 +42,7 @@ ee10e80f13c9054a  app/src/main/java/com/example/aria/actions/AndroidContactsProv
 05f75789b4cd6dd7  app/src/main/java/com/example/aria/actions/AndroidMediaKeyController.kt
 d8e71c9663c39822  app/src/main/java/com/example/aria/actions/AndroidRingerController.kt
 ed7c13ee4d6630b4  app/src/main/java/com/example/aria/actions/AndroidSmsController.kt
-0f7c6cdd750831a6  app/src/main/java/com/example/aria/actions/AndroidSystemSettingsController.kt
+1fe1f37e78bfa6dc  app/src/main/java/com/example/aria/actions/AndroidSystemSettingsController.kt
 f873c7899c3469ad  app/src/main/java/com/example/aria/actions/AndroidTorchController.kt
 42e3422dae333807  app/src/main/java/com/example/aria/actions/AppActionHandler.kt
 58bae6b3c9040080  app/src/main/java/com/example/aria/actions/AppNameMatcher.kt
@@ -54,7 +54,7 @@ d650ab3f7dcf1d99  app/src/main/java/com/example/aria/actions/CachingInstalledApp
 2bcc7aec800bcd02  app/src/main/java/com/example/aria/actions/ConnectivityActionHandler.kt
 2b7b942d82757092  app/src/main/java/com/example/aria/actions/ContactNameMatcher.kt
 67966e84e5e0556c  app/src/main/java/com/example/aria/actions/ContactsProvider.kt
-123132be260971bb  app/src/main/java/com/example/aria/actions/DeviceSettingsActionHandler.kt
+63e2c403a281a57d  app/src/main/java/com/example/aria/actions/DeviceSettingsActionHandler.kt
 1219b80918e9ebf5  app/src/main/java/com/example/aria/actions/DeviceStatusActionHandler.kt
 d85e2ed4774c2421  app/src/main/java/com/example/aria/actions/ExecutionResult.kt
 625e227716be3799  app/src/main/java/com/example/aria/actions/HandlerNames.kt
@@ -71,7 +71,7 @@ c148cc074a5aabf7  app/src/main/java/com/example/aria/actions/SettingsActions.kt
 448d5147476b6892  app/src/main/java/com/example/aria/actions/SmsActionHandler.kt
 9a187bd725e2aea2  app/src/main/java/com/example/aria/actions/SmsController.kt
 b2a1ecc152a84e0d  app/src/main/java/com/example/aria/actions/SoundModeActionHandler.kt
-1c390ca480c72987  app/src/main/java/com/example/aria/actions/SystemSettingsController.kt
+85b6cd24a0d71247  app/src/main/java/com/example/aria/actions/SystemSettingsController.kt
 5d3dabafe4186620  app/src/main/java/com/example/aria/actions/TorchActionHandler.kt
 531299b3986fa141  app/src/main/java/com/example/aria/actions/TorchController.kt
 0c43b11f688405ba  app/src/main/java/com/example/aria/actions/UnitConverterActionHandler.kt
@@ -141,12 +141,13 @@ d527fc79abe9dd36  app/src/test/java/com/example/aria/actions/AppActionHandlerTes
 b9f1f667af7ce103  app/src/test/java/com/example/aria/actions/DeviceStatusActionHandlerTest.kt
 286b076fe8f75c9f  app/src/test/java/com/example/aria/actions/ExecutionResultTest.kt
 785aba1f846f06ac  app/src/test/java/com/example/aria/actions/FakeActionExecutor.kt
-49ab410225830401  app/src/test/java/com/example/aria/actions/Fakes.kt
+41a9f8c180a2090f  app/src/test/java/com/example/aria/actions/Fakes.kt
 86d4c7501136e842  app/src/test/java/com/example/aria/actions/MapsActionHandlerTest.kt
 f6a9b49dd6563672  app/src/test/java/com/example/aria/actions/MediaActionHandlerTest.kt
 421102af74be5e91  app/src/test/java/com/example/aria/actions/NoteActionHandlerTest.kt
-2eaab37ea8cdf5af  app/src/test/java/com/example/aria/actions/Package2ActionHandlersTest.kt
-9e574d653bfe1930  app/src/test/java/com/example/aria/actions/ResultAssuranceTest.kt
+77a40bda3c3d3956  app/src/test/java/com/example/aria/actions/BrightnessTruthTest.kt
+1f752141e38abb73  app/src/test/java/com/example/aria/actions/Package2ActionHandlersTest.kt
+f7fa905cabf39edd  app/src/test/java/com/example/aria/actions/ResultAssuranceTest.kt
 6292c7498c27864e  app/src/test/java/com/example/aria/actions/SettingsActionHandlerTest.kt
 b6a11a838374489d  app/src/test/java/com/example/aria/actions/SmsActionHandlerTest.kt
 336cc8c3749b3411  app/src/test/java/com/example/aria/actions/SoundModeActionHandlerTest.kt
@@ -169,8 +170,8 @@ a90af6788086c888  app/src/test/java/com/example/aria/ui/AssistantViewModelBargeI
 440561ab5045bde9  app/src/test/java/com/example/aria/ui/AssistantViewModelBoundaryFailureTest.kt
 35b9ad7222b6a648  app/src/test/java/com/example/aria/ui/AssistantViewModelConfirmationGateTest.kt
 2628c681660c14b8  app/src/test/java/com/example/aria/ui/AssistantViewModelHistoryTest.kt
-1741fc309645648f  app/src/test/java/com/example/aria/ui/AssistantViewModelPhase5ContractTest.kt
-59ee8d8e6f3e76a6  app/src/test/java/com/example/aria/ui/AssistantViewModelPhase6Test.kt
+3879a2d2cb4d0199  app/src/test/java/com/example/aria/ui/AssistantViewModelPhase5ContractTest.kt
+701a22c6eb89087b  app/src/test/java/com/example/aria/ui/AssistantViewModelPhase6Test.kt
 f3d2a2a782bdeb2d  app/src/test/java/com/example/aria/ui/AssistantViewModelTest.kt
 578c5dfc2b53bed7  app/src/test/java/com/example/aria/ui/AssistantViewModelTextInputTest.kt
 28c01b4f7381932a  app/src/test/java/com/example/aria/ui/components/StatusCardStyleTest.kt
@@ -194,6 +195,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 9932bc43ccff013f  docs/PHASE-A05-ASSURANCE.md
 836822bcb8286b5c  docs/PHASE-A08-BOUNDARY.md
 f37460b872b46773  docs/PHASE-A09-APP-CHOICE.md
+470a5702b1e03db0  docs/PHASE-A06-BRIGHTNESS.md
 02ac7f729524c99a  docs/PHASE-A11-BARGE-IN.md
 7086a30408bfd077  docs/PHASE-P1.6.md
 5f340544834ffeaf  docs/PHASE-P1.md

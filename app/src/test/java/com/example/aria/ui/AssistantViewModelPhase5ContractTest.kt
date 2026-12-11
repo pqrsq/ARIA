@@ -602,7 +602,7 @@ class AssistantViewModelPhase5ContractTest {
             command = AssistantCommand.SetBrightness(40),
             parserMode = ParserMode.FIXED_COMMAND,
             result = ExecutionResult.Success(
-                ActionMessages.brightnessValue(40),
+                ActionMessages.brightnessSettingValue(40),
                 Assurance.VERIFIED
             ),
             status = AssistantStatus.SUCCESS,
@@ -632,7 +632,7 @@ class AssistantViewModelPhase5ContractTest {
             command = AssistantCommand.SetBrightness(40),
             parserMode = ParserMode.FIXED_COMMAND,
             result = ExecutionResult.Failure(
-                "${ActionMessages.WRITE_SETTINGS_WRITE_REFUSED} ${ActionMessages.brightnessValue(50)}"
+                "${ActionMessages.WRITE_SETTINGS_WRITE_REFUSED} ${ActionMessages.brightnessSettingValue(50)}"
             ),
             status = AssistantStatus.ERROR,
             commandType = "SET_BRIGHTNESS",

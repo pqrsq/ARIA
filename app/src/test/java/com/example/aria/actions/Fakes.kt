@@ -177,9 +177,31 @@ class FakeSystemSettingsController(
     var autoRotateEnabled: Boolean = true,
     var timeoutMillis: Int = 300_000,
     var writeAccepted: Boolean = true,
-    var honoursWrites: Boolean = true
+    var honoursWrites: Boolean = true,
+    /**
+     * PHASE A-06 — the adaptive-brightness mode, defaulted to MANUAL so every
+     * pre-existing test keeps its exact previous wording (a manual mode appends no
+     * disclosure). Tests that care set this explicitly.
+     */
+    var brightnessMode: SystemSettingsController.BrightnessMode =
+        SystemSettingsController.BrightnessMode.MANUAL,
+    /** Set to make [readBrightnessMode] throw, proving the fail-safe path. */
+    var brightnessModeFailure: RuntimeException? = null
 ) : SystemSettingsController {
     val calls: MutableList<String> = mutableListOf()
+
+    /**
+     * PHASE A-06 — a mode read that can fail on demand.
+     *
+     * The real Android implementation turns every failure into UNKNOWN; the fake can
+     * also THROW, so the handler's own defensive catch is exercised rather than
+     * merely present.
+     */
+    override fun readBrightnessMode(): SystemSettingsController.BrightnessMode {
+        calls += "readBrightnessMode"
+        brightnessModeFailure?.let { throw it }
+        return brightnessMode
+    }
 
     override fun readBrightnessLevel(): Int {
         calls += "readBrightness"
