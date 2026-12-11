@@ -54,7 +54,11 @@ unchanged.
 | read **threw** | `Brightness setting is {p}%.` | ✓ | ✓ |
 | write refused / read-back mismatch | `Android refused the system settings write. Brightness setting is {p}%.` / `The system did not apply the requested change. Brightness setting is {p}%.` | ✓ | ✓ |
 
-Two rows deserve their own explanation.
+**The mode is only read on SUCCESS.** On the two failure rows the mode is not read at
+all: a failure message is not an observation of the setting, so the mode has no bearing on
+it. An earlier revision read it unconditionally and stripped the disclosure back off the
+failure text; that was both a wasted platform read and a change to the observable call
+sequence, which an existing test correctly caught (see §11).
 
 ### The fail-safe: `UNKNOWN` and "threw" both append NOTHING
 
@@ -144,7 +148,7 @@ warning cleanup. No tag or release edit.
 
 ## 7. Test matrix
 
-New: `actions/BrightnessTruthTest` — **19** tests. Existing tests edited: **7 string
+New: `actions/BrightnessTruthTest` — **21** tests. Existing tests edited: **7 string
 assertions** (§8) plus one call-list assertion (§9).
 
 | # | Requirement | Test |
@@ -160,7 +164,7 @@ assertions** (§8) plus one call-list assertion (§9).
 | 9 | TTS carries the same single message | `the disclosure is part of the ONE message the ViewModel speaks` |
 | — | Owner decision pinned: read, never write, the mode | `the brightness mode is READ and never written` |
 
-Expected totals: **708 JVM** (689 + 19), **56 instrumented** unchanged.
+Expected totals: **710 JVM** (689 + 21), **56 instrumented** unchanged.
 
 ## 8. Authorized test edits — exact wording only
 
@@ -232,3 +236,63 @@ and the spoken reply must agree in both.
 Report what you see either way. If the disclosure appears when adaptive brightness is off,
 that is a real bug — the mode read is returning the wrong value, and the fail-safe is being
 bypassed rather than merely failing.
+
+## 11. The refused-write sequence regression (found by an owner run)
+
+The owner's run reported exactly one JVM failure:
+
+```
+Package2ActionHandlersTest > a refused system settings write reports the read back value as failure
+  expected:<readBrightness[]> but was:<readBrightness[Mode]>
+```
+
+That assertion pins the **tail of the call sequence** for a refused brightness write:
+
+```kotlin
+assertEquals("writeBrightness(102)", settings.calls.first())
+assertEquals("readBrightness", settings.calls.last())   // <- used to be last
+```
+
+### Diagnosis: a production bug, not a test that needed relaxing
+
+The first substitution — a simple rename — was a fixture problem and is described in §8.
+**This one is different and was my implementation's fault.**
+
+My initial design built the message *before* knowing the write's verdict:
+
+```kotlin
+val actualMessage = brightnessSettingMessage(pct)   // read the MODE here
+return verifyWrite(accepted, matches(actual), actualMessage)  // strip it back off on failure
+```
+
+That read `SCREEN_BRIGHTNESS_MODE` on **every** path, including failures, where the value
+was then discarded by `withoutAdaptiveDisclosure()`. Two consequences:
+
+1. **A platform read whose result cannot be used.** The mode is irrelevant to a message
+   about a write that did not take effect.
+2. **The call sequence changed for failures.** A refused write now ended with a
+   `readBrightnessMode` that existed only to be thrown away. The test asserted the old tail
+   and was right to.
+
+So the fix belongs in production code, not in the assertion. `verifyBrightnessWrite` now
+reads the mode **only** on the success path:
+
+| Outcome | Reads performed |
+|---|---|
+| success | `writeBrightness` → `readBrightnessLevel` → `readBrightnessMode` |
+| write refused | `writeBrightness` → `readBrightnessLevel` |
+| read-back mismatch | `writeBrightness` → `readBrightnessLevel` |
+| at a bound (no write) | `readBrightnessLevel` → `readBrightnessMode` |
+
+Two regression pins were added so this cannot come back:
+`a failed brightness write performs NO mode read, because the mode cannot be used` and
+`a read-back mismatch performs no mode read either`.
+
+### The pattern behind both failures
+
+Both JVM failures on this branch had one shape: **I changed a symbol or an interaction and
+checked only the thing I was thinking about.** For the rename I grepped the new symbol's
+nearest concept (`ENSURE_MODE`) instead of the old name; for the sequence I mentally
+enumerated callers instead of the calls. The checks that would have caught both are
+mechanical: grep the **old** name everywhere, and trace the **observable** side effects of
+every path, not just the one under test.

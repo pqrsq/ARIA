@@ -5,8 +5,8 @@ This file does not list itself (its own hash would change once written).
 d2d493639a7513c1  .gitignore
 50283f80ef630118  .kotlin/errors/errors-1795606489469.log
 e83ec606917052b1  LICENSE
-3aef0e52e01e7128  PROJECT_STATUS.md
-c93fb464e77988fe  README.md
+71489f959e5046f8  PROJECT_STATUS.md
+4b17a2d60a6a09eb  README.md
 be7f58b2fd614a80  app/build.gradle.kts
 fc976f80435446d7  app/proguard-rules.pro
 1086274509b9267f  app/release/app-release.apk
@@ -54,7 +54,7 @@ d650ab3f7dcf1d99  app/src/main/java/com/example/aria/actions/CachingInstalledApp
 2bcc7aec800bcd02  app/src/main/java/com/example/aria/actions/ConnectivityActionHandler.kt
 2b7b942d82757092  app/src/main/java/com/example/aria/actions/ContactNameMatcher.kt
 67966e84e5e0556c  app/src/main/java/com/example/aria/actions/ContactsProvider.kt
-f53a1514cb42d632  app/src/main/java/com/example/aria/actions/DeviceSettingsActionHandler.kt
+63e2c403a281a57d  app/src/main/java/com/example/aria/actions/DeviceSettingsActionHandler.kt
 1219b80918e9ebf5  app/src/main/java/com/example/aria/actions/DeviceStatusActionHandler.kt
 d85e2ed4774c2421  app/src/main/java/com/example/aria/actions/ExecutionResult.kt
 625e227716be3799  app/src/main/java/com/example/aria/actions/HandlerNames.kt
@@ -145,7 +145,7 @@ b9f1f667af7ce103  app/src/test/java/com/example/aria/actions/DeviceStatusActionH
 86d4c7501136e842  app/src/test/java/com/example/aria/actions/MapsActionHandlerTest.kt
 f6a9b49dd6563672  app/src/test/java/com/example/aria/actions/MediaActionHandlerTest.kt
 421102af74be5e91  app/src/test/java/com/example/aria/actions/NoteActionHandlerTest.kt
-fb48b60edd63001e  app/src/test/java/com/example/aria/actions/BrightnessTruthTest.kt
+77a40bda3c3d3956  app/src/test/java/com/example/aria/actions/BrightnessTruthTest.kt
 1f752141e38abb73  app/src/test/java/com/example/aria/actions/Package2ActionHandlersTest.kt
 f7fa905cabf39edd  app/src/test/java/com/example/aria/actions/ResultAssuranceTest.kt
 6292c7498c27864e  app/src/test/java/com/example/aria/actions/SettingsActionHandlerTest.kt
@@ -195,7 +195,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 9932bc43ccff013f  docs/PHASE-A05-ASSURANCE.md
 836822bcb8286b5c  docs/PHASE-A08-BOUNDARY.md
 f37460b872b46773  docs/PHASE-A09-APP-CHOICE.md
-21e72f2857ce365b  docs/PHASE-A06-BRIGHTNESS.md
+470a5702b1e03db0  docs/PHASE-A06-BRIGHTNESS.md
 02ac7f729524c99a  docs/PHASE-A11-BARGE-IN.md
 7086a30408bfd077  docs/PHASE-P1.6.md
 5f340544834ffeaf  docs/PHASE-P1.md

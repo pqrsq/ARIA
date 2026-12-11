@@ -321,6 +321,52 @@ class BrightnessTruthTest {
         )
     }
 
+    @Test
+    fun `a failed brightness write performs NO mode read, because the mode cannot be used`() {
+        // REGRESSION PIN, found by an owner run. An earlier revision built the
+        // disclosure-carrying message BEFORE deciding whether the write had succeeded,
+        // then stripped the disclosure back off the failure text. That read the mode on
+        // every path, including failures where the result is discarded — and it changed
+        // the observable call sequence: a refused write ended with a `readBrightnessMode`
+        // that existed only to be thrown away.
+        //
+        // A failure message is not an observation of the setting, so the mode has no
+        // bearing on it. Reading it only on success is both cheaper and more honest.
+        val refused = FakeSystemSettingsController(
+            brightnessLevel = 128,
+            writeAccepted = false,
+            brightnessMode = auto
+        )
+
+        handler(refused).handle(AssistantCommand.SetBrightness(40))
+
+        assertEquals(
+            "only the write and its read-back",
+            listOf("writeBrightness(102)", "readBrightness"),
+            refused.calls
+        )
+        assertFalse(
+            "no mode read on a failure: ${refused.calls}",
+            refused.calls.contains("readBrightnessMode")
+        )
+    }
+
+    @Test
+    fun `a read-back mismatch performs no mode read either`() {
+        val ignored = FakeSystemSettingsController(
+            brightnessLevel = 128,
+            honoursWrites = false,
+            brightnessMode = auto
+        )
+
+        handler(ignored).handle(AssistantCommand.SetBrightness(40))
+
+        assertEquals(
+            listOf("writeBrightness(102)", "readBrightness"),
+            ignored.calls
+        )
+    }
+
     // ── 7. assurance and status mapping unchanged ─────────────────────────────
 
     @Test

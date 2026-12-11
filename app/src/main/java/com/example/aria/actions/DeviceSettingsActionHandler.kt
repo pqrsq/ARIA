@@ -88,23 +88,53 @@ class DeviceSettingsActionHandler(
         if (actual !in BRIGHTNESS_LEVEL_RANGE) {
             return ExecutionResult.Failure(ActionMessages.SYSTEM_SETTINGS_UNAVAILABLE)
         }
-        val actualMessage = brightnessSettingMessage(percentageForLevel(actual))
-        return verifyWrite(accepted, actual == target, actualMessage)
+        return verifyBrightnessWrite(accepted, actual == target, percentageForLevel(actual))
     }
 
     /**
-     * PHASE A-06 — the value ARIA actually has, plus the honest caveat when it
-     * applies.
+     * PHASE A-06 — brightness has its own write verdict, because it is the only
+     * setting with a disclosure to append.
      *
-     * THE DISCLOSURE IS APPENDED ONLY TO A SUCCESS, because [verifyWrite] also reuses
-     * this sentence inside two FAILURE messages (`WRITE_SETTINGS_WRITE_REFUSED` and
-     * `WRITE_SETTINGS_NOT_VERIFIED`). Those report a write that did not take effect;
-     * tacking "adaptive brightness is on" onto them would bolt a brightness reading
-     * onto an error that is not about brightness, so the failure paths strip it back
-     * to the plain setting sentence — see [verifyWrite].
+     * WHY THIS IS NOT [verifyWrite] WITH A PRE-BUILT MESSAGE, which is what an earlier
+     * revision did: that read the brightness MODE unconditionally, before knowing
+     * whether the write had succeeded, and then stripped the disclosure back off the
+     * failure text. Two problems with that, and the test suite caught the second:
      *
-     * `UNKNOWN` appends nothing at all. That is the fail-safe: an unreadable mode
-     * must never be rendered as "adaptive is off".
+     *  1. It performed a platform read whose result could not be used — the mode is
+     *     irrelevant to a failure message.
+     *  2. It changed the observable call sequence. A refused write used to end with a
+     *     single `readBrightnessLevel`; it ended with a `readBrightnessMode` that
+     *     existed only to be discarded. An existing test pins that sequence, and it
+     *     was right to fail.
+     *
+     * Reading the mode ONLY on the success path fixes both. The disclosure qualifies a
+     * successful observation; a failure is not one.
+     */
+    private fun verifyBrightnessWrite(
+        accepted: Boolean,
+        matchesRequest: Boolean,
+        percentage: Int
+    ): ExecutionResult = when {
+        // Failure paths: the plain setting sentence, and NO mode read at all.
+        !accepted -> ExecutionResult.Failure(
+            "${ActionMessages.WRITE_SETTINGS_WRITE_REFUSED} " +
+                ActionMessages.brightnessSettingValue(percentage)
+        )
+        !matchesRequest -> ExecutionResult.Failure(
+            "${ActionMessages.WRITE_SETTINGS_NOT_VERIFIED} " +
+                ActionMessages.brightnessSettingValue(percentage)
+        )
+        else -> ExecutionResult.Success(brightnessSettingMessage(percentage))
+    }
+
+    /**
+     * PHASE A-06 — the success sentence, plus the honest caveat when it applies.
+     *
+     * The disclosure is appended to the SAME string the card shows and TTS speaks, so
+     * both carry it and no second utterance is introduced.
+     *
+     * `UNKNOWN` appends nothing at all. That is the fail-safe: an unreadable mode must
+     * never be rendered as "adaptive is off".
      */
     private fun brightnessSettingMessage(percentage: Int): String {
         val base = ActionMessages.brightnessSettingValue(percentage)
@@ -159,24 +189,14 @@ class DeviceSettingsActionHandler(
         matchesRequest: Boolean,
         readBackMessage: String
     ): ExecutionResult = when {
-        // PHASE A-06 — the failure paths take the setting sentence WITHOUT the
-        // adaptive disclosure. The disclosure qualifies a successful observation; on
-        // a write that did not take effect the message must stay about the failure,
-        // and the existing mis-match wording ("... names the actual value") is
-        // preserved verbatim apart from the setting/ screen wording change.
         !accepted -> ExecutionResult.Failure(
-            "${ActionMessages.WRITE_SETTINGS_WRITE_REFUSED} " +
-                readBackMessage.withoutAdaptiveDisclosure()
+            "${ActionMessages.WRITE_SETTINGS_WRITE_REFUSED} $readBackMessage"
         )
         !matchesRequest -> ExecutionResult.Failure(
-            "${ActionMessages.WRITE_SETTINGS_NOT_VERIFIED} " +
-                readBackMessage.withoutAdaptiveDisclosure()
+            "${ActionMessages.WRITE_SETTINGS_NOT_VERIFIED} $readBackMessage"
         )
         else -> ExecutionResult.Success(readBackMessage)
     }
-
-    private fun String.withoutAdaptiveDisclosure(): String =
-        removeSuffix(ActionMessages.BRIGHTNESS_ADAPTIVE_DISCLOSURE)
 
     private fun AssistantCommand.isDeviceSettingCommand(): Boolean = when (this) {
         is AssistantCommand.SetBrightness,

@@ -99,8 +99,8 @@ or Gradle. Nothing in this section is a build, lint or test result.
 - **Also unchanged:** A-05 status mapping, A-08 boundary, A-11 ordering, gate/choice
   semantics, parser grammar, dependencies, version metadata (still 6 / 1.5.0),
   `applicationId`.
-- **Tests (source counts, not run results):** **+19 JVM** in `actions/BrightnessTruthTest`,
-  no instrumented tests. Expected run: **708 JVM / 56 instrumented** against the
+- **Tests (source counts, not run results):** **+21 JVM** in `actions/BrightnessTruthTest`,
+  no instrumented tests. Expected run: **710 JVM / 56 instrumented** against the
   owner-verified A-08 baseline of 689 / 56.
 - **Authorized test edits — six string literals**, listed with before/after in
   `docs/PHASE-A06-BRIGHTNESS.md` §8. **One further edit is flagged for approval** (§9):
