@@ -62,9 +62,17 @@ not results.
 
 **Verification: COMPLETE — owner, 2026-12-11, Samsung SM-A566B / Android 17.**
 JVM **689 executed / 0 failures / 0 errors / 0 skipped** (JUnit XML), instrumented
-**56/56**, `lintDebug` BUILD SUCCESSFUL (0 errors, 53 warnings), `assembleRelease`
-BUILD SUCCESSFUL — all at **`decc470`**. Counts match the predicted 689 / 56 exactly;
-nothing dropped, no pre-existing test was edited.
+**56/56**, `lintDebug` BUILD SUCCESSFUL (**0 errors, 53 warnings**, from
+`app/build/reports/lint-results-debug.txt`), `assembleRelease` BUILD SUCCESSFUL — all at
+**`decc470`**. Counts match the predicted 689 / 56 exactly; nothing dropped, no
+pre-existing test was edited.
+
+**The 53 is the pre-existing baseline, not a figure this phase introduced.** It is the same
+count recorded by A-09 and quoted in `docs/PHASE-A08-BOUNDARY.md` §8's scope note, so A-08
+neither added nor removed a single lint warning — which is what "no lint-warning cleanup"
+in that section requires. An earlier draft of this header said **9**; that number predated
+A-05/A-09 and contradicted the file's own §8. Corrected here once the owner confirmed the
+text report.
 
 Authored in an environment with no JDK, Android SDK or Gradle. No build, lint or test
 result below is the agent's; the run figures are the owner's.

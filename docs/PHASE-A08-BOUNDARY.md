@@ -3,8 +3,15 @@
 **Status: VERIFIED — owner run, 2026-12-11, Samsung SM-A566B / Android 17, at `decc470`.**
 
 JVM **689 executed / 0 failures / 0 errors / 0 skipped** (JUnit XML), instrumented
-**56/56**, `lintDebug` BUILD SUCCESSFUL (0 errors, 53 pre-existing warnings),
-`assembleRelease` BUILD SUCCESSFUL. Both counts match the prediction in §7 exactly.
+**56/56**, `lintDebug` BUILD SUCCESSFUL (0 errors, **53 pre-existing warnings**, confirmed
+by the owner from `app/build/reports/lint-results-debug.txt`), `assembleRelease` BUILD
+SUCCESSFUL. Both counts match the prediction in §7 exactly.
+
+The 53 is the **same baseline §8 cites** and the same count recorded for A-09, so A-08
+touched no lint warning at all — the "no lint-warning cleanup" scope rule held. An earlier
+draft of this header carried **9** instead, a figure that predated A-05/A-09 and
+contradicted this document's own §8; it was wrong, and the confirmed text report replaced
+it.
 
 The authoring environment had no JDK, Android SDK or Gradle, so nothing measured here is
 the agent's. §7 lists *source* `@Test` counts; the executed figures above are the owner's.
