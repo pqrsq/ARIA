@@ -23,13 +23,14 @@ interface SystemSettingsController {
     /**
      * Unknown is a first-class outcome, never a silent `false`.
      *
-     * [ENSURE_MODE] is a deliberate NON-value: it exists so the `when` in the handler
-     * is exhaustive over the three states a real read can produce, without any
-     * implementation ever being able to return it. It is what makes a future edit
-     * that adds a fourth state fail to compile instead of silently falling into an
-     * `else` branch that appends nothing.
+     * THREE states, all reachable. An earlier draft of this enum carried a fourth
+     * sentinel value, `ENSURE_MODE`, to force exhaustiveness in the handler's `when`.
+     * That was wrong and has been removed: a `when` over a three-value enum is
+     * already exhaustive in Kotlin, so the sentinel forced nothing, and it introduced
+     * a state no implementation could ever return. It is also unrelated to brightness
+     * mode — "ensure mode" would be an ACTION type, not a mode a device can report.
      */
-    enum class BrightnessMode { AUTOMATIC, MANUAL, UNKNOWN, ENSURE_MODE }
+    enum class BrightnessMode { AUTOMATIC, MANUAL, UNKNOWN }
 
     fun readAutoRotateEnabled(): Boolean
     fun writeAutoRotateEnabled(enabled: Boolean): Boolean

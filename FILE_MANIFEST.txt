@@ -54,7 +54,7 @@ d650ab3f7dcf1d99  app/src/main/java/com/example/aria/actions/CachingInstalledApp
 2bcc7aec800bcd02  app/src/main/java/com/example/aria/actions/ConnectivityActionHandler.kt
 2b7b942d82757092  app/src/main/java/com/example/aria/actions/ContactNameMatcher.kt
 67966e84e5e0556c  app/src/main/java/com/example/aria/actions/ContactsProvider.kt
-b228b652bca4a29c  app/src/main/java/com/example/aria/actions/DeviceSettingsActionHandler.kt
+f53a1514cb42d632  app/src/main/java/com/example/aria/actions/DeviceSettingsActionHandler.kt
 1219b80918e9ebf5  app/src/main/java/com/example/aria/actions/DeviceStatusActionHandler.kt
 d85e2ed4774c2421  app/src/main/java/com/example/aria/actions/ExecutionResult.kt
 625e227716be3799  app/src/main/java/com/example/aria/actions/HandlerNames.kt
@@ -71,7 +71,7 @@ c148cc074a5aabf7  app/src/main/java/com/example/aria/actions/SettingsActions.kt
 448d5147476b6892  app/src/main/java/com/example/aria/actions/SmsActionHandler.kt
 9a187bd725e2aea2  app/src/main/java/com/example/aria/actions/SmsController.kt
 b2a1ecc152a84e0d  app/src/main/java/com/example/aria/actions/SoundModeActionHandler.kt
-775295673265a5fc  app/src/main/java/com/example/aria/actions/SystemSettingsController.kt
+85b6cd24a0d71247  app/src/main/java/com/example/aria/actions/SystemSettingsController.kt
 5d3dabafe4186620  app/src/main/java/com/example/aria/actions/TorchActionHandler.kt
 531299b3986fa141  app/src/main/java/com/example/aria/actions/TorchController.kt
 0c43b11f688405ba  app/src/main/java/com/example/aria/actions/UnitConverterActionHandler.kt
@@ -195,7 +195,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 9932bc43ccff013f  docs/PHASE-A05-ASSURANCE.md
 836822bcb8286b5c  docs/PHASE-A08-BOUNDARY.md
 f37460b872b46773  docs/PHASE-A09-APP-CHOICE.md
-5f5d58b9fb935356  docs/PHASE-A06-BRIGHTNESS.md
+21e72f2857ce365b  docs/PHASE-A06-BRIGHTNESS.md
 02ac7f729524c99a  docs/PHASE-A11-BARGE-IN.md
 7086a30408bfd077  docs/PHASE-P1.6.md
 5f340544834ffeaf  docs/PHASE-P1.md

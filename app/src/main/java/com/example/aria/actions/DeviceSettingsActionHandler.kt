@@ -108,14 +108,14 @@ class DeviceSettingsActionHandler(
      */
     private fun brightnessSettingMessage(percentage: Int): String {
         val base = ActionMessages.brightnessSettingValue(percentage)
-        // Exhaustive over the enum; ENSURE_MODE shares the silent branch because no
-        // implementation may return it. No `else`, so a new state is a compile error.
+        // Exhaustive over all THREE reachable states. No `else` branch: if a future
+        // edit adds a fourth mode, this stops compiling rather than silently treating
+        // it as "append nothing".
         return when (readBrightnessModeSafely()) {
             SystemSettingsController.BrightnessMode.AUTOMATIC ->
                 base + ActionMessages.BRIGHTNESS_ADAPTIVE_DISCLOSURE
             SystemSettingsController.BrightnessMode.MANUAL,
-            SystemSettingsController.BrightnessMode.UNKNOWN,
-            SystemSettingsController.BrightnessMode.ENSURE_MODE -> base
+            SystemSettingsController.BrightnessMode.UNKNOWN -> base
         }
     }
 

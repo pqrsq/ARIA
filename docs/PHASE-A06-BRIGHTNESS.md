@@ -65,9 +65,28 @@ phase exists to remove. So both non-readable outcomes render the plain sentence 
 The port returns a named tri-state rather than a nullable `Boolean` for the same reason: at
 a call site, `null` and `false` are one autobox away from each other, and the whole bug is
 that collapse. `BrightnessMode { AUTOMATIC, MANUAL, UNKNOWN }` makes the unknown something
-you have to handle on purpose. `ENSURE_MODE` is a deliberate non-value so the handler's
-`when` is exhaustive without an `else` — a future fourth state becomes a compile error
-rather than silently falling into a silent branch.
+you have to handle on purpose. Three states, all three reachable.
+
+### A design mistake, corrected before merge
+
+An earlier draft of this enum carried a fourth sentinel value, `ENSURE_MODE`, "so the
+handler's `when` is exhaustive and a future fourth state becomes a compile error." **Both
+halves of that justification were false**, and the owner caught it:
+
+- A `when` over a three-value enum is **already** exhaustive in Kotlin. The sentinel made
+  nothing more exhaustive; it only forced its own branch to be written.
+- "A new state breaks the compile" is true of **any** enum used in a `when` without an
+  `else`. It is a property of writing the `when` correctly, not of adding a member.
+
+Worse, the sentinel **introduced a state no implementation could ever return** — a value in
+the domain that is not in the world. And it conflated a *brightness mode a device reports*
+with an *action type* ("ensure mode" would be a command, not a mode). The project has no
+`EnsureMode` command; the concept leaked in from nowhere.
+
+It has been removed. The handler now branches over exactly `AUTOMATIC`, `MANUAL` and
+`UNKNOWN`, with no `else` and no unreachable arm. The genuine exhaustiveness guarantee was
+never in the enum — it is in the fact that the `when` has no `else`, and that survives
+independently.
 
 On the Android side, every failure mode collapses to `UNKNOWN`: `SettingNotFoundException`
 when the key is absent (some vendor ROMs), `SecurityException`, or any other
