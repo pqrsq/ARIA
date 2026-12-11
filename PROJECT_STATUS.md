@@ -58,6 +58,76 @@ not results.
 - **Source-level test counts** (`grep -c "@Test"`): **640** JVM, **55** instrumented
   (695 total). Run results are the table above, which is a different thing.
 
+## PHASE A-08 — contain recognizer creation/start failures (NOT a release)
+
+**Verification: PENDING — owner run.** Authored in an environment with no JDK, Android
+SDK or Gradle. Nothing below is a build, lint or test result.
+
+- **PR:** the PR carrying this section. Base `origin/master` =
+  `4643da1088201acf428fec3724b65fc1fc4bca5a` (the merge of PR #56 / A-11). The head is
+  read from the PR rather than frozen here.
+- **Scope:** the ViewModel checks `RECORD_AUDIO` and then the manager opens the
+  recognizer. Those steps are not atomic, and the platform calls can throw. Before this
+  phase, `recognizerSlot.getOrCreate()` ran **outside every try** in `startListening()`,
+  and the start call caught **only** `IllegalStateException`. A `SecurityException`
+  (grant revoked in that window) or a vendor `RuntimeException` therefore escaped through
+  `runOnMain` into the main looper — a process crash with no card, no history row and no
+  explanation. The audit said creation was "less guarded"; it was **unguarded**.
+- **Already safe, and reported rather than rewritten:** `IllegalStateException` on start
+  was caught and mapped to `RECOGNIZER_BUSY` (correct, and kept exactly, so the change is
+  a strict superset); `stopListening`/`cancel`/`release` already used `runCatching`;
+  `cancel` already invalidated before the platform call; the on-device → system fallback
+  already caught `Exception` around the on-device constructor; the session-id filter
+  already existed. None of these were touched.
+- **Change — three guarded sites, not two.** Creation, start, **and the recovery create**.
+  The third was also upstream of every catch: once the three-failure threshold trips, the
+  next explicit start runs `recognizerSlot.recreate()` inside `startSession()`, before any
+  containment. Left alone, a device that failed three times would crash on the fourth tap
+  — exactly when the safety net should engage. The callback now captures the failure and
+  `startListening` reports it on the session it just started.
+- **Containment contract** (`voice/RecognizerBoundary.kt`, Android-free so it is provable
+  on the JVM — this project has no Robolectric). `SecurityException`,
+  `IllegalStateException` and `RuntimeException` are caught at the boundary and become one
+  typed `SpeechEvent.Failure`. `CancellationException` is **rethrown**: kotlinx's version
+  extends `IllegalStateException` on the JVM, so a plain catch would turn coroutine
+  cancellation into a user-facing error. `Throwable`/`Error` are **not** caught — an
+  `OutOfMemoryError` is not "the recognizer was unavailable" and must not be dressed up as
+  retryable.
+- **Ordering on a contained failure:** invalidate the session FIRST, then report through a
+  new deliverable slot. `isCurrent` stays false, so a half-created recognizer's late
+  callback is rejected, while the one explanation still gets out. Reversed, a late
+  `onError` could add a **second** error row.
+- **Taxonomy:** three values reused (`PERMISSION_DENIED` for `SecurityException`,
+  `RECOGNIZER_BUSY` for `IllegalStateException`-on-start) and **exactly one added**,
+  `RECOGNIZER_START_FAILED`. `SERVICE_UNAVAILABLE` was rejected as a lie — the VM has
+  already proved a service exists — and `RECOGNIZER_BUSY` as a lie too, since nothing is
+  busy. The copy: *"The speech service could not be started on this device. Tap the
+  microphone and try again."* It arrives as an ordinary `SpeechEvent.Failure` through the
+  existing stream, so there is **no parallel error channel**.
+- **Policies preserved unchanged:** bounded consecutive-failure recovery (contained
+  failures feed the **same** counter via `markDeliverableAndCountFailure`, so A-08 creates
+  no invisible second recovery path); **no** automatic provider retry after a recognition
+  error (the documented residual limitation, deliberately not "fixed"); creation-time-only
+  fallback; A-11 ordering; gate/app-choice semantics; the `debuggable`-only `ARIA_STT`
+  gate, which now also carries a `BOUNDARY_CONTAINED` line so containment is not silence.
+- **Not changed:** parser, handlers, assurance, TTS, duplicate-suppression window, history
+  persistence, permission flows, typed input, dependencies, version metadata (still 6 /
+  1.5.0), `applicationId`.
+- **Tests (source counts, not run results):** +27 JVM — 20 in
+  `voice/RecognizerBoundaryTest`, 7 in `ui/AssistantViewModelBoundaryFailureTest` — and no
+  instrumented tests. No pre-existing test was modified. Expected run: **687 JVM / 56
+  instrumented** against the owner-verified A-11 baseline of 660 / 56. **Re-run pending
+  owner run.**
+- **Documented in** `docs/PHASE-A08-BOUNDARY.md`: the containment contract, the boundary
+  call → exception → event table, the taxonomy decision, what stays unguarded on purpose,
+  the test matrix, and the device script — including why
+  `adb shell pm revoke … RECORD_AUDIO` is **not** a valid test (the system kills the
+  process, which is correct behaviour and proves nothing).
+- **What this does NOT establish:** that a real vendor service throws the way the JVM
+  tests script it. The tests prove the in-process contract; the device script covers the
+  observable half. Containment is defensive — a well-behaved device never exercises it, so
+  a null device result is still a result.
+
 ## PHASE A-11 — barge in when listening begins (NOT a release)
 
 **Verification: COMPLETE — owner, 2026-12-10, Samsung SM-A566B / Android 17.**
