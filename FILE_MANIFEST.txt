@@ -190,7 +190,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 96be5645aba65bcb  docs/DEVICE-DIAGNOSIS.md
 9932bc43ccff013f  docs/PHASE-A05-ASSURANCE.md
 f37460b872b46773  docs/PHASE-A09-APP-CHOICE.md
-e8ce8e4d1904b3f8  docs/PHASE-A11-BARGE-IN.md
+82392bb6e9de1b21  docs/PHASE-A11-BARGE-IN.md
 7086a30408bfd077  docs/PHASE-P1.6.md
 5f340544834ffeaf  docs/PHASE-P1.md
 8792d68a51f5ed57  docs/PHASE-R1.md

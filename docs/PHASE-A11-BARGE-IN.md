@@ -151,7 +151,7 @@ cancelled.
 document claimed the id-bearing contract already held and that A-11 could rely on
 ordering alone. The owner run disproved that: one new test failed, and the failure was
 a real leak in the production code, not a fixture mistake. This section now describes
-what is true after `fix/a11-idless-vs-idbearing`.
+what is true after the correction on `fix/a11-barge-in` (`474d5b6`).
 
 ### 6.1 The two rules
 
