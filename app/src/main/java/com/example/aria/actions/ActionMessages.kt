@@ -188,7 +188,28 @@ object ActionMessages {
     const val SYSTEM_SETTINGS_UNAVAILABLE =
         "ARIA could not read or change system settings."
 
-    fun brightnessValue(percentage: Int): String = "Screen brightness is $percentage%."
+    /**
+     * PHASE A-06 — the STORED brightness setting, not the screen.
+     *
+     * WHY THE WORDING CHANGED: this reports `Settings.System.SCREEN_BRIGHTNESS` read
+     * back after the write. When `SCREEN_BRIGHTNESS_MODE` is AUTOMATIC the system
+     * scales that number against ambient light, so the stored value is NOT the
+     * brightness the user sees. "Screen brightness is 40%." therefore claimed an
+     * observation ARIA never made. "Brightness setting is 40%." is exactly what was
+     * written and read back, and claims nothing more.
+     */
+    fun brightnessSettingValue(percentage: Int): String =
+        "Brightness setting is $percentage%."
+
+    /**
+     * PHASE A-06 — the residual limitation, disclosed in the same sentence.
+     *
+     * Appended ONLY when the mode was successfully read AND is AUTOMATIC. An
+     * unreadable mode appends nothing: unknown is not the same as off, and claiming
+     * adaptive is off would be a fresh lie of exactly the kind this phase removes.
+     */
+    const val BRIGHTNESS_ADAPTIVE_DISCLOSURE =
+        " Adaptive brightness is on, so the screen may not match this value."
 
     fun autoRotateValue(enabled: Boolean): String =
         "Auto-rotate is ${if (enabled) "on" else "off"}."

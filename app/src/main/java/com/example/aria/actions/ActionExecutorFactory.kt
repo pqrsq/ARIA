@@ -57,7 +57,16 @@ fun createAndroidActionExecutor(context: Context): AndroidActionExecutor {
         torchHandler = TorchActionHandler(torch),
         alarmHandler = AlarmActionHandler(launcher),
         connectivityHandler = ConnectivityActionHandler(launcher),
-        deviceSettingsHandler = DeviceSettingsActionHandler(systemSettings, writeSettings),
+        deviceSettingsHandler = DeviceSettingsActionHandler(
+            settings = systemSettings,
+            writeSettingsChecker = writeSettings,
+            // PHASE A-06 — the mode-read diagnostic follows the project's existing
+            // rule: compiled in, emitted only from a debuggable APK.
+            diagnosticsEnabled = com.example.aria.BuildConfig.DEBUG,
+            logger = DeviceSettingsActionHandler.DiagnosticsLogger { tag, message ->
+                android.util.Log.d(tag, message)
+            }
+        ),
         conversionHandler = UnitConverterActionHandler(),
         noteHandler = NoteActionHandler(
             noteStore = FileNoteStore(directory = context.filesDir),
