@@ -45,8 +45,8 @@ Located by symbol, not by line number (the file is ~1960 lines).
 | `stopCurrentUtterance()` | `currentUtteranceId?.let { tts.stop() }` then cleared `currentUtteranceId` and `awaitingUtteranceId`. Already idempotent — a null id meant no engine call at all. |
 | `speak(reply)` | `SpeakPriority.APPEND`; sets `SPEAKING` only when the status is **not** settled. |
 | `acknowledgeOutLoud()` | `SpeakPriority.REPLACE`; increments `spokenTurns` and sets `SPEAKING`. |
-| `onTtsEvent()` | `SpeakStarted` uses `isCurrentUtteranceStart`; `SpeakFinished`/`SpeakFailed` use `isCurrentUtterance` and settle a `SPEAKING` card via `settledStatusFor`. |
-| `isCurrentUtterance(id)` | `id == null \|\| awaitingUtteranceId == null \|\| id == awaitingUtteranceId` — deliberately permissive, documented as such. |
+| `onTtsEvent()` | `SpeakStarted` used `isCurrentUtteranceStart`; `SpeakFinished`/`SpeakFailed` used `isCurrentUtterance` and settled a `SPEAKING` card via `settledStatusFor`. `SpeakFinished` was status-guarded; `SpeakFailed` was **not**. |
+| `isCurrentUtterance(id)` | `id == null \|\| awaitingUtteranceId == null \|\| id == awaitingUtteranceId` — the middle term admitted **any** event whenever nothing was awaited. See §6.2 for what that cost, and §6.3 for the current form. |
 | `isSettled(status)` | True for `ERROR`, `REJECTED`, `NOT_UNDERSTOOD`, `REQUESTED`, `HANDED_OFF`, `CONFIRMING`, `CHOOSING_APP`. |
 | `settledStatusFor(state)` | Derived from the newest history row; transient states fall back to `SUCCESS`. |
 | `onAppBackgrounded()` | Dismisses gate/question, cancels execution and recognition, calls `tts.stop()` **directly** (not via `stopCurrentUtterance`), clears both ids, settles to `IDLE`. |
@@ -147,32 +147,73 @@ cancelled.
 
 ## 6. The stale-callback contract (acceptance D)
 
-The contract was **not** tightened. `isCurrentUtterance` keeps its null-permissive
-branch, for the reasons its own KDoc records (`stop()` emits an id-less finish, and
-`onAppBackgrounded()` depends on that event being honoured).
+**Correction, recorded rather than quietly rewritten.** The first version of this
+document claimed the id-bearing contract already held and that A-11 could rely on
+ordering alone. The owner run disproved that: one new test failed, and the failure was
+a real leak in the production code, not a fixture mistake. This section now describes
+what is true after `fix/a11-idless-vs-idbearing`.
 
-A-11 relies on **ordering** instead of on a stricter predicate:
+### 6.1 The two rules
 
-1. The ids are detached *before* the LISTENING card is published.
-2. So the id-less `SpeakFinished` that `stop()` emits is evaluated against
-   `awaitingUtteranceId == null`. If it arrives while the card is still the previous
-   settled result, it finds a non-`SPEAKING` status and changes nothing. If it arrives
-   after the publish (the ordinary case — the TTS event stream is a `SharedFlow` and is
-   delivered on the main dispatcher), it finds `LISTENING`, and the settle branch is
-   guarded by `status == SPEAKING`, so it changes nothing.
-3. An **id-bearing** event from the stopped utterance fails both `isCurrentUtterance`
-   (non-null, mismatched) and `isCurrentUtteranceStart` (non-null, nothing awaited), so
-   it cannot repaint or warn on the new card.
+`isCurrentUtterance(id)` is `id == null || (awaitingUtteranceId != null && id == awaitingUtteranceId)`.
 
-This is the same consume-before-publish discipline the V1.4 gate uses when it takes the
-gate out of the state *before* dispatching.
+1. **An id-less event is always accepted.** `TextToSpeechManager.stop()` emits an
+   id-less `SpeakFinished`; that is the engine's intentional "audio stopped" report.
+   `onAppBackgrounded()` depends on it being honoured, and a silent engine failure
+   reported without an id must still reach the user. **This branch is still
+   deliberately permissive and was not touched.** R1's T5
+   (`barge-in still settles the previous utterance whose id was cleared`) guards it.
+2. **An id-bearing event must match a live awaited id.** A non-null id is a positive
+   claim about one specific utterance. After a detach, nothing is awaited, so the
+   claim cannot be true and the event is inert.
 
-Four tests cover it: id-bearing finish, id-bearing start, id-bearing failure, and the
-id-less finish — each asserting the LISTENING card is untouched.
+### 6.2 What the old predicate actually did
+
+The old predicate was `id == null || awaitingUtteranceId == null || id == awaitingUtteranceId`.
+The middle term admitted **any** event whenever nothing was awaited. That was benign
+only while ids stayed attached — and A-11 detaches them first, in
+`stopCurrentUtterance()`, which is the entire point of the phase. From that moment
+`awaitingUtteranceId` is null, so every late callback from the silenced reply, all of
+which carry its old id, was judged "ours":
+
+- `SpeakFinished` survived **by luck**: its settle branch only acts on a `SPEAKING`
+  card, and the tap has already made it `LISTENING`.
+- `SpeakFailed` has no such guard — it writes `ttsMessage` unconditionally, because a
+  genuine mid-utterance failure must warn over a settled card. So a stale failure from
+  the reply the user barged in on painted *"ARIA could not speak that reply"* over the
+  new `LISTENING` card. That is the failing test.
+
+The lesson is worth keeping: **ordering alone was not sufficient, and the passing
+`SpeakFinished` test gave false confidence** because the status guard masked the same
+predicate defect. A test that passes for a reason unrelated to the property under test
+is not evidence for that property.
+
+### 6.3 The fix, and what it deliberately does not change
+
+- Id-bearing events that match nothing are inert in **all three** handlers.
+- `isCurrentUtteranceStart` was **deleted**. It existed to stop an id-bearing start from
+  reopening a card that an id-less stop had settled; rule 2 now gives that for free, and
+  two functions implementing one rule would drift. `SpeakStarted` uses
+  `isCurrentUtterance`.
+- `acknowledgeOutLoud()` now records `awaitingUtteranceId`. It previously set only
+  `currentUtteranceId`, so its own events were "ours" only through the permissive middle
+  term. Leaving that alone would have silently dropped a genuine failure of the
+  acknowledgement — the fix must not create a new silence.
+- The id-less branch, the settle guard (`status == SPEAKING`), `settledStatusFor`, and
+  the "a genuine failure still warns" rule are all unchanged.
+
+An id-less `SpeakFailed` therefore still warns **and** still leaves `LISTENING` alone:
+the warning is written, the status is not repainted. Both halves are pinned.
+
+### 6.4 Tests
+
+Six now cover this area: id-bearing finish, id-bearing start, id-bearing failure, the
+id-less finish, an all-three-events-at-once invariant test that does not depend on
+ordering at all, and an id-less-failure test that keeps the permissive branch honest.
 
 ## 7. Test matrix
 
-JVM (`app/src/test/.../ui/AssistantViewModelBargeInTest.kt`, **18 tests**), unless marked.
+JVM (`app/src/test/.../ui/AssistantViewModelBargeInTest.kt`, **20 tests**), unless marked.
 
 | Acceptance | Test |
 |---|---|
@@ -190,6 +231,8 @@ JVM (`app/src/test/.../ui/AssistantViewModelBargeInTest.kt`, **18 tests**), unle
 | D — stale start | `an id-bearing start from the stopped utterance cannot reopen a settled card` |
 | D — stale failure | `an id-bearing failure from the stopped utterance cannot warn on the new card` |
 | D — id-less | `the id-less finish emitted by stop does not turn LISTENING into SUCCESS` |
+| D — predicate, not ordering | `an id-bearing failure cannot warn even though the ids were detached by the tap` (all three stale events, no reliance on the status guard — this is the test the owner run turned red) |
+| D — permissive branch kept | `an id-less failure from the stopped utterance still warns, so the contract stays permissive` |
 | B — muted | `a muted engine still starts listening and stops nothing` |
 | B — dead engine | `an unavailable engine still starts listening without a stop-related state change` |
 | F — typed | `typed input never opens a microphone and keeps its own barge-in` |
@@ -205,8 +248,8 @@ sequence rather than inferred from two independent counters.
 
 **Counts are source `@Test` annotations, not run results.** Pre-change owner baseline
 on this tree: JVM 640 executed / 0 failures / 0 errors / 0 skipped; instrumented 55/55
-on a Samsung SM-A566B (Android 17). A-11 adds 18 JVM and 1 instrumented test, so the
-expected counts are **658 JVM** / **56 instrumented** — to be confirmed from JUnit XML
+on a Samsung SM-A566B (Android 17). A-11 adds 20 JVM and 1 instrumented test, so the
+expected counts are **660 JVM** / **56 instrumented** — to be confirmed from JUnit XML
 by the owner, not claimed here.
 
 ## 8. Owner device-test script (A56 and A51)

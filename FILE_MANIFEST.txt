@@ -5,8 +5,8 @@ This file does not list itself (its own hash would change once written).
 d2d493639a7513c1  .gitignore
 50283f80ef630118  .kotlin/errors/errors-1795606489469.log
 e83ec606917052b1  LICENSE
-b9366a5144eff973  PROJECT_STATUS.md
-a31e91aa7d285e2b  README.md
+379447979c0e9f0b  PROJECT_STATUS.md
+01ee8b637a6db0cf  README.md
 be7f58b2fd614a80  app/build.gradle.kts
 fc976f80435446d7  app/proguard-rules.pro
 1086274509b9267f  app/release/app-release.apk
@@ -97,7 +97,7 @@ fa71a6950be8da0c  app/src/main/java/com/example/aria/permissions/AndroidRuntimeP
 5d934b753b83d9c9  app/src/main/java/com/example/aria/ui/AppChoice.kt
 e1b417237a680aaf  app/src/main/java/com/example/aria/ui/AssistantScreen.kt
 43520e1c9623c9b4  app/src/main/java/com/example/aria/ui/AssistantUiState.kt
-dba70275bc094dc5  app/src/main/java/com/example/aria/ui/AssistantViewModel.kt
+2e7f63817ca8e70a  app/src/main/java/com/example/aria/ui/AssistantViewModel.kt
 a526ba7506c42c64  app/src/main/java/com/example/aria/ui/ConfirmationGate.kt
 7892cb44b9b6b4c6  app/src/main/java/com/example/aria/ui/MicrophonePermissionController.kt
 d4594e76babfc1d3  app/src/main/java/com/example/aria/ui/ViewModelFactory.kt
@@ -164,7 +164,7 @@ dc1fb1d24954d4b8  app/src/test/java/com/example/aria/notes/FakeNoteStore.kt
 7b295ee9e2693315  app/src/test/java/com/example/aria/ui/AssistantUiStateTest.kt
 22f204b35402842b  app/src/test/java/com/example/aria/ui/AssistantViewModelAppChoiceTest.kt
 e129a7268cdd3720  app/src/test/java/com/example/aria/ui/AssistantViewModelAssuranceTest.kt
-208e537691b97461  app/src/test/java/com/example/aria/ui/AssistantViewModelBargeInTest.kt
+a90af6788086c888  app/src/test/java/com/example/aria/ui/AssistantViewModelBargeInTest.kt
 35b9ad7222b6a648  app/src/test/java/com/example/aria/ui/AssistantViewModelConfirmationGateTest.kt
 2628c681660c14b8  app/src/test/java/com/example/aria/ui/AssistantViewModelHistoryTest.kt
 1741fc309645648f  app/src/test/java/com/example/aria/ui/AssistantViewModelPhase5ContractTest.kt
@@ -190,7 +190,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 96be5645aba65bcb  docs/DEVICE-DIAGNOSIS.md
 9932bc43ccff013f  docs/PHASE-A05-ASSURANCE.md
 f37460b872b46773  docs/PHASE-A09-APP-CHOICE.md
-7f93dbe01e0e2a66  docs/PHASE-A11-BARGE-IN.md
+e8ce8e4d1904b3f8  docs/PHASE-A11-BARGE-IN.md
 7086a30408bfd077  docs/PHASE-P1.6.md
 5f340544834ffeaf  docs/PHASE-P1.md
 8792d68a51f5ed57  docs/PHASE-R1.md

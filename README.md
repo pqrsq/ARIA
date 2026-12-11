@@ -312,17 +312,17 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 | Source set | `@Test` annotations | Main coverage |
 |---|---:|---|
-| `app/src/test` (JVM) | **658** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, and deterministic concurrency/regression cases. |
+| `app/src/test` (JVM) | **660** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, and deterministic concurrency/regression cases. |
 | `app/src/androidTest` (instrumented) | **56** | Compose screens/debug input/status cards, the A-09 choice card, the A-11 listening-card case, history and notes file adapters, and Android launcher behavior. |
-| **Total source annotations** | **714** | Source inventory only; not a test-run result. |
+| **Total source annotations** | **716** | Source inventory only; not a test-run result. |
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
 Run results are separate from this inventory and are recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). Last owner runs on the V1.5 tree: JVM **640 / 0 failures**, instrumented **55 / 0** on a Samsung SM-A566B, `assembleDebug` and `assembleRelease` successful. `lintDebug --rerun-tasks` reported **4 `[NewApi]` errors** on that tree; they are fixed in V1.5 and the re-run is pending.
 
-The 18 JVM and 1 instrumented tests added by **A-11 have not been run** — that phase is `verification pending — owner run`, and its expected counts are **658 JVM / 56 instrumented**.
+The 20 JVM and 1 instrumented tests added by **A-11 have not been run** — that phase is `verification pending — owner run`, and its expected counts are **660 JVM / 56 instrumented**.
 
-### Source inventory (658 JVM + 56 instrumented = 714 annotations)
+### Source inventory (660 JVM + 56 instrumented = 716 annotations)
 
 | Source file under `app/src/test/java/com/example/aria/` (or `app/src/androidTest/...` for instrumented) | `@Test` |
 |---|---:|
