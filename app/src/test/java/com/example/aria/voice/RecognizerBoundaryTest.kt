@@ -3,6 +3,7 @@ package com.example.aria.voice
 import kotlin.coroutines.cancellation.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -46,17 +47,34 @@ class RecognizerBoundaryTest {
 
     private val sessionId = 7L
 
+    /**
+     * Runs the containment and returns the error it EMITTED, or null when it
+     * emitted none.
+     *
+     * WHY IT READS THE RECORDING rather than the call's return value: the function
+     * under test returns `T?` (null means "contained"), which for a `Unit` block is
+     * `Unit?` — not the `SpeechError?` the assertions here care about. Deriving the
+     * answer from what was actually emitted is also the stronger assertion: it
+     * proves the event reached the sink, not merely that the call reported failure.
+     */
     private fun Recorder.contain(
         call: RecognizerBoundaryCall,
         block: () -> Unit
-    ): SpeechError? = containRecognizerBoundary(
-        call = call,
-        sessionId = sessionId,
-        freezeSession = ::freeze,
-        emitFailure = ::emit,
-        logContained = { _, _ -> logs(sessionId) },
-        block = { block() }
-    )
+    ): SpeechError? {
+        val before = failures.size
+        containRecognizerBoundary(
+            call = call,
+            sessionId = sessionId,
+            freezeSession = ::freeze,
+            emitFailure = ::emit,
+            logContained = { _, _ -> logs(sessionId) },
+            block = {
+                block()
+                true
+            }
+        )
+        return failures.drop(before).singleOrNull()?.second
+    }
 
     private val create = RecognizerBoundaryCall.Create(detail = "test")
     private val start = RecognizerBoundaryCall.Start(detail = "test")
@@ -205,7 +223,9 @@ class RecognizerBoundaryTest {
         val recorder = Recorder()
         var current = false
 
-        val contained = containRecognizerBoundary(
+        // Explicit T: a `{ throw }` block has type Nothing, and leaving T to
+        // inference there is needlessly clever.
+        val contained = containRecognizerBoundary<Boolean>(
             call = start,
             sessionId = sessionId,
             freezeSession = recorder::freeze,
@@ -223,7 +243,7 @@ class RecognizerBoundaryTest {
     fun `a contained failure for a still-current session is reported`() {
         val recorder = Recorder()
 
-        val contained = containRecognizerBoundary(
+        val contained = containRecognizerBoundary<Boolean>(
             call = start,
             sessionId = sessionId,
             freezeSession = recorder::freeze,
@@ -287,10 +307,10 @@ class RecognizerBoundaryTest {
             "must NOT claim no service exists — the VM already proved one does: $copy",
             !copy.contains("No speech recognition service")
         )
-        assertEquals(
+        assertNotEquals(
             "and it is distinct from the service-unavailable sentence",
-            false,
-            copy == SpeechMessages.forError(SpeechError.SERVICE_UNAVAILABLE)
+            SpeechMessages.forError(SpeechError.SERVICE_UNAVAILABLE),
+            copy
         )
     }
 

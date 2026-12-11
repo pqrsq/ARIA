@@ -17,6 +17,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -132,9 +133,8 @@ class AssistantViewModelBoundaryFailureTest {
             val state = vm.uiState.value
             assertEquals(AssistantStatus.ERROR, state.status)
             assertNull("no live partial transcript survives", state.rawSpeech)
-            assertEquals(
+            assertFalse(
                 "and the permission prompt is not left armed",
-                false,
                 state.isAwaitingPermission
             )
         }

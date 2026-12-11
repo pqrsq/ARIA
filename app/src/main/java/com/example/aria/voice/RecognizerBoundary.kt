@@ -146,8 +146,16 @@ internal fun boundaryFailureFor(
  *   [shouldReport] said no — in which case the failure is still contained (never
  *   propagated) but deliberately silent, because the session it belonged to is
  *   already gone and the user has already been told why.
+ *
+ * WHY THIS IS NOT `inline`. It was, and it did not compile: `freezeSession` and
+ * `emitFailure` are function-typed parameters that get passed as VALUES into
+ * [onContainedBoundaryFailure], which is not inline, and Kotlin forbids using an
+ * inline parameter as a value ("add 'noinline'"). Adding `noinline` would have
+ * made the `inline` keyword do nothing useful, so the honest fix was to drop it.
+ * There is no cost: this runs at most once per microphone tap, and `block` is a
+ * plain lambda the JIT handles fine.
  */
-internal inline fun <T : Any> containRecognizerBoundary(
+internal fun <T : Any> containRecognizerBoundary(
     call: RecognizerBoundaryCall,
     sessionId: Long,
     freezeSession: (Long) -> Unit,
@@ -187,7 +195,6 @@ internal inline fun <T : Any> containRecognizerBoundary(
  * could then resurrect an abandoned session. Freezing requires the session to
  * still be live, which is the pre-A-08 `isCurrent` guard expressed atomically.
  */
-@PublishedApi
 internal fun onContainedBoundaryFailure(
     call: RecognizerBoundaryCall,
     sessionId: Long,
