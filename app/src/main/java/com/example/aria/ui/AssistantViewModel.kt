@@ -1437,6 +1437,17 @@ class AssistantViewModel(
         if (utteranceId != null) {
             spokenTurns++
             currentUtteranceId = utteranceId
+            // A-11: the acknowledgement is an utterance ARIA is waiting on, so it
+            // is recorded as one — exactly as speak() does for a result sentence.
+            // It used to be tracked by `currentUtteranceId` alone, which only
+            // worked because `isCurrentUtterance` accepted ANY event while
+            // `awaitingUtteranceId` was null (nothing was awaited between the stop
+            // and the result sentence). Now that an id-bearing event must match a
+            // live awaited id, an id-bearing failure of the acknowledgement would
+            // otherwise be dropped and the user would never be told the engine
+            // refused their reply's cue. Recording it keeps that warning, and makes
+            // "awaited" mean the same thing in both speak paths.
+            awaitingUtteranceId = utteranceId
             _uiState.update {
                 it.copy(
                     status = AssistantStatus.SPEAKING,
@@ -1486,7 +1497,7 @@ class AssistantViewModel(
             // Synchronous starts emitted before speak() returns are harmless: the
             // call sites set SPEAKING after they receive the ID.
             is TtsEvent.SpeakStarted -> {
-                val isOurs = isCurrentUtteranceStart(event.utteranceId)
+                val isOurs = isCurrentUtterance(event.utteranceId)
                 _uiState.update { state ->
                     if (!isOurs || state.lastSpokenText == null || isSettled(state.status)) state
                     else state.copy(status = AssistantStatus.SPEAKING)
@@ -1539,54 +1550,58 @@ class AssistantViewModel(
     }
 
     /**
-     * PHASE 6.5 (D7) / R1 (C2b) — true when a finish/failure event belongs to
-     * the utterance being awaited.
+     * PHASE 6.5 (D7) / R1 (C2b) / A-11 — true when a TTS event belongs to the
+     * utterance ARIA is waiting on.
      *
-     * A null id (the engine stopped everything, or a fake without ids) is
-     * accepted: those events are about "audio stopped", not about one utterance,
-     * and ignoring them would leave the card stuck on SPEAKING.
+     * TWO RULES, AND THEY ARE NOT THE SAME RULE:
      *
-     * DELIBERATELY PERMISSIVE, AND LEFT THAT WAY ON PURPOSE. The obvious
-     * "tightening" — `utteranceId != null && utteranceId == awaitingUtteranceId` —
-     * was evaluated and rejected, because the id-less event is not noise, it is
-     * the engine's *intentional* stop:
+     *  1. **An id-less event is always accepted.** Those events are about "audio
+     *     stopped", not about one utterance: [TextToSpeechManager.stop] emits an
+     *     id-less `SpeakFinished`, `onAppBackgrounded()` depends on that event
+     *     being honoured, and a silent engine failure reported without an id still
+     *     has to reach the user. THIS IS DELIBERATELY PERMISSIVE AND STAYS THAT
+     *     WAY; the tightening R1 rejected — `id != null && id == awaiting` — would
+     *     have dropped exactly these events, and it is still rejected. R1's T5
+     *     (`barge-in still settles the previous utterance whose id was cleared`)
+     *     pins it and still passes.
      *
-     *  - [TextToSpeechManager.stop] emits `SpeakFinished()` with NO id (line 216).
-     *    That is the event a barge-in or a trip to the background produces, and
-     *    something has to settle the card when it arrives.
-     *  - `onAppBackgrounded()` relies on exactly that: it stops the engine and then
-     *    clears both ids, and the id-less event must still be honoured.
-     *  - A silent engine failure reported without an id still has to reach the
-     *    user; the "speak failure" tests assert that an id-less `SpeakFailed`
-     *    produces the warning.
+     *  2. **An id-bearing event must match a live awaited id.** A non-null id is a
+     *     positive claim ABOUT A SPECIFIC utterance, and after a detach ARIA is
+     *     waiting on nothing, so the claim cannot be true.
      *
-     * Making matching strict would therefore require resetting the state
-     * synchronously at every `stop()` call site to replace what the id-less event
-     * currently does — a behavioural change to barge-in, which this round is
-     * explicitly forbidden from making.
+     * WHY RULE 2 HAD TO CHANGE IN A-11 (this is the A-11 defect the owner run
+     * found). The predicate used to admit any event whenever
+     * `awaitingUtteranceId == null`. That was benign only while the ids were left
+     * attached — but A-11 detaches them FIRST, in [stopCurrentUtterance], which is
+     * the whole point of the phase: the tap silences the reply before the
+     * recogniser opens. So from that moment `awaitingUtteranceId` is null, and
+     * every late callback from the silenced reply — which carries its old id —
+     * was judged "ours":
      *
-     * WHAT WAS ACTUALLY FIXED INSTEAD (C2a): a *non-matching, id-bearing*
-     * finish/failure event is ignored by BOTH handlers. That was the real defect:
-     * an old utterance carrying an identifiable id repainted the current card.
-     * It is fixed without touching the id-less contract.
+     *  - `SpeakFinished` was saved by luck: its settle branch only acts on a
+     *    `SPEAKING` card, and the card is `LISTENING`.
+     *  - `SpeakFailed` has no such guard — it writes `ttsMessage`
+     *    unconditionally, because a genuine mid-utterance failure must warn even
+     *    over a settled card. So a stale failure from the reply the user just
+     *    barged in on painted "ARIA could not speak that reply" over the
+     *    LISTENING card that replaced it.
      *
-     * NOTE ON THE `awaitingUtteranceId == null` TERM: finish/failure events keep
-     * their permissive behavior when nothing is awaited, so an id-less stop still
-     * settles the card after IDs have been cleared. `SpeakStarted` uses the
-     * separate [isCurrentUtteranceStart] predicate: a non-null start ID must match
-     * a non-null awaited ID, or a delayed callback could reopen that settled card.
+     * Requiring an id-bearing event to match a live awaited id closes that without
+     * touching rule 1: the stale id matches nothing, so it is inert. No genuine
+     * failure is lost, because [awaitingUtteranceId] is cleared only by (a) a
+     * matching finish/failure, (b) [stopCurrentUtterance], and (c)
+     * `onAppBackgrounded()` — and in (b) and (c) the utterance was silenced on
+     * purpose, so its later failure is stale by definition.
+     *
+     * ONE PREDICATE FOR STARTS AND FINISHES. `SpeakStarted` used to have its own
+     * `isCurrentUtteranceStart`, because an id-bearing start arriving after an
+     * id-less stop could reopen a card that stop had settled. Under rule 2 that
+     * cannot happen — nothing is awaited, so nothing matches — and two functions
+     * implementing one rule would only invite them to drift apart. Id-less starts
+     * remain accepted for the reason `speak()`'s call sites publish `SPEAKING`
+     * once they have the id even if the engine reports start synchronously first.
      */
     private fun isCurrentUtterance(utteranceId: String?): Boolean =
-        utteranceId == null || awaitingUtteranceId == null || utteranceId == awaitingUtteranceId
-
-    /**
-     * A non-null `SpeakStarted` is current only when its ID still matches an
-     * awaited utterance. Unlike finish events, an ID-bearing start after an
-     * id-less intentional stop must not reopen the card that the stop settled.
-     * Id-less starts remain accepted; `speak()` callers publish SPEAKING once
-     * they have the ID even if the engine reports start synchronously first.
-     */
-    private fun isCurrentUtteranceStart(utteranceId: String?): Boolean =
         utteranceId == null || (awaitingUtteranceId != null && utteranceId == awaitingUtteranceId)
 
     /**

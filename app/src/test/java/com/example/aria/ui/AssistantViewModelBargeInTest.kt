@@ -16,7 +16,9 @@ import com.example.aria.voice.FakeTextToSpeechManager
 import com.example.aria.voice.SpeechError
 import com.example.aria.voice.SpeakPriority
 import com.example.aria.voice.SpeechEvent
+import com.example.aria.voice.TtsError
 import com.example.aria.voice.TtsEvent
+import com.example.aria.voice.TtsMessages
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -24,6 +26,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -436,16 +439,24 @@ class AssistantViewModelBargeInTest {
                 AssistantStatus.LISTENING,
                 vm.uiState.value.status
             )
-            // COMPARE, DON'T ASSUME NULL. This used to assert the warning stayed
-            // null, which quietly depended on the fixture (a fake engine that never
-            // reports a failure) rather than on the rule being tested: "a stale
-            // event changes nothing". Capturing the value first and comparing is the
-            // same rule, but it holds whatever the engine did before the tap — and
-            // the previous version failed for exactly that reason, reporting a
-            // warning the fixture itself had left over.
+            // THIS TEST WAS RIGHT TO FAIL, and an earlier "fixture fix" had hidden
+            // the reason. That fix compared against the warning captured just after
+            // the tap. Where the capture was already null that compared null to null
+            // and passed or failed purely on whether the leak fired — it never named
+            // the rule. The rule is: a stale id-bearing failure is INERT, so it adds
+            // no warning of its own. The cause was in the ViewModel, not the fixture:
+            // the tap detaches `awaitingUtteranceId`, the old predicate accepted any
+            // event while nothing was awaited, and `SpeakFailed` writes `ttsMessage`
+            // with no status guard. Requiring an id-bearing event to match a live
+            // awaited id fixed it (see isCurrentUtterance).
             assertEquals(
                 "and must not change the warning on the new card",
                 ttsMessageBefore,
+                vm.uiState.value.ttsMessage
+            )
+            assertNotEquals(
+                "a stale failure must not add its own warning",
+                TtsMessages.forError(TtsError.SPEAK_FAILED),
                 vm.uiState.value.ttsMessage
             )
         }
@@ -467,6 +478,89 @@ class AssistantViewModelBargeInTest {
             tts.emit(TtsEvent.SpeakFinished())
 
             assertEquals(AssistantStatus.LISTENING, vm.uiState.value.status)
+        }
+
+    @Test
+    fun `an id-bearing failure cannot warn even though the ids were detached by the tap`() =
+        runTest(dispatcher) {
+            // THE ACTUAL A-11 DEFECT, PINNED AT THE PREDICATE RATHER THAN AT THE
+            // ORDERING.
+            //
+            // The test above passes for a reason that has nothing to do with
+            // identity: the settle branch only acts on a SPEAKING card, and the
+            // tap already made it LISTENING. SpeakFailed has no such guard — a
+            // genuine mid-utterance failure must warn over any card — so the same
+            // stale event wrote "ARIA could not speak that reply" onto the new
+            // LISTENING card in the owner's run. The cause was the predicate: it
+            // admitted ANY event while nothing was awaited, and the tap detaches
+            // the awaited id before publishing LISTENING, so every late callback
+            // from the reply the user just barged in on counted as current.
+            //
+            // This test does not rely on ordering at all. It taps, which is what
+            // detaches the ids, and then delivers each stale id-bearing event; each
+            // one must be inert. A future change that re-permits id-bearing events
+            // when nothing is awaited turns this red.
+            val vm = viewModel()
+            vm.voiceTurn("turn the volume up")
+            val stoppedId = tts.lastUtteranceId()!!
+
+            vm.onMicrophoneTapped()
+            val afterTap = vm.uiState.value
+            assertEquals(AssistantStatus.LISTENING, afterTap.status)
+
+            val staleEvents = listOf(
+                "failure" to TtsEvent.SpeakFailed(stoppedId),
+                "finish" to TtsEvent.SpeakFinished(stoppedId),
+                "start" to TtsEvent.SpeakStarted(stoppedId)
+            )
+            staleEvents.forEach { (name, event) ->
+                tts.emit(event)
+                val now = vm.uiState.value
+                assertEquals(
+                    "a stale $name must not repaint the card",
+                    afterTap.status,
+                    now.status
+                )
+                assertEquals(
+                    "a stale $name must not warn on the card",
+                    afterTap.ttsMessage,
+                    now.ttsMessage
+                )
+                assertEquals(
+                    "a stale $name must not resurrect the silenced reply",
+                    afterTap.lastSpokenText,
+                    now.lastSpokenText
+                )
+            }
+        }
+
+    @Test
+    fun `an id-less failure from the stopped utterance still warns, so the contract stays permissive`() =
+        runTest(dispatcher) {
+            // THE OTHER HALF OF THE CONTRACT, GUARDED SO THE FIX ABOVE CANNOT OVERSHOOT.
+            //
+            // Tightening id-bearing events must not make the id-less event inert. It
+            // is the engine's intentional "audio stopped" report, it is what
+            // TextToSpeechManager.stop() emits, and onAppBackgrounded() relies on it
+            // being honoured (R1's T5 pins that too). A silent engine failure that
+            // arrives with no id still has to reach the user, which is why
+            // SpeakFailed stays ungated by status.
+            val vm = viewModel()
+            vm.voiceTurn("turn the volume up")
+
+            vm.onMicrophoneTapped()
+            tts.emit(TtsEvent.SpeakFailed())
+
+            assertEquals(
+                "an id-less failure is still ours and still warns",
+                TtsMessages.forError(TtsError.SPEAK_FAILED),
+                vm.uiState.value.ttsMessage
+            )
+            assertEquals(
+                "but it still must not repaint the LISTENING card",
+                AssistantStatus.LISTENING,
+                vm.uiState.value.status
+            )
         }
 
     // ── B/F. muted and dead engines ──────────────────────────────────────────
