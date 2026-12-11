@@ -3,13 +3,15 @@
 **Status: VERIFIED — owner run, 2026-12-11, Samsung SM-A566B / Android 17, at `decc470`.**
 
 JVM **689 executed / 0 failures / 0 errors / 0 skipped** (JUnit XML), instrumented
-**56/56**, `lintDebug` BUILD SUCCESSFUL (0 errors, 9 pre-existing warnings),
+**56/56**, `lintDebug` BUILD SUCCESSFUL (0 errors, 53 pre-existing warnings),
 `assembleRelease` BUILD SUCCESSFUL. Both counts match the prediction in §7 exactly.
 
 The authoring environment had no JDK, Android SDK or Gradle, so nothing measured here is
 the agent's. §7 lists *source* `@Test` counts; the executed figures above are the owner's.
-§9's device script is still outstanding — the JVM tests prove the in-process contract, the
-script covers what a user actually sees (see "What verification does and does not cover").
+The manual permission-deny observation in §9 was run on 2026-12-11 and passed for what it
+shows — no crash, a usable card, a recoverable microphone. It does **not** prove the
+containment ran, and §9a explains why it cannot. The evidence for the containment branch is
+the 29 JVM boundary tests.
 
 - Base: `origin/master` = `1b9288ca9dce1937517bd296e30db9cc2e7a592b`
 - Branch: `fix/a08-recognizer-boundary`, head `decc4708bcd17cae27e65b6ded8984d2b61ae28e`
@@ -249,12 +251,18 @@ tests and no instrumented ones, so the expected counts are **689 JVM / 56 instru
   (`BOUNDARY_CONTAINED`, naming `at=CREATE|START`), so containment is observable in a bug
   report without ever logging a transcript in a release build.
 
-## 9. Owner device script
+## 9. Owner device check — run 2026-12-11, PASSED for what it shows
+
+**Result (Samsung SM-A566B, Android 17, debug build):** Settings → Apps → ARIA →
+Permissions → Microphone → **Deny** → return to ARIA → tap mic → **usable error card, no
+crash** → re-grant → **next command worked**.
+
+Read §9a before treating that as containment. It is not.
 
 **What the JVM tests can and cannot prove.** They prove the in-process contract for each
 boundary call: throw → invalidate → exactly one typed event → no propagation → next start
 works. They **cannot** prove that a real vendor service throws the way the tests script
-it. The observable half is the device check below.
+it. The steps below are retained as the reproducible description of what was observed.
 
 **Why the obvious `adb` command does not prove the race.** Do **not** treat this as the
 test:
@@ -269,23 +277,26 @@ distinguish a contained failure from a crash. It is **acceptable** if the proces
 here; it is not evidence either way. The in-process race (grant revoked *between* the VM's
 check and the platform call) is covered by the JVM boundary tests, which is why they exist.
 
-**A — denied microphone produces a usable card, not a crash**
+**A — denied microphone produces a usable card, not a crash** — *observed: passed*
 
 1. In system Settings, deny the Microphone permission for ARIA (or deny it from the
    in-app dialog and choose "don't ask again").
 2. Return to ARIA and tap the microphone.
 3. **Observe:** a usable error card with a sentence that tells you what to do — *not* a
-   closed app. No stack trace in Logcat for `com.example.aria` (a `BOUNDARY_CONTAINED`
-   line is fine and expected in a debug build).
+   closed app.
+   **Observed:** the card appeared and the app stayed up. **Logcat was not inspected**, so
+   `BOUNDARY_CONTAINED` was never confirmed — and with the grant already denied this step
+   most likely never reaches the boundary at all (see §9a).
 
-**B — re-granting recovers on the next command**
+**B — re-granting recovers on the next command** — *observed: passed*
 
 1. Grant the Microphone permission again in Settings.
 2. Return to ARIA, tap the microphone, and say "turn the volume up".
 3. **Observe:** the command is recognised and executed. The next tap is not wedged and no
    stale error card survives.
+   **Observed:** the next command worked.
 
-**C — repeated failure still recovers (the bounded policy)**
+**C — repeated failure still recovers (the bounded policy)** — *not run*
 
 1. Cause a start failure three times in a row if the device allows it (e.g. by toggling
    the permission between taps).
@@ -294,9 +305,10 @@ check and the platform call) is covered by the JVM boundary tests, which is why 
    works. This is the pre-existing recovery policy; A-08 only makes sure a failure *inside*
    the recovery create cannot crash instead.
 
-Report what you observe either way. A null result — no crash occurs because the device
-never throws — is still a result; the containment is defensive and a device that behaves
-will never exercise it.
+Report what you observe either way. A null result — no crash, because the permission check
+fires first and the device never throws — is still a result, but it is a result about the
+ViewModel's guard, not about this containment. The containment is defensive and a device
+that behaves will never exercise it.
 
 ## 9a. What verification does and does not cover
 
@@ -309,13 +321,59 @@ a release build assembles. It also proved the numbers moved by exactly the expec
 What it **cannot** establish is that a real vendor recogniser throws the way the JVM tests
 script it. The tests exercise [containRecognizerBoundary] with a throwing lambda; they
 cannot make a physical device's speech service actually raise `SecurityException` mid-call.
-That gap is what §9's device script is for, and it remains the one open item for this
-phase.
 
 This matters for how to read a green run: **the containment is defensive, so a device that
 behaves correctly will never exercise it.** A successful four-command run is therefore
 strong evidence that A-08 broke nothing — it is not evidence that the containment works on
-a hostile device. Those are different claims and only the second needs the manual script.
+a hostile device. Those are different claims.
+
+### The manual device check — observed result, and what it does NOT show
+
+Owner observation, 2026-12-11, Samsung SM-A566B (Android 17), **debug build**:
+
+> Settings → Apps → ARIA → Permissions → Microphone → **Deny** → return to ARIA → tap mic
+> → **usable error card, no crash** → re-grant → **next command worked**.
+
+**PASSED for what it actually shows:** the app did not crash on a denied permission, the
+user was told something usable, and the microphone was recoverable after re-granting.
+
+**It does NOT show that [containRecognizerBoundary] ran.** Two reasons, both important:
+
+1. **Logcat was not inspected**, so the `BOUNDARY_CONTAINED` line that only this
+   containment emits was never confirmed. That line would have been the one positive
+   signal that the new code path executed.
+2. **With the permission denied, the ViewModel's own `RECORD_AUDIO` check almost certainly
+   short-circuits before any platform call is made.** In that case the card the user saw is
+   the **pre-existing `RequiresPermission` path**, which has always produced exactly this
+   outcome — correct, friendly, and entirely outside A-08.
+
+So the observed behaviour is consistent with the containment working, consistent with it
+never being reached, and does not distinguish the two.
+
+### Why a manual device check cannot close this, and why that is expected
+
+Denying the permission through Settings closes the race from the *other* side: the app is
+restarted or re-resumed with the grant already gone, so the ViewModel's guard fires first
+and the boundary is never touched. Causing the real condition means revoking
+`RECORD_AUDIO` in the few milliseconds **between** that guard and
+`recognizerSlot.getOrCreate()` — a window no human can hit by hand, and one that `adb shell
+pm revoke` does not reproduce either, because revoking a permission typically makes the
+system kill the process outright. That kill is correct platform behaviour and proves
+nothing about ARIA.
+
+This is a property of the defect, not a hole in the verification. **A race that exists
+because two operations are not atomic cannot be reproduced by doing them slowly.** The
+in-process contract is therefore established where it can be observed deterministically:
+by the **29 JVM boundary tests**, which drive [containRecognizerBoundary] directly with
+`SecurityException`, `IllegalStateException` and vendor `RuntimeException` and assert
+freeze-then-emit ordering, exactly one event, stale-callback filtering and
+`CancellationException` pass-through. That is the evidence for the containment branch. The
+device observation is evidence for the user-visible outcome, which is a different and
+narrower claim.
+
+Recorded this way deliberately: an unqualified "verified on device" would be a stronger
+statement than the observation supports, and the next reader would inherit a false belief
+about which code path had been exercised.
 
 ## 10. What the first submission got wrong (kept in the record)
 
