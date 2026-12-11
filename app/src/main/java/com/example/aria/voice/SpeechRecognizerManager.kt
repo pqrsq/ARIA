@@ -15,6 +15,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import kotlinx.coroutines.flow.Flow
+import kotlin.coroutines.cancellation.CancellationException
 import java.util.Locale
 
 /**
@@ -68,6 +69,20 @@ enum class SpeechError {
 
     /** No speech recognition service installed or enabled on this device. */
     SERVICE_UNAVAILABLE,
+
+    /**
+     * PHASE A-08 — the platform threw while ARIA was opening or starting the
+     * recognizer (a vendor `RuntimeException`, or a destroyed handle).
+     *
+     * WHY THIS VALUE EXISTS when [SERVICE_UNAVAILABLE] and [RECOGNIZER_BUSY] are
+     * nearby: neither is truthful here. A service *is* available — the ViewModel
+     * checked before starting — and nothing is busy; the handle could not be
+     * built. Saying "no speech service is available" would be a false statement
+     * about the user's device. This value says only what happened: the service
+     * failed to open. It is reached exclusively through
+     * [RecognizerBoundaryCall], so it cannot be produced by a recognition error.
+     */
+    RECOGNIZER_START_FAILED,
 
     /** Anything the platform does not describe more precisely. */
     UNKNOWN
@@ -377,7 +392,27 @@ class AndroidSpeechRecognizerManager(
         destroy = { recognizer -> runCatching { recognizer.destroy() } }
     )
     private val sessionLifecycle = SpeechSessionLifecycle(
-        onRecognizerRecovery = { recognizerSlot.recreate() }
+        // PHASE A-08 — THE RECOVERY CREATE IS ALSO A CREATION, AND IT WAS UPSTREAM
+        // OF EVERY CATCH TOO. Once the consecutive-failure threshold trips, the
+        // NEXT explicit start runs this callback inside `startSession()`, before
+        // any of the containment below. A vendor constructor that throws there
+        // would have escaped exactly as it did on the ordinary path — meaning a
+        // device that fails three times could crash on the fourth tap, which is
+        // the worst possible moment to lose the safety net.
+        //
+        // The exception is recorded and swallowed HERE, at the boundary, and
+        // rethrown by `startListening` inside its own containment, where a session
+        // id exists to report it against. `startSession()` has already advanced its
+        // counter, so the next start simply retries the creation.
+        onRecognizerRecovery = {
+            try {
+                recognizerSlot.recreate()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (vendorFailure: RuntimeException) {
+                recoveryCreationFailure = vendorFailure
+            }
+        }
     )
     private val sessionEvents = SessionSpeechEventStream(
         lifecycle = sessionLifecycle,
@@ -387,6 +422,17 @@ class AndroidSpeechRecognizerManager(
 
     private var isListening = false
     private var isReleased = false
+
+    /**
+     * PHASE A-08 — a creation failure that happened inside the recovery callback.
+     *
+     * Stashed rather than reported there because the callback runs before a
+     * session exists to attach the event to; `startListening` rethrows it into its
+     * own containment so the failure is reported exactly like any other creation
+     * failure. Cleared as soon as it is consumed, so one failed recovery cannot
+     * be reported twice.
+     */
+    private var recoveryCreationFailure: RuntimeException? = null
 
     override fun isRecognitionAvailable(): Boolean =
         SpeechRecognizer.isRecognitionAvailable(appContext)
@@ -401,7 +447,42 @@ class AndroidSpeechRecognizerManager(
             val session = sessionLifecycle.startSession()
             currentSession = session.id
             val reused = recognizerSlot.hasInstance && !session.recreatedRecognizer
-            val recognizer = recognizerSlot.getOrCreate()
+
+            // PHASE A-08 — a recovery create that failed inside `startSession()`
+            // is surfaced here, on the session that was just started, instead of
+            // being lost. See `recoveryCreationFailure`.
+            recoveryCreationFailure?.let { failure ->
+                recoveryCreationFailure = null
+                val recoveryCall = RecognizerBoundaryCall.Create(detail = "recovery")
+                logContainedBoundaryFailure(recoveryCall, failure)
+                onContainedBoundaryFailure(
+                    call = recoveryCall,
+                    sessionId = session.id,
+                    throwable = failure,
+                    freezeSession = { sessionLifecycle.freezeForTerminalFailureReport(it) },
+                    emitFailure = { id, error -> emitBoundaryFailure(id, error) }
+                )
+                return@runOnMain
+            }
+
+            // PHASE A-08 — CREATION IS THE LESS-GUARDED HALF, AND IT IS UPSTREAM
+            // OF THE EXISTING try/catch. It used to sit OUT HERE, outside every
+            // catch, so a vendor constructor throwing SecurityException (grant
+            // revoked between the VM's check and this call) or RuntimeException
+            // (vendor ROM refusing to bind) escaped into the main looper and took
+            // the process down with no card and no history row. The session has
+            // already been started at this point, so the failure is reported on
+            // that session and the session is then invalidated.
+            val recognizer = containRecognizerBoundary(
+                call = RecognizerBoundaryCall.Create(detail = "session=${session.id}"),
+                sessionId = session.id,
+                freezeSession = { sessionLifecycle.freezeForTerminalFailureReport(it) },
+                emitFailure = { id, error -> emitBoundaryFailure(id, error) },
+                logContained = ::logContainedBoundaryFailure
+            ) {
+                recognizerSlot.getOrCreate()
+            } ?: return@runOnMain
+
             recognizer.setRecognitionListener(platformListener(session.id))
             isListening = true
 
@@ -418,13 +499,31 @@ class AndroidSpeechRecognizerManager(
                 logInputRoute("PRE_START")
             }
 
-            try {
+            // PHASE A-08 — the START boundary. Previously only IllegalStateException
+            // was caught, so SecurityException (the documented revoked-permission
+            // race) and any vendor RuntimeException escaped. The containment now
+            // also owns the "clear listening state before reporting" step, and it
+            // runs the SAME classification as the catch it replaces, so the busy
+            // case keeps its exact previous behaviour and copy.
+            val started = containRecognizerBoundary(
+                call = RecognizerBoundaryCall.Start(detail = "session=${session.id}"),
+                sessionId = session.id,
+                freezeSession = { sessionLifecycle.freezeForTerminalFailureReport(it) },
+                emitFailure = { id, error -> emitBoundaryFailure(id, error) },
+                logContained = ::logContainedBoundaryFailure,
+                // Pre-A-08 parity: the old catch refused to report once the session
+                // had been superseded or cancelled. A platform failure arriving for
+                // an abandoned session must not resurrect it as an error card.
+                shouldReport = { sessionLifecycle.isCurrent(session.id) }
+            ) {
                 recognizer.startListening(buildRecognizerIntent())
-            } catch (illegalState: IllegalStateException) {
-                if (!sessionLifecycle.isCurrent(session.id)) return@runOnMain
+                true
+            }
+            if (started == null) {
+                // Contained: the session is already invalidated and ONE typed
+                // failure has been emitted. All that is left is local state.
                 isListening = false
-                logLifecycle("START_FAILED", detail = "IllegalStateException (recognition busy)")
-                emitForSession(session.id, SpeechEvent.Failure(SpeechError.RECOGNIZER_BUSY))
+                logLifecycle("START_FAILED", detail = "contained")
             }
         }
     }
@@ -649,6 +748,48 @@ class AndroidSpeechRecognizerManager(
     /** Routes only events that still belong to the current recognition generation. */
     private fun emitForSession(sessionId: Long, event: SpeechEvent) {
         sessionEvents.dispatch(sessionId, event)
+    }
+
+    /**
+     * PHASE A-08 — reports a contained boundary failure on the session that failed.
+     *
+     * WHY THIS IS NOT `emitForSession`: the containment invalidates the session
+     * BEFORE reporting (so a late callback from the broken handle is filtered),
+     * which means the ordinary current-session gate would reject the very event
+     * that explains what happened. This dispatches to the session's
+     * *deliverable* slot instead, which is the existing mechanism for exactly
+     * this case and keeps the note on the session it belongs to.
+     *
+     * The diagnostic detail goes through [logLifecycle] and is therefore already
+     * behind the `debuggable` gate — no transcript or exception text reaches a
+     * release build, and none of it enters [SpeechEvent].
+     */
+    private fun emitBoundaryFailure(sessionId: Long, error: SpeechError) {
+        sessionEvents.dispatchDeliverable(sessionId, SpeechEvent.Failure(error))
+    }
+
+    /**
+     * PHASE A-08 — one debug-gated line per contained platform failure.
+     *
+     * WHY IT EXISTS: containment must not mean silence. Without it, a vendor
+     * recogniser that throws on every start would look identical in Logcat to a
+     * device whose microphone simply hears nothing — the exact diagnostic blind
+     * spot the existing `ARIA_STT` instrumentation was built to avoid.
+     *
+     * [logLifecycle] applies the `debuggable` gate itself, so a release build
+     * emits nothing here, and [describeBoundaryFailure] never reaches
+     * [SpeechEvent]. The failing call is named so `CREATE` and `START` are
+     * distinguishable in a bug report.
+     */
+    private fun logContainedBoundaryFailure(call: RecognizerBoundaryCall, throwable: Throwable) {
+        val site = when (call) {
+            is RecognizerBoundaryCall.Create -> "CREATE"
+            is RecognizerBoundaryCall.Start -> "START"
+        }
+        logLifecycle(
+            "BOUNDARY_CONTAINED",
+            detail = "at=$site | ${describeBoundaryFailure(throwable)}"
+        )
     }
 
     /**

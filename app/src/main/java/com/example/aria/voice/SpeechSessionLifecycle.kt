@@ -92,6 +92,51 @@ internal class SpeechSessionLifecycle(
         return true
     }
 
+    /**
+     * PHASE A-08 — freezes a LIVE session so its one terminal failure can be
+     * reported, and counts that failure.
+     *
+     * WHY THIS REPLACED A simpler "invalidate, then mark deliverable" pair: those
+     * two steps inspect ids that are ALSO what cancellation clears, so the pair
+     * could not tell "invalidated a moment ago by the boundary" from "the user
+     * cancelled this session earlier". A late report could therefore resurrect a
+     * session the user had deliberately abandoned.
+     *
+     * Requiring `activeSessionId == sessionId` makes the transition atomic and
+     * unambiguous: only a session that is still live can be frozen. Cancellation
+     * already cleared `activeSessionId`, so a cancelled session can never be
+     * frozen, and the report is silently dropped — which is the pre-A-08
+     * `isCurrent` guard's exact behaviour.
+     *
+     * The session is deliberately NOT made current again: `isCurrent` stays false,
+     * so every platform callback from a half-created recognizer is still rejected.
+     * Only the deliverable slot is opened, and [consumeDeliverable] closes it as
+     * soon as the report is taken.
+     *
+     * @return false when the session is not the live one, so a stale caller cannot
+     *   resurrect a session or double-count it.
+     */
+    fun freezeForTerminalFailureReport(sessionId: Long): Boolean {
+        if (activeSessionId != sessionId) return false
+        activeSessionId = null
+        deliverableSessionId = sessionId
+        consecutiveNonCancelErrors++
+        return true
+    }
+
+    /**
+     * PHASE A-08 — takes the single terminal report a frozen session is owed.
+     *
+     * Exactly-once by construction: the slot is cleared as it is read, so a second
+     * report for the same session finds nothing. This is what makes "one failure →
+     * one history row" structural rather than a promise.
+     */
+    fun consumeDeliverable(sessionId: Long): Boolean {
+        if (deliverableSessionId != sessionId) return false
+        deliverableSessionId = null
+        return true
+    }
+
     /** Application teardown invalidates any callback still in flight. */
     fun invalidateCurrent() {
         activeSessionId = null

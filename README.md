@@ -312,17 +312,19 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 | Source set | `@Test` annotations | Main coverage |
 |---|---:|---|
-| `app/src/test` (JVM) | **660** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, and deterministic concurrency/regression cases. |
+| `app/src/test` (JVM) | **689** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, and deterministic concurrency/regression cases. |
 | `app/src/androidTest` (instrumented) | **56** | Compose screens/debug input/status cards, the A-09 choice card, the A-11 listening-card case, history and notes file adapters, and Android launcher behavior. |
-| **Total source annotations** | **716** | Source inventory only; not a test-run result. |
+| **Total source annotations** | **745** | Source inventory only; not a test-run result. |
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
-Run results are separate from this inventory and are recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). Latest owner run, at `efb8c6c` on a Samsung SM-A566B (Android 17): JVM **660 executed / 0 failures / 0 errors / 0 skipped**, instrumented **56/56**, `lintDebug` and `assembleRelease` **BUILD SUCCESSFUL**. The **4 `[NewApi]` errors** reported on the earlier V1.5 tree stay fixed — this `lintDebug` run is clean. The previous V1.5 baseline on that tree was JVM 640 and instrumented 55.
+Run results are separate from this inventory and are recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). Latest owner run, at `decc470` on a Samsung SM-A566B (Android 17), covering A-08: JVM **689 executed / 0 failures / 0 errors / 0 skipped**, instrumented **56/56**, `lintDebug` (0 errors, 9 known warnings) and `assembleRelease` **BUILD SUCCESSFUL**. The preceding A-11 run at `efb8c6c` was JVM **660 executed / 0 failures**, instrumented **56/56**. The **4 `[NewApi]` errors** reported on the earlier V1.5 tree stay fixed — this `lintDebug` run is clean. The previous V1.5 baseline on that tree was JVM 640 and instrumented 55.
 
 The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: owner run at `efb8c6c` on a Samsung SM-A566B (Android 17) reported **660 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented**, with `lintDebug` and `assembleRelease` successful. A-11 is complete; the A56 recognition-quality device script in [`docs/PHASE-A11-BARGE-IN.md`](docs/PHASE-A11-BARGE-IN.md) §8 is a separate observation and has not been run.
 
-### Source inventory (660 JVM + 56 instrumented = 716 annotations)
+**A-08** adds **29 JVM** tests and no instrumented ones, and **has been run and passes**: owner run at `decc470` on a Samsung SM-A566B (Android 17) reported **689 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented** — both exactly the predicted counts, so nothing dropped and no existing test was edited. Lint is clean and the release build assembles. A-08 is complete; the containment contract is in [`docs/PHASE-A08-BOUNDARY.md`](docs/PHASE-A08-BOUNDARY.md). Note that `adb shell pm revoke … RECORD_AUDIO` is **not** a valid test for it — the system kills the process, which is correct behaviour and proves nothing about the in-process race the JVM tests cover.
+
+### Source inventory (689 JVM + 56 instrumented = 745 annotations)
 
 | Source file under `app/src/test/java/com/example/aria/` (or `app/src/androidTest/...` for instrumented) | `@Test` |
 |---|---:|
@@ -354,8 +356,9 @@ The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: ow
 | `ui/AppChoiceAnswersTest.kt` | 15 |
 | `ui/AssistantUiStateTest.kt` | 6 |
 | `ui/AssistantViewModelAppChoiceTest.kt` | 24 |
-| `ui/AssistantViewModelBargeInTest.kt` | 18 |
+| `ui/AssistantViewModelBargeInTest.kt` | 20 |
 | `ui/AssistantViewModelAssuranceTest.kt` | 10 |
+| `ui/AssistantViewModelBoundaryFailureTest.kt` | 7 |
 | `ui/AssistantViewModelConfirmationGateTest.kt` | 22 |
 | `ui/AssistantViewModelHistoryTest.kt` | 18 |
 | `ui/AssistantViewModelPhase5ContractTest.kt` | 4 |
@@ -363,6 +366,7 @@ The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: ow
 | `ui/AssistantViewModelTest.kt` | 35 |
 | `ui/AssistantViewModelTextInputTest.kt` | 15 |
 | `ui/components/StatusCardStyleTest.kt` | 7 |
+| `voice/RecognizerBoundaryTest.kt` | 22 |
 | `voice/ReusableRecognizerSlotTest.kt` | 1 |
 | `voice/SessionSpeechEventStreamTest.kt` | 1 |
 | `voice/SpeechMessagesTest.kt` | 2 |

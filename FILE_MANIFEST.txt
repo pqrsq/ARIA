@@ -5,8 +5,8 @@ This file does not list itself (its own hash would change once written).
 d2d493639a7513c1  .gitignore
 50283f80ef630118  .kotlin/errors/errors-1795606489469.log
 e83ec606917052b1  LICENSE
-5c3b8baeb837dba3  PROJECT_STATUS.md
-c39fce6f0371ef26  README.md
+b89afac17c421107  PROJECT_STATUS.md
+cd577fb9e9e6896d  README.md
 be7f58b2fd614a80  app/build.gradle.kts
 fc976f80435446d7  app/proguard-rules.pro
 1086274509b9267f  app/release/app-release.apk
@@ -113,13 +113,14 @@ b59b960480998b9b  app/src/main/java/com/example/aria/ui/components/MicrophoneBut
 502f69c9e5bf8371  app/src/main/java/com/example/aria/ui/theme/Color.kt
 7ca9aef4e24fbf1e  app/src/main/java/com/example/aria/ui/theme/Theme.kt
 3d593cba8174d455  app/src/main/java/com/example/aria/ui/theme/Type.kt
+c64be8fe9ccacae6  app/src/main/java/com/example/aria/voice/RecognizerBoundary.kt
 810223a8e3fc578e  app/src/main/java/com/example/aria/voice/RecognizerChoice.kt
 d74e5e08e4228954  app/src/main/java/com/example/aria/voice/RecordingDiagnostics.kt
-9899ea5abb10e74e  app/src/main/java/com/example/aria/voice/ReusableRecognizerSlot.kt
-30aebcd6bb95d935  app/src/main/java/com/example/aria/voice/SessionSpeechEventStream.kt
-6cccb80dc5b3f4e6  app/src/main/java/com/example/aria/voice/SpeechMessages.kt
-895e9742b80e6c86  app/src/main/java/com/example/aria/voice/SpeechRecognizerManager.kt
-cb49abff966ffee3  app/src/main/java/com/example/aria/voice/SpeechSessionLifecycle.kt
+d889e4e27435e94b  app/src/main/java/com/example/aria/voice/ReusableRecognizerSlot.kt
+883ba9d7852c4cef  app/src/main/java/com/example/aria/voice/SessionSpeechEventStream.kt
+6f2df45601f0459e  app/src/main/java/com/example/aria/voice/SpeechMessages.kt
+585de900217a75a6  app/src/main/java/com/example/aria/voice/SpeechRecognizerManager.kt
+7891f34d8b34d2ac  app/src/main/java/com/example/aria/voice/SpeechSessionLifecycle.kt
 c8739734b2e9c939  app/src/main/java/com/example/aria/voice/TextToSpeechManager.kt
 d6d31e17f0ea1392  app/src/main/java/com/example/aria/voice/TtsAcknowledgements.kt
 7793a1602256fab3  app/src/main/java/com/example/aria/voice/TtsMessages.kt
@@ -165,6 +166,7 @@ dc1fb1d24954d4b8  app/src/test/java/com/example/aria/notes/FakeNoteStore.kt
 22f204b35402842b  app/src/test/java/com/example/aria/ui/AssistantViewModelAppChoiceTest.kt
 e129a7268cdd3720  app/src/test/java/com/example/aria/ui/AssistantViewModelAssuranceTest.kt
 a90af6788086c888  app/src/test/java/com/example/aria/ui/AssistantViewModelBargeInTest.kt
+440561ab5045bde9  app/src/test/java/com/example/aria/ui/AssistantViewModelBoundaryFailureTest.kt
 35b9ad7222b6a648  app/src/test/java/com/example/aria/ui/AssistantViewModelConfirmationGateTest.kt
 2628c681660c14b8  app/src/test/java/com/example/aria/ui/AssistantViewModelHistoryTest.kt
 1741fc309645648f  app/src/test/java/com/example/aria/ui/AssistantViewModelPhase5ContractTest.kt
@@ -174,6 +176,7 @@ f3d2a2a782bdeb2d  app/src/test/java/com/example/aria/ui/AssistantViewModelTest.k
 28c01b4f7381932a  app/src/test/java/com/example/aria/ui/components/StatusCardStyleTest.kt
 89caa72341d6c311  app/src/test/java/com/example/aria/voice/FakeSpeechRecognizerManager.kt
 b6e445a2de909e1e  app/src/test/java/com/example/aria/voice/FakeTextToSpeechManager.kt
+b695ef23f9f201db  app/src/test/java/com/example/aria/voice/RecognizerBoundaryTest.kt
 bf98d5cc2edfae9e  app/src/test/java/com/example/aria/voice/ReusableRecognizerSlotTest.kt
 85de78e826513d59  app/src/test/java/com/example/aria/voice/SessionSpeechEventStreamTest.kt
 8306abd5ecbd66f3  app/src/test/java/com/example/aria/voice/SpeechMessagesTest.kt
@@ -189,6 +192,7 @@ fde56b0d1c31f664  app/src/test/java/com/example/aria/voice/SpeechRecognizerManag
 16e0e9395413c907  build.gradle.kts
 96be5645aba65bcb  docs/DEVICE-DIAGNOSIS.md
 9932bc43ccff013f  docs/PHASE-A05-ASSURANCE.md
+944221f9098fc5c5  docs/PHASE-A08-BOUNDARY.md
 f37460b872b46773  docs/PHASE-A09-APP-CHOICE.md
 02ac7f729524c99a  docs/PHASE-A11-BARGE-IN.md
 7086a30408bfd077  docs/PHASE-P1.6.md
