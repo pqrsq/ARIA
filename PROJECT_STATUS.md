@@ -58,6 +58,44 @@ not results.
 - **Source-level test counts** (`grep -c "@Test"`): **640** JVM, **55** instrumented
   (695 total). Run results are the table above, which is a different thing.
 
+## PHASE A-12 — collision-free history record IDs (NOT a release)
+
+**Verification: PENDING — owner run.** No JDK or Android SDK is installed in the
+Arena authoring environment. Both wrapper attempts stopped before Gradle with
+`JAVA_HOME is not set and no 'java' command could be found in your PATH`; no
+JUnit XML was produced and no pass is claimed.
+
+- **Base:** re-fetched `origin/master` at
+  `fac3a345d13942138e29d6a65c8e7fe56467d54a`. The requested
+  `fix/a12-history-ids` branch cannot be created or pushed in this Arena session;
+  the fixed branch is `arena/bb9f65a5-aria`, and that is the PR head.
+- **Design:** a known successful load observes the restored maximum and keeps
+  legacy sequential ids (including `1` for a known-empty store, pinned by the
+  baseline tests). While the load is unresolved, ids come from a separate high
+  positive `Long` range derived from the existing injectable clock, with a
+  process-local high-water for same-millisecond optimistic recreation and a weak
+  per-store high-water for same-process clear/recreation. The startup merge
+  appends restored rows verbatim; it never renumbers them. `persistHistory()`
+  retains its existing join and publish/speech do not wait for disk.
+- **Red-before-fix evidence:**
+  `AssistantViewModelHistoryIdTest.coldStartCommandBeforeLoadHasNoDuplicateIdsAndPublishesBeforeDisk`
+  fails on the base: the command gets `1` before the gated load returns and
+  collides with restored id `1`. The test is committed separately from the fix;
+  it was not executed here because no JDK exists. The owner should run it on
+  the base and fixed head to record the red/green JUnit evidence.
+- **Counts:** owner-verified baseline **730 JVM / 56 instrumented**; **13 new
+  JVM tests**, no instrumented tests added or edited. Source annotations are
+  **743 JVM / 56 instrumented** (not a run result). Expected owner run:
+  `:app:testDebugUnitTest --rerun-tasks` → **743 / 0 failures / 0 errors / 0
+  skipped** from JUnit XML; `:app:connectedDebugAndroidTest` → **56 unchanged**.
+  Exact executed counts are unavailable here.
+- **Scope:** `CommandRecord.id` and the JSON schema are unchanged; no Compose
+  key, Room/DataStore, ViewModel extraction, gate/choice/barge-in/boundary,
+  dependency, version, applicationId, mirror, lint cleanup, tag or release edit.
+- **Documentation:** `docs/PHASE-A12-HISTORY-IDS.md` records the collision window,
+  design argument, test matrix and cold-start → immediate command → force-stop →
+  reopen owner device script.
+
 ## PHASE A-06 — brightness says "setting" and discloses adaptive mode (NOT a release)
 
 **Verification: PENDING — owner run.** Authored in an environment with no JDK, Android SDK
@@ -804,12 +842,12 @@ own:
 - **Dedupe redesign by interaction id.** Duplicate suppression is one second and
   command-value based (D1). An interaction id would be more precise; the current rule
   is simple, tested, and never merges two *different* commands.
-- **Record-id collision noted in `docs/PHASE-R1.md` §8.** A command that completes
-  while the initial history load is still in flight can receive an id that collides
-  with a restored row. Pre-existing, not caused by R1, harmless today (`HistoryList`
-  does not use Compose `key()`), and fixing it means rewriting history rows inside a
-  coroutine a `clear()` may already have invalidated. **Left open by decision** —
-  recorded rather than silently patched.
+- **Record-id collision noted in `docs/PHASE-R1.md` §8 (historical R1 decision).**
+  At that time a command completing while the initial history load was in flight
+  could receive an id colliding with a restored row. The R1 audit left it open
+  rather than renumbering restored rows in a coroutine a `clear()` could
+  invalidate. A-12 addresses it without renumbering rows; its owner verification
+  is **PENDING** in the A-12 section above.
 
 ---
 
