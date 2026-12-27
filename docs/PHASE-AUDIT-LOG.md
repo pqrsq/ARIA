@@ -67,9 +67,9 @@ files are preserved. External deletion or replacement of the lock/high-water fil
 this v1 contract.
 
 If the filesystem cannot provide the required lock or write, the append fails. The
-ViewModel's ordinary-failure boundary swallows that failure and continues the command, so
-an audit entry can be lost on a broken storage volume; the command is not failed because of
-the audit.
+A-10 `AuditRecorder` ordinary-failure boundary (reached through the ViewModel) swallows
+that failure and continues the command, so an audit entry can be lost on a broken storage
+volume; the command is not failed because of the audit.
 
 ## 3. Entry schema (schemaVersion 1)
 
@@ -139,10 +139,11 @@ This bounds growth and avoids whole-file rewrites on ordinary commands. The trad
 evidence but grow forever and eventually make recovery/rotation expensive. Longer retention
 or an explicit user export would be a separate phase; v1 intentionally omits export/share.
 
-Ordinary audit read/write failures are swallowed at the ViewModel boundary like
+Ordinary audit read/write failures are swallowed at the `AuditRecorder` boundary like
 `guardHistory`, so a read-only/full volume does not prevent a command, card, or spoken
-reply. `CancellationException` is rethrown rather than converted into a successful audit
-write. Audit writes are fire-and-forget with respect to the UI.
+reply. The ViewModel retains only the existing `guardAudit` compatibility delegate for
+its JVM tests. `CancellationException` is rethrown rather than converted into a successful
+audit write. Audit writes are fire-and-forget with respect to the UI.
 
 ## 6. Compatibility and additive behavior
 
@@ -245,3 +246,57 @@ EOF
    `data_extraction_rules.xml` excludes all three under both `cloud-backup` and
    `device-transfer`. The JVM XML test asserts the same source rules. Do not treat a
    `run-as` inspection as a cloud-backup test or as evidence about other apps.
+
+## 9. A-10 step 1 — pure audit-emission coordinator
+
+**Verification: PENDING — owner run.** This is a behavior-preserving extraction, not a new
+audit feature or a new verification claim. The base is
+`7c2ca4a522d1e97aae2f3e7897ab94994a7c91a2`; the PR head is recorded in the A-10 PR
+description. `AssistantViewModel.kt` is **2651 → 2561 lines** by `wc -l` (a 90-line reduction).
+
+### New seam
+
+`app/src/main/java/com/example/aria/audit/AuditRecorder.kt` is Android-free and now owns:
+
+- construction of result, cancellation, and already-known decision `AuditEntry` values,
+  including the existing `id = 0` placeholder and every entry field;
+- the per-entry `clockMillis()` read supplied by the ViewModel;
+- audit-only command-type normalization, result-vocabulary mapping, assurance extraction,
+  and side-effect-attempt derivation;
+- the existing fire-and-forget guarded write: the `AuditLog.NO_OP` identity check,
+  `CoroutineStart.UNDISPATCHED`, `NonCancellable`, the existing I/O dispatcher, the
+  write mutex, ordinary-`Exception` swallowing, and `CancellationException` rethrow.
+
+The ViewModel keeps `AuditContext`, active-TTS context, once-only result/cancellation
+markers, dispatch/cancel guards, gate/choice state, publish/speech ordering, history rows,
+and the A-12 allocator/companion high-water state. Its intent-named wrappers only pass the
+facts and retain the existing `guardAudit` delegate for the unchanged JVM test seam. No join
+was added to either the card or spoken-reply path.
+
+The JSON writer still emits `schemaVersion: 1` in `FileAuditLog`. That value was not an
+`AuditEntry` or ViewModel field, so it remains serializer-owned and the wire schema is
+unchanged.
+
+**Follow-up, deliberately unresolved:** whether constructing an entry eagerly before the
+`AuditLog.NO_OP` check is necessary. A-10 step 1 preserves that ordering and does not change
+it.
+
+### Tests and owner run
+
+**no existing test edited**. No new test file was added for this optional extraction step;
+the source inventory remains **771 JVM / 56 instrumented** annotations. These are source
+counts, not local run results. The earlier owner run at `b48a71a` does **not** verify A-10.
+
+The owner must run from the repository root with JDK 17 and the Android SDK:
+
+```powershell
+.\gradlew :app:testDebugUnitTest --rerun-tasks
+.\gradlew :app:connectedDebugAndroidTest
+.\gradlew :app:lintDebug --rerun-tasks
+.\gradlew :app:assembleRelease
+```
+
+Expected results are **771 or more JVM tests with zero failures**, **56 instrumented tests
+with zero failures**, **zero lint errors**, and **BUILD SUCCESSFUL** for the release build.
+No JDK/SDK was available in the authoring environment, so no local pass is claimed. The
+Audit Log and A-12 device scripts also remain **not run**.

@@ -7,12 +7,12 @@ import com.example.aria.actions.AppChoice
 import com.example.aria.audit.AuditEntry
 import com.example.aria.audit.AuditEvent
 import com.example.aria.audit.AuditLog
+import com.example.aria.audit.AuditRecorder
 import com.example.aria.audit.AuditResultType
 import com.example.aria.actions.Assurance
 import com.example.aria.actions.CommandTypeNaming
 import com.example.aria.actions.ActionMessages
 import com.example.aria.actions.ExecutionResult
-import com.example.aria.actions.FailureReason
 import com.example.aria.actions.HandlerNames
 import com.example.aria.actions.SettingsActions
 import com.example.aria.command.AssistantCommand
@@ -34,9 +34,7 @@ import com.example.aria.voice.TtsEvent
 import com.example.aria.voice.TtsMessages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -145,6 +143,14 @@ class AssistantViewModel(
     private val auditLog: AuditLog = AuditLog.NO_OP
 ) : ViewModel() {
 
+    /** A-10: decision state/context stays here; entry construction and guarded writes move. */
+    private val auditRecorder = AuditRecorder(
+        auditLog = auditLog,
+        clockMillis = clockMillis,
+        ioDispatcher = ioDispatcher,
+        scope = viewModelScope
+    )
+
     private val _uiState = MutableStateFlow(AssistantUiState(
         // Tell the truth immediately: an engine that is still binding, or that
         // will never work, must not leave the switch promising sound.
@@ -238,38 +244,27 @@ class AssistantViewModel(
     ) = AuditContext(
         command = command,
         text = text,
-        commandType = auditCommandType(if (command is AssistantCommand.Unknown) null else parsedCommandType),
+        commandType = auditRecorder.normalizeCommandType(
+            if (command is AssistantCommand.Unknown) null else parsedCommandType
+        ),
         source = source,
         event = event,
         decisionText = decisionText
     )
 
-    private fun auditCommandType(commandType: String?): String = when (commandType) {
-        null,
-        AuditEntry.NO_COMMAND,
-        CommandTypeNaming.FALLBACK,
-        CommandTypeNaming.of(AssistantCommand.Unknown("")) -> AuditEntry.NO_COMMAND
-        else -> commandType
-    }
-
     /** Records a completed execution once, after the existing publish/speech path. */
     private fun recordAuditResult(context: AuditContext, result: ExecutionResult) {
         context.resultRecorded = true
-        recordAudit(
-            AuditEntry(
-                id = 0L,
-                timestampMillis = clockMillis(),
-                event = context.event,
-                source = context.source,
-                rawText = context.text,
-                commandType = context.commandType,
-                resultType = auditResultType(result),
-                assurance = (result as? ExecutionResult.Success)?.assurance,
-                sideEffectDispatched = context.dispatchStarted && sideEffectDispatch(context.command, result),
-                message = result.message,
-                decisionText = context.decisionText,
-                ttsError = context.ttsError
-            )
+        auditRecorder.recordResult(
+            event = context.event,
+            source = context.source,
+            text = context.text,
+            commandType = context.commandType,
+            decisionText = context.decisionText,
+            command = context.command,
+            dispatchStarted = context.dispatchStarted,
+            result = result,
+            ttsError = context.ttsError
         )
     }
 
@@ -280,19 +275,15 @@ class AssistantViewModel(
     private fun recordAuditCancellation(context: AuditContext) {
         if (context.resultRecorded || context.cancellationRecorded) return
         context.cancellationRecorded = true
-        recordAudit(
-            AuditEntry(
-                id = 0L,
-                timestampMillis = clockMillis(),
-                event = context.event,
-                source = context.source,
-                rawText = context.text,
-                commandType = context.commandType,
-                resultType = AuditResultType.CANCELLED,
-                sideEffectDispatched = context.dispatchStarted && mayHaveSideEffect(context.command),
-                decisionText = context.decisionText,
-                ttsError = context.ttsError
-            )
+        auditRecorder.recordCancellation(
+            event = context.event,
+            source = context.source,
+            text = context.text,
+            commandType = context.commandType,
+            decisionText = context.decisionText,
+            command = context.command,
+            dispatchStarted = context.dispatchStarted,
+            ttsError = context.ttsError
         )
     }
 
@@ -307,22 +298,19 @@ class AssistantViewModel(
         ttsError: TtsError? = null,
         boundaryContained: Boolean = false
     ) {
-        recordAudit(
-            AuditEntry(
-                id = 0L,
-                timestampMillis = clockMillis(),
-                event = event,
-                source = context.source,
-                rawText = context.text,
-                commandType = context.commandType,
-                resultType = resultType,
-                sideEffectDispatched = sideEffectDispatched,
-                message = message,
-                decisionText = context.decisionText,
-                speechError = speechError,
-                ttsError = ttsError ?: context.ttsError,
-                boundaryContained = boundaryContained
-            )
+        auditRecorder.recordDecision(
+            event = event,
+            source = context.source,
+            text = context.text,
+            commandType = context.commandType,
+            decisionText = context.decisionText,
+            resultType = resultType,
+            message = message,
+            sideEffectDispatched = sideEffectDispatched,
+            speechError = speechError,
+            ttsError = ttsError,
+            contextTtsError = context.ttsError,
+            boundaryContained = boundaryContained
         )
     }
 
@@ -346,87 +334,9 @@ class AssistantViewModel(
         )
     }
 
-    /** Serialises this ViewModel's writes without putting them on the card/TTS path. */
-    private val auditWriteMutex = Mutex()
-
-    /**
-     * Fire-and-forget by design: no audit I/O is joined to a result card or TTS.
-     * UNDISPATCHED starts the record at the decision point so an already-started
-     * write can survive execution cancellation; the actual adapter work moves to
-     * [ioDispatcher]. NonCancellable prevents ViewModel cleanup from dropping the
-     * §7 cancellation record. The mutex preserves decision order for fakes and
-     * other AuditLog implementations as well as for FileAuditLog.
-     */
-    private fun recordAudit(entry: AuditEntry) {
-        if (auditLog === AuditLog.NO_OP) return
-        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            withContext(NonCancellable) {
-                withContext(ioDispatcher) {
-                    auditWriteMutex.withLock {
-                        guardAudit { auditLog.append(entry) }
-                    }
-                }
-            }
-        }
-    }
-
-    /** Mirror guardHistory: ordinary write failures are non-fatal; cancellation is not. */
+    /** Compatibility delegate for the existing guardAudit JVM test seam. */
     internal suspend fun <T> guardAudit(block: suspend () -> T): T? =
-        try {
-            block()
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: Exception) {
-            null
-        }
-
-    private fun auditResultType(result: ExecutionResult): AuditResultType = when (result) {
-        is ExecutionResult.Success -> AuditResultType.SUCCESS
-        is ExecutionResult.Failure -> AuditResultType.FAILURE
-        is ExecutionResult.NotUnderstood -> AuditResultType.NOT_UNDERSTOOD
-        is ExecutionResult.Rejected -> AuditResultType.REJECTED
-        is ExecutionResult.RequiresPermission -> AuditResultType.REQUIRES_PERMISSION
-        is ExecutionResult.NeedsConfirmation -> AuditResultType.NEEDS_CONFIRMATION
-        is ExecutionResult.NeedsChoice -> AuditResultType.NEEDS_CHOICE
-        is ExecutionResult.NotSupported -> AuditResultType.NOT_SUPPORTED
-    }
-
-    /**
-     * Read-only/local commands never dispatch a device side effect. For commands
-     * that can have one, this records entry into the executor dispatch path, not
-     * proof of a downstream effect. Pre-dispatch outcomes stay false.
-     */
-    private fun sideEffectDispatch(command: AssistantCommand, result: ExecutionResult): Boolean {
-        if (!mayHaveSideEffect(command)) return false
-        return when (result) {
-            is ExecutionResult.NeedsConfirmation,
-            is ExecutionResult.NeedsChoice,
-            is ExecutionResult.RequiresPermission,
-            is ExecutionResult.NotUnderstood,
-            is ExecutionResult.Rejected,
-            is ExecutionResult.NotSupported -> false
-            is ExecutionResult.Failure -> when (result.reason) {
-                FailureReason.APP_NOT_FOUND,
-                FailureReason.PERMISSION_DENIED,
-                FailureReason.INVALID_PARAMETER,
-                FailureReason.NOT_SUPPORTED -> false
-                else -> true
-            }
-            else -> true
-        }
-    }
-
-    private fun mayHaveSideEffect(command: AssistantCommand): Boolean = when (command) {
-        AssistantCommand.BatteryLevel,
-        AssistantCommand.NetworkStatus,
-        AssistantCommand.CurrentTime,
-        AssistantCommand.CurrentDate,
-        AssistantCommand.ReadNotes,
-        is AssistantCommand.ConvertUnit,
-        is AssistantCommand.Unknown,
-        is AssistantCommand.Rejected -> false
-        else -> true
-    }
+        auditRecorder.guardAudit(block)
 
     /**
      * PHASE 6 — the in-flight execution, so a new utterance (or the app going to
@@ -1822,7 +1732,7 @@ class AssistantViewModel(
         val context = AuditContext(
             command = AssistantCommand.Unknown(state.rawSpeech.orEmpty()),
             text = state.rawSpeech ?: SpeechMessages.NO_SPEECH_CAPTURED,
-            commandType = auditCommandType(state.commandType),
+            commandType = auditRecorder.normalizeCommandType(state.commandType),
             source = state.inputSource,
             event = AuditEvent.SPEECH_FAILURE
         )

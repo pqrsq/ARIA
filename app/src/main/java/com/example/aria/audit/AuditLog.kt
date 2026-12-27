@@ -107,9 +107,9 @@ enum class AuditResultType {
  * used it. [load] returns entries in append/file order (oldest to newest), not
  * the newest-first order used by the history UI.
  *
- * Implementations may throw an I/O exception. The ViewModel guards that boundary
- * and continues the command; [kotlinx.coroutines.CancellationException] must be
- * rethrown rather than swallowed.
+ * Implementations may throw an I/O exception. The audit coordinator guards that
+ * boundary and continues the command; [kotlinx.coroutines.CancellationException]
+ * must be rethrown rather than swallowed.
  */
 interface AuditLog {
     suspend fun append(entry: AuditEntry): AuditEntry

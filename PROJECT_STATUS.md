@@ -91,6 +91,35 @@ edited. The Audit Log device script has **not been run**.
   matrix, and the owner `adb shell run-as com.example.aria` device script. That script
   **has not been run**.
 
+## PHASE A-10 — pure audit-emission refactor (step 1)
+
+**Verification: PENDING — owner run.**
+
+- **Base:** `7c2ca4a522d1e97aae2f3e7897ab94994a7c91a2` (the master containing PR #62 and
+  the Audit Log documentation). The A-10 PR description records the exact final head hash.
+- **Scope:** behavior-preserving extraction of audit entry construction and guarded writing
+  into the Android-free `audit/AuditRecorder.kt`; the ViewModel retains decision/context
+  state and calls intent-named coordinator methods. No gate/choice state machine, dispatch
+  guard, publish/speech ordering, history row, ID allocation, or A-12 high-water state moved.
+- **Moved responsibilities:** result/cancellation/decision entry fields and their per-entry
+  clock read; audit-only command-type/result/assurance/side-effect derivation; the existing
+  non-blocking `NO_OP`/coroutine/dispatcher/mutex write, ordinary-error swallowing, and
+  `CancellationException` rethrow. `guardAudit` remains a ViewModel compatibility delegate.
+  `FileAuditLog` continues to emit its existing `schemaVersion: 1` wire field unchanged.
+- **Line count:** `AssistantViewModel.kt` **2651 → 2561 lines** by `wc -l`.
+- **no existing test edited**. No new test file was added for this optional step; the source
+  inventory remains **771 JVM / 56 instrumented** annotations. These are source counts, not
+  A-10 run results, and the earlier owner run at `b48a71a` does not verify this refactor.
+- **Follow-up:** the `AuditLog.NO_OP` eager-entry-construction question remains unresolved;
+  this extraction preserves its existing ordering.
+- **Owner commands (JDK 17 + Android SDK):**
+  `.\gradlew :app:testDebugUnitTest --rerun-tasks` (expect **771 or more, zero failures**),
+  `.\gradlew :app:connectedDebugAndroidTest` (expect **56, zero failures**),
+  `.\gradlew :app:lintDebug --rerun-tasks` (expect **zero errors**), and
+  `.\gradlew :app:assembleRelease` (expect **BUILD SUCCESSFUL**).
+- **Authoring execution:** no JDK/Android SDK was available; no local pass is claimed. The
+  Audit Log and A-12 device scripts remain **not run**.
+
 ## PHASE A-12 — collision-free history record IDs (COMPLETE — not a release)
 
 **Verification: COMPLETE — owner, 2026-12-28, JDK 17, Samsung SM-A566B / Android 17.**
