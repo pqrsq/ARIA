@@ -58,14 +58,18 @@ not results.
 - **Source-level test counts** (`grep -c "@Test"`): **640** JVM, **55** instrumented
   (695 total). Run results are the table above, which is a different thing.
 
-## PHASE AUDIT LOG — PENDING — owner run
+## PHASE AUDIT LOG — COMPLETE — owner run
 
-**Verification: PENDING — owner run.** No JDK, Android SDK, device, or Gradle execution
-is available in this authoring environment. This section is not a build or test pass.
+**Verification: COMPLETE — owner, 2026-12-28, JDK 17, Samsung SM-A566B / Android 17.**
+Owner verification at head `b48a71a869ed6789cd54881e3412b0fee20542eb` (PR #62; merge commit
+`0d5c6b19c306b0dbe510d0106804a7a78676bf98`) records **771 JVM executed / 0 failures / 0 errors /
+0 skipped** from JUnit XML, with timestamps **00:08:51 in the same run**; instrumented **56/56**,
+`lintDebug` **BUILD SUCCESSFUL**, and `assembleRelease` **BUILD SUCCESSFUL**. The count rose from
+**743 to 771**, exactly the **28 new Audit Log tests**; nothing dropped and no existing test was
+edited. The Audit Log device script has **not been run**.
 
-- **Branch/base:** work is on the pinned `arena/bb9f65a5-aria` branch. `origin/master`
-  was re-fetched at `5ab2fb4b65de3bb962eb4c7e6fd6b97f8d440c2e`; the PR must carry the
-  final head hash after the bounded commits.
+- **Delivery:** the pinned `arena/bb9f65a5-aria` branch was merged through PR #62; PR #62's
+  merge commit is `0d5c6b19c306b0dbe510d0106804a7a78676bf98`.
 - **Scope:** app-private `audit.jsonl` JSONL storage, a pure `AuditLog` port, a JVM fake,
   decision/dispatch hooks, gate/choice and speech/TTS outcomes, capped rotation, and
   backup/device-transfer exclusions. It records ARIA's own decisions; it is not a security
@@ -75,33 +79,32 @@ is available in this authoring environment. This section is not a build or test 
   from cloud backup and device transfer. No export/share feature is included in v1. The
   named cap is 1,000 entries; rotation keeps the newest 500 plus the new entry, deliberately
   trading older evidence for bounded growth.
-- **Tests authored:** 28 new JVM `@Test` annotations (20 ViewModel, 7 file adapter, 1 XML),
-  for a source inventory of **771 JVM / 56 instrumented annotations**. These are source
-  annotations, not executed counts. No instrumented test was added or edited.
-- **Baseline distinction:** the A-12 section below calls **730 JVM / 56 instrumented** the
-  owner-verified baseline and **743 / 56** source annotations while marking A-12 pending.
-  No newer owner-verified JUnit result is recorded here. The owner must establish the
-  baseline for this head and compare actual JUnit XML counts; stop/report on any failure or
-  count drop.
-- **Executed here:** none. `bash ./gradlew :app:testDebugUnitTest --rerun-tasks` stopped
-  before Gradle with `JAVA_HOME is not set and no 'java' command could be found in your
-  PATH`. No JUnit XML exists and no pass is claimed. The full suite must be rerun by the
-  owner with `--rerun-tasks`; instrumented/device verification remains pending.
+- **Tests authored and executed:** 28 new JVM `@Test` annotations (20 ViewModel, 7 file adapter,
+  1 XML), for a source inventory of **771 JVM / 56 instrumented annotations**. The owner run
+  executed **771 JVM tests**; no instrumented test was added or edited.
+- **Baseline distinction:** the preceding A-12 count was **743 JVM / 56 instrumented**; the
+  combined verified head is **771 JVM / 56 instrumented**. The delta is exactly 28 tests.
+- **Authoring execution:** none. The authoring environment still has no JDK/Android SDK; the
+  numbers above are the owner-reported JUnit XML and build results, not a local pass claim.
 - **Documentation:** `docs/PHASE-AUDIT-LOG.md` contains the append-only/crash-recovery
   rationale, schema, decision-point list, privacy boundary, retention trade-off, test
-  matrix, and the owner `adb shell run-as com.example.aria` device script.
+  matrix, and the owner `adb shell run-as com.example.aria` device script. That script
+  **has not been run**.
 
-## PHASE A-12 — collision-free history record IDs (NOT a release)
+## PHASE A-12 — collision-free history record IDs (COMPLETE — not a release)
 
-**Verification: PENDING — owner run.** No JDK or Android SDK is installed in the
-Arena authoring environment. Both wrapper attempts stopped before Gradle with
-`JAVA_HOME is not set and no 'java' command could be found in your PATH`; no
-JUnit XML was produced and no pass is claimed.
+**Verification: COMPLETE — owner, 2026-12-28, JDK 17, Samsung SM-A566B / Android 17.**
+A-12 is included in owner-verified head `b48a71a869ed6789cd54881e3412b0fee20542eb`
+(PR #62 merge commit `0d5c6b19c306b0dbe510d0106804a7a78676bf98`). That combined
+A-12 + Audit Log run records **771 JVM executed / 0 failures / 0 errors / 0 skipped**
+from JUnit XML, with timestamps **00:08:51 in the same run**; instrumented **56/56**,
+`lintDebug` **BUILD SUCCESSFUL**, and `assembleRelease` **BUILD SUCCESSFUL**. The preceding
+A-12 count was **743 JVM**; the increase to **771** is exactly the **28 new Audit Log tests**,
+with nothing dropped and no existing test edited. No A-12 device-script result is claimed;
+the Audit Log device script has also **not been run**.
 
-- **Base:** re-fetched `origin/master` at
-  `fac3a345d13942138e29d6a65c8e7fe56467d54a`. The requested
-  `fix/a12-history-ids` branch cannot be created or pushed in this Arena session;
-  the fixed branch is `arena/bb9f65a5-aria`, and that is the PR head.
+- **Delivery:** A-12 was merged through PR #61; the combined A-12 + Audit Log tree was
+  verified at `b48a71a869ed6789cd54881e3412b0fee20542eb` and merged through PR #62.
 - **Design:** a known successful load observes the restored maximum and keeps
   legacy sequential ids (including `1` for a known-empty store, pinned by the
   baseline tests). While the load is unresolved, ids come from a separate high
@@ -112,22 +115,20 @@ JUnit XML was produced and no pass is claimed.
   retains its existing join and publish/speech do not wait for disk.
 - **Red-before-fix evidence:**
   `AssistantViewModelHistoryIdTest.coldStartCommandBeforeLoadHasNoDuplicateIdsAndPublishesBeforeDisk`
-  fails on the base: the command gets `1` before the gated load returns and
-  collides with restored id `1`. The test is committed separately from the fix;
-  it was not executed here because no JDK exists. The owner should run it on
-  the base and fixed head to record the red/green JUnit evidence.
-- **Counts:** owner-verified baseline **730 JVM / 56 instrumented**; **13 new
-  JVM tests**, no instrumented tests added or edited. Source annotations are
-  **743 JVM / 56 instrumented** (not a run result). Expected owner run:
-  `:app:testDebugUnitTest --rerun-tasks` → **743 / 0 failures / 0 errors / 0
-  skipped** from JUnit XML; `:app:connectedDebugAndroidTest` → **56 unchanged**.
-  Exact executed counts are unavailable here.
+  describes the base collision: the command gets `1` before the gated load returns and
+  collides with restored id `1`. The test was committed separately from the fix and was
+  not executed in the authoring environment. This update records the owner-reported
+  fixed-head run above; it does not claim a new red/green base run.
+- **Counts:** the source inventory is **771 JVM / 56 instrumented annotations**. The
+  owner-run combined head executed **771 JVM / 0 failures / 0 errors / 0 skipped**, with
+  instrumented **56/56**. The progression is **730 → 743** from A-12's 13 tests and
+  **743 → 771** from Audit Log's 28 tests; no instrumented test was added or edited.
 - **Scope:** `CommandRecord.id` and the JSON schema are unchanged; no Compose
   key, Room/DataStore, ViewModel extraction, gate/choice/barge-in/boundary,
   dependency, version, applicationId, mirror, lint cleanup, tag or release edit.
 - **Documentation:** `docs/PHASE-A12-HISTORY-IDS.md` records the collision window,
   design argument, test matrix and cold-start → immediate command → force-stop →
-  reopen owner device script.
+  reopen owner device script. That device script **has not been run**.
 
 ## PHASE A-06 — brightness says "setting" and discloses adaptive mode (NOT a release)
 
@@ -880,7 +881,8 @@ own:
   could receive an id colliding with a restored row. The R1 audit left it open
   rather than renumbering restored rows in a coroutine a `clear()` could
   invalidate. A-12 addresses it without renumbering rows; its owner verification
-  is **PENDING** in the A-12 section above.
+  is **COMPLETE** in the A-12 section above (2026-12-28), while its device script
+  remains **not run**.
 
 ---
 

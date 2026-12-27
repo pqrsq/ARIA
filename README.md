@@ -312,19 +312,19 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 | Source set | `@Test` annotations | Main coverage |
 |---|---:|---|
-| `app/src/test` (JVM) | **730** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, and deterministic concurrency/regression cases. |
+| `app/src/test` (JVM) | **771** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, A-12 history IDs, Audit Log decision/dispatch coverage, and deterministic concurrency/regression cases. |
 | `app/src/androidTest` (instrumented) | **56** | Compose screens/debug input/status cards, the A-09 choice card, the A-11 listening-card case, history and notes file adapters, and Android launcher behavior. |
-| **Total source annotations** | **786** | Source inventory only; not a test-run result. |
+| **Total source annotations** | **827** | Source inventory only; not a test-run result. |
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
-Run results are separate from this inventory and are recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). Latest owner run, at `decc470` on a Samsung SM-A566B (Android 17), covering A-08: JVM **689 executed / 0 failures / 0 errors / 0 skipped**, instrumented **56/56**, `lintDebug` (0 errors, 53 pre-existing warnings, confirmed from `lint-results-debug.txt`) and `assembleRelease` **BUILD SUCCESSFUL**. The preceding A-11 run at `efb8c6c` was JVM **660 executed / 0 failures**, instrumented **56/56**. The **4 `[NewApi]` errors** reported on the earlier V1.5 tree stay fixed — this `lintDebug` run is clean. The previous V1.5 baseline on that tree was JVM 640 and instrumented 55.
+Run results are separate from this inventory and are recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). Latest owner run, at `b48a71a869ed6789cd54881e3412b0fee20542eb` on **2026-12-28**, JDK 17, Samsung SM-A566B (Android 17), covering the merged A-12 + Audit Log tree: JVM **771 executed / 0 failures / 0 errors / 0 skipped** from JUnit XML (timestamps **00:08:51**, same run), instrumented **56/56**, `lintDebug` **BUILD SUCCESSFUL**, and `assembleRelease` **BUILD SUCCESSFUL**. The count rose from **743 to 771**, exactly the **28 new Audit Log tests**; nothing dropped and no existing test was edited. The Audit Log device script in [`docs/PHASE-AUDIT-LOG.md`](docs/PHASE-AUDIT-LOG.md) has **not been run**.
 
 The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: owner run at `efb8c6c` on a Samsung SM-A566B (Android 17) reported **660 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented**, with `lintDebug` and `assembleRelease` successful. A-11 is complete; the A56 recognition-quality device script in [`docs/PHASE-A11-BARGE-IN.md`](docs/PHASE-A11-BARGE-IN.md) §8 is a separate observation and has not been run.
 
 **A-08** adds **29 JVM** tests and no instrumented ones, and **has been run and passes**: owner run at `decc470` on a Samsung SM-A566B (Android 17) reported **689 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented** — both exactly the predicted counts, so nothing dropped and no existing test was edited. Lint is clean and the release build assembles. **A-06** adds **21 JVM** tests and no instrumented ones (expect **710 JVM / 56 instrumented**). It is `verification pending — owner run`; the decision and device script are in [`docs/PHASE-A06-BRIGHTNESS.md`](docs/PHASE-A06-BRIGHTNESS.md). A-08 is complete; the containment contract is in [`docs/PHASE-A08-BOUNDARY.md`](docs/PHASE-A08-BOUNDARY.md). A manual permission-deny check passed on the same device (deny mic → tap → usable error card, no crash → re-grant → next command worked), but that exercises the ViewModel's existing permission guard, **not** this containment — Logcat was not checked and the platform call is almost certainly never reached. Note also that `adb shell pm revoke … RECORD_AUDIO` is **not** a valid test for it — the system kills the process, which is correct behaviour and proves nothing about the in-process race that the 29 JVM boundary tests cover.
 
-### Source inventory (730 JVM + 56 instrumented = 786 annotations)
+### Source inventory (771 JVM + 56 instrumented = 827 annotations)
 
 | Source file under `app/src/test/java/com/example/aria/` (or `app/src/androidTest/...` for instrumented) | `@Test` |
 |---|---:|
@@ -348,6 +348,8 @@ The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: ow
 | `actions/UnitConverterActionHandlerTest.kt` | 7 |
 | `actions/VolumeActionHandlerTest.kt` | 17 |
 | `actions/VolumeHardeningTest.kt` | 11 |
+| `audit/AuditBackupRulesTest.kt` | 1 |
+| `audit/FileAuditLogTest.kt` | 7 |
 | `command/AssistantCommandTest.kt` | 24 |
 | `command/ParserCoverageTest.kt` | 34 |
 | `command/ParserHardeningTest.kt` | 31 |
@@ -359,9 +361,11 @@ The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: ow
 | `ui/AssistantViewModelAppChoiceTest.kt` | 24 |
 | `ui/AssistantViewModelBargeInTest.kt` | 20 |
 | `ui/AssistantViewModelAssuranceTest.kt` | 10 |
+| `ui/AssistantViewModelAuditLogTest.kt` | 20 |
 | `ui/AssistantViewModelBoundaryFailureTest.kt` | 7 |
 | `ui/AssistantViewModelConfirmationGateTest.kt` | 22 |
 | `ui/AssistantViewModelHistoryTest.kt` | 18 |
+| `ui/AssistantViewModelHistoryIdTest.kt` | 13 |
 | `ui/AssistantViewModelPhase5ContractTest.kt` | 4 |
 | `ui/AssistantViewModelPhase6Test.kt` | 37 |
 | `ui/AssistantViewModelTest.kt` | 35 |
@@ -377,7 +381,7 @@ The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: ow
 | `voice/SpeechSessionLifecycleTest.kt` | 6 |
 | `voice/TtsAcknowledgementsTest.kt` | 7 |
 
-### Instrumented source inventory (55 annotations)
+### Instrumented source inventory (56 annotations)
 
 | Source file under `app/src/androidTest/java/com/example/aria/` | `@Test` |
 |---|---:|
@@ -529,6 +533,6 @@ Before introducing any LLM-backed `CommandParser`, add and run a table-driven en
 
 ## A note on the record
 
-A source annotation count is not a green test run, and a package smoke script is not an owner result. The latest owner-verification entry preserved in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) is labeled as the V1.0.0 baseline and dated 2026-11-16; it does not verify the V1.3 source tree. That V1.3 documentation/release-prep change was **not compiled and no tests or device smoke checks were executed as part of that delivery**. The current source inventory is **640 JVM and 55 instrumented `@Test` annotations** (source counts, not run results). The four V1.3 package documents describe their smoke procedures but no owner outcome for those four checks is present in the authoritative record, so none is claimed here. Keeping the code's history, owner-verification record, and a change's execution status separate is the honesty culture this README is meant to protect.
+A source annotation count is not a green test run, and a package smoke script is not an owner result. The historical V1.0.0 baseline preserved in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) remains dated 2026-11-16 and does not verify the V1.3 source tree; the latest A-12/Audit Log owner run is recorded there at `b48a71a869ed6789cd54881e3412b0fee20542eb` on 2026-12-28. That V1.3 documentation/release-prep change was **not compiled and no tests or device smoke checks were executed as part of that delivery**. The current source inventory is **771 JVM and 56 instrumented `@Test` annotations** (source counts, not run results). The four V1.3 package documents describe their smoke procedures but no owner outcome for those four checks is present in the authoritative record, so none is claimed here. Keeping the code's history, owner-verification record, and a change's execution status separate is the honesty culture this README is meant to protect.
 
-**Current owner-run results (V1.5 tree, JDK 17 / Windows, Samsung SM-A566B Android 17):** `testDebugUnitTest` 640 executed / 0 failures / 0 errors / 0 skipped; `connectedDebugAndroidTest` 55/55; `assembleRelease` BUILD SUCCESSFUL (unsigned). `lintDebug --rerun-tasks` found 4 `[NewApi]` errors on this tree (`isClientSilenced` requires API 29 against `minSdk = 26`); they are fixed in the V1.5 branch and **the lint re-run is pending**.
+**Historical V1.5 owner-run results (JDK 17 / Windows, Samsung SM-A566B Android 17):** `testDebugUnitTest` 640 executed / 0 failures / 0 errors / 0 skipped; `connectedDebugAndroidTest` 55/55; `assembleRelease` BUILD SUCCESSFUL (unsigned). `lintDebug --rerun-tasks` found 4 `[NewApi]` errors on this tree (`isClientSilenced` requires API 29 against `minSdk = 26`); they are fixed in the V1.5 branch and **the lint re-run was pending at that time**.
