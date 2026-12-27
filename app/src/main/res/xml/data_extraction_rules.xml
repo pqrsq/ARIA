@@ -9,6 +9,10 @@
         <exclude domain="file" path="notes.json" />
         <exclude domain="file" path="notes.json.tmp" />
         <exclude domain="file" path="history.json.tmp" />
+        <!-- AUDIT LOG: cloud backup never receives transcripts or temp appends. -->
+        <exclude domain="file" path="audit.jsonl" />
+        <exclude domain="file" path="audit.jsonl.tmp" />
+        <exclude domain="file" path="audit.jsonl.lock" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="." />
@@ -19,5 +23,9 @@
         <exclude domain="file" path="notes.json" />
         <exclude domain="file" path="notes.json.tmp" />
         <exclude domain="file" path="history.json.tmp" />
+        <!-- Device transfer is excluded for the same privacy reason. -->
+        <exclude domain="file" path="audit.jsonl" />
+        <exclude domain="file" path="audit.jsonl.tmp" />
+        <exclude domain="file" path="audit.jsonl.lock" />
     </device-transfer>
 </data-extraction-rules>

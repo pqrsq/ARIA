@@ -58,6 +58,39 @@ not results.
 - **Source-level test counts** (`grep -c "@Test"`): **640** JVM, **55** instrumented
   (695 total). Run results are the table above, which is a different thing.
 
+## PHASE AUDIT LOG — PENDING — owner run
+
+**Verification: PENDING — owner run.** No JDK, Android SDK, device, or Gradle execution
+is available in this authoring environment. This section is not a build or test pass.
+
+- **Branch/base:** work is on the pinned `arena/bb9f65a5-aria` branch. `origin/master`
+  was re-fetched at `5ab2fb4b65de3bb962eb4c7e6fd6b97f8d440c2e`; the PR must carry the
+  final head hash after the bounded commits.
+- **Scope:** app-private `audit.jsonl` JSONL storage, a pure `AuditLog` port, a JVM fake,
+  decision/dispatch hooks, gate/choice and speech/TTS outcomes, capped rotation, and
+  backup/device-transfer exclusions. It records ARIA's own decisions; it is not a security
+  monitor and proves nothing about other apps.
+- **Privacy/retention:** transcripts and sensitive result/prompt messages stay app-private.
+  `audit.jsonl`, `audit.jsonl.tmp`, and the transcript-free `audit.jsonl.lock` are excluded
+  from cloud backup and device transfer. No export/share feature is included in v1. The
+  named cap is 1,000 entries; rotation keeps the newest 500 plus the new entry, deliberately
+  trading older evidence for bounded growth.
+- **Tests authored:** 28 new JVM `@Test` annotations (20 ViewModel, 7 file adapter, 1 XML),
+  for a source inventory of **771 JVM / 56 instrumented annotations**. These are source
+  annotations, not executed counts. No instrumented test was added or edited.
+- **Baseline distinction:** the A-12 section below calls **730 JVM / 56 instrumented** the
+  owner-verified baseline and **743 / 56** source annotations while marking A-12 pending.
+  No newer owner-verified JUnit result is recorded here. The owner must establish the
+  baseline for this head and compare actual JUnit XML counts; stop/report on any failure or
+  count drop.
+- **Executed here:** none. `bash ./gradlew :app:testDebugUnitTest --rerun-tasks` stopped
+  before Gradle with `JAVA_HOME is not set and no 'java' command could be found in your
+  PATH`. No JUnit XML exists and no pass is claimed. The full suite must be rerun by the
+  owner with `--rerun-tasks`; instrumented/device verification remains pending.
+- **Documentation:** `docs/PHASE-AUDIT-LOG.md` contains the append-only/crash-recovery
+  rationale, schema, decision-point list, privacy boundary, retention trade-off, test
+  matrix, and the owner `adb shell run-as com.example.aria` device script.
+
 ## PHASE A-12 — collision-free history record IDs (NOT a release)
 
 **Verification: PENDING — owner run.** No JDK or Android SDK is installed in the

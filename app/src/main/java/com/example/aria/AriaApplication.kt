@@ -2,6 +2,8 @@ package com.example.aria
 
 import android.app.Application
 import com.example.aria.actions.ActionExecutor
+import com.example.aria.audit.AuditLog
+import com.example.aria.audit.FileAuditLog
 import com.example.aria.actions.createAndroidActionExecutor
 import com.example.aria.command.CommandParser
 import com.example.aria.command.RuleBasedCommandParser
@@ -97,6 +99,16 @@ class AriaApplication : Application() {
      */
     val historyStore: HistoryStore by lazy {
         FileHistoryStore(directory = filesDir)
+    }
+
+    /**
+     * PHASE AUDIT LOG — ARIA's own decisions, kept separately from history.
+     * The application owns one app-private JSONL adapter per process. It is
+     * lazy for the same reason as history: a cold start that never acts does
+     * not touch the audit file.
+     */
+    val auditLog: AuditLog by lazy {
+        FileAuditLog(directory = filesDir)
     }
 
     /**
