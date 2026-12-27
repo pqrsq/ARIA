@@ -106,8 +106,16 @@ sealed interface SpeechEvent {
     /** The final transcript. This is the `String` that Phase 5 will parse. */
     data class FinalResult(val text: String) : SpeechEvent
 
-    /** Recognition ended without a usable transcript. See [SpeechError]. */
-    data class Failure(val error: SpeechError) : SpeechEvent
+    /**
+     * Recognition ended without a usable transcript. [boundaryContained] is
+     * additive provenance for the audit log: A-08's containment path sets it,
+     * while ordinary platform recognition errors leave it false. It does not
+     * alter error mapping, delivery, or any existing constructor call.
+     */
+    data class Failure(
+        val error: SpeechError,
+        val boundaryContained: Boolean = false
+    ) : SpeechEvent
 }
 
 /**
@@ -765,7 +773,10 @@ class AndroidSpeechRecognizerManager(
      * release build, and none of it enters [SpeechEvent].
      */
     private fun emitBoundaryFailure(sessionId: Long, error: SpeechError) {
-        sessionEvents.dispatchDeliverable(sessionId, SpeechEvent.Failure(error))
+        sessionEvents.dispatchDeliverable(
+            sessionId,
+            SpeechEvent.Failure(error, boundaryContained = true)
+        )
     }
 
     /**

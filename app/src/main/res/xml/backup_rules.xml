@@ -18,4 +18,8 @@
     <exclude domain="file" path="notes.json" />
     <exclude domain="file" path="notes.json.tmp" />
     <exclude domain="file" path="history.json.tmp" />
+    <!-- AUDIT LOG: transcripts and interrupted appends stay on this device. -->
+    <exclude domain="file" path="audit.jsonl" />
+    <exclude domain="file" path="audit.jsonl.tmp" />
+    <exclude domain="file" path="audit.jsonl.lock" />
 </full-backup-content>

@@ -4,10 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.aria.actions.ActionExecutor
 import com.example.aria.actions.AppChoice
+import com.example.aria.audit.AuditEntry
+import com.example.aria.audit.AuditEvent
+import com.example.aria.audit.AuditLog
+import com.example.aria.audit.AuditResultType
 import com.example.aria.actions.Assurance
 import com.example.aria.actions.CommandTypeNaming
 import com.example.aria.actions.ActionMessages
 import com.example.aria.actions.ExecutionResult
+import com.example.aria.actions.FailureReason
 import com.example.aria.actions.HandlerNames
 import com.example.aria.actions.SettingsActions
 import com.example.aria.command.AssistantCommand
@@ -29,7 +34,9 @@ import com.example.aria.voice.TtsEvent
 import com.example.aria.voice.TtsMessages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -129,7 +136,13 @@ class AssistantViewModel(
      * the LAST parameter, so every existing positional construction keeps working
      * — except that it must now actually be supplied, which is the point.
      */
-    private val historyStore: HistoryStore
+    private val historyStore: HistoryStore,
+    /**
+     * PHASE AUDIT LOG — ARIA's own decision/dispatch record. The no-op default
+     * keeps older JVM fixtures source-compatible; production factory wiring
+     * supplies the application-owned `FileAuditLog`.
+     */
+    private val auditLog: AuditLog = AuditLog.NO_OP
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AssistantUiState(
@@ -186,11 +199,243 @@ class AssistantViewModel(
         return current + 1L
     }
 
+    /** All audit facts are captured before any StateFlow.update retry can occur. */
+    private data class AuditContext(
+        val command: AssistantCommand,
+        val text: String,
+        val commandType: String,
+        val source: InputSource,
+        val event: AuditEvent = AuditEvent.COMMAND,
+        val decisionText: String? = null,
+        var dispatchStarted: Boolean = false,
+        var ttsError: TtsError? = null,
+        var resultRecorded: Boolean = false,
+        var cancellationRecorded: Boolean = false
+    )
+
+    /** Associates a synchronous TTS failure with the command/decision being published. */
+    private var activeAuditContext: AuditContext? = null
+
+    private enum class PublishDisposition { RESULT, GATE_OPENED, CHOICE_OPENED }
+
+    private fun <T> withActiveAuditContext(context: AuditContext?, block: () -> T): T {
+        val previous = activeAuditContext
+        activeAuditContext = context
+        return try {
+            block()
+        } finally {
+            activeAuditContext = previous
+        }
+    }
+
+    private fun auditContextFor(
+        command: AssistantCommand,
+        text: String,
+        parsedCommandType: String,
+        source: InputSource,
+        event: AuditEvent = AuditEvent.COMMAND,
+        decisionText: String? = null
+    ) = AuditContext(
+        command = command,
+        text = text,
+        commandType = auditCommandType(if (command is AssistantCommand.Unknown) null else parsedCommandType),
+        source = source,
+        event = event,
+        decisionText = decisionText
+    )
+
+    private fun auditCommandType(commandType: String?): String = when (commandType) {
+        null,
+        AuditEntry.NO_COMMAND,
+        CommandTypeNaming.FALLBACK,
+        CommandTypeNaming.of(AssistantCommand.Unknown("")) -> AuditEntry.NO_COMMAND
+        else -> commandType
+    }
+
+    /** Records a completed execution once, after the existing publish/speech path. */
+    private fun recordAuditResult(context: AuditContext, result: ExecutionResult) {
+        context.resultRecorded = true
+        recordAudit(
+            AuditEntry(
+                id = 0L,
+                timestampMillis = clockMillis(),
+                event = context.event,
+                source = context.source,
+                rawText = context.text,
+                commandType = context.commandType,
+                resultType = auditResultType(result),
+                assurance = (result as? ExecutionResult.Success)?.assurance,
+                sideEffectDispatched = context.dispatchStarted && sideEffectDispatch(context.command, result),
+                message = result.message,
+                decisionText = context.decisionText,
+                ttsError = context.ttsError
+            )
+        )
+    }
+
+    /**
+     * Cancellation is the §7 gap: the executor may already have dispatched when
+     * it suspends/throws. Leave one entry with the dispatch marker, then rethrow.
+     */
+    private fun recordAuditCancellation(context: AuditContext) {
+        if (context.resultRecorded || context.cancellationRecorded) return
+        context.cancellationRecorded = true
+        recordAudit(
+            AuditEntry(
+                id = 0L,
+                timestampMillis = clockMillis(),
+                event = context.event,
+                source = context.source,
+                rawText = context.text,
+                commandType = context.commandType,
+                resultType = AuditResultType.CANCELLED,
+                sideEffectDispatched = context.dispatchStarted && mayHaveSideEffect(context.command),
+                decisionText = context.decisionText,
+                ttsError = context.ttsError
+            )
+        )
+    }
+
+    /** Writes gate/choice and other already-known decisions without inventing an outcome. */
+    private fun recordAuditDecision(
+        context: AuditContext,
+        event: AuditEvent,
+        resultType: AuditResultType?,
+        message: String,
+        sideEffectDispatched: Boolean = false,
+        speechError: SpeechError? = null,
+        ttsError: TtsError? = null,
+        boundaryContained: Boolean = false
+    ) {
+        recordAudit(
+            AuditEntry(
+                id = 0L,
+                timestampMillis = clockMillis(),
+                event = event,
+                source = context.source,
+                rawText = context.text,
+                commandType = context.commandType,
+                resultType = resultType,
+                sideEffectDispatched = sideEffectDispatched,
+                message = message,
+                decisionText = context.decisionText,
+                speechError = speechError,
+                ttsError = ttsError ?: context.ttsError,
+                boundaryContained = boundaryContained
+            )
+        )
+    }
+
+    /** Records a recogniser failure without changing its existing history row. */
+    private fun recordSpeechFailure(error: SpeechError, boundaryContained: Boolean = false) {
+        val event = if (boundaryContained) AuditEvent.BOUNDARY_FAILURE else AuditEvent.SPEECH_FAILURE
+        val context = AuditContext(
+            command = AssistantCommand.Unknown(error.name),
+            text = SpeechMessages.NO_SPEECH_CAPTURED,
+            commandType = AuditEntry.NO_COMMAND,
+            source = InputSource.VOICE,
+            event = event
+        )
+        recordAuditDecision(
+            context,
+            event = event,
+            resultType = AuditResultType.FAILURE,
+            message = SpeechMessages.forError(error),
+            speechError = error,
+            boundaryContained = boundaryContained
+        )
+    }
+
+    /** Serialises this ViewModel's writes without putting them on the card/TTS path. */
+    private val auditWriteMutex = Mutex()
+
+    /**
+     * Fire-and-forget by design: no audit I/O is joined to a result card or TTS.
+     * UNDISPATCHED starts the record at the decision point so an already-started
+     * write can survive execution cancellation; the actual adapter work moves to
+     * [ioDispatcher]. NonCancellable prevents ViewModel cleanup from dropping the
+     * §7 cancellation record. The mutex preserves decision order for fakes and
+     * other AuditLog implementations as well as for FileAuditLog.
+     */
+    private fun recordAudit(entry: AuditEntry) {
+        if (auditLog === AuditLog.NO_OP) return
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                withContext(ioDispatcher) {
+                    auditWriteMutex.withLock {
+                        guardAudit { auditLog.append(entry) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Mirror guardHistory: ordinary write failures are non-fatal; cancellation is not. */
+    internal suspend fun <T> guardAudit(block: suspend () -> T): T? =
+        try {
+            block()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            null
+        }
+
+    private fun auditResultType(result: ExecutionResult): AuditResultType = when (result) {
+        is ExecutionResult.Success -> AuditResultType.SUCCESS
+        is ExecutionResult.Failure -> AuditResultType.FAILURE
+        is ExecutionResult.NotUnderstood -> AuditResultType.NOT_UNDERSTOOD
+        is ExecutionResult.Rejected -> AuditResultType.REJECTED
+        is ExecutionResult.RequiresPermission -> AuditResultType.REQUIRES_PERMISSION
+        is ExecutionResult.NeedsConfirmation -> AuditResultType.NEEDS_CONFIRMATION
+        is ExecutionResult.NeedsChoice -> AuditResultType.NEEDS_CHOICE
+        is ExecutionResult.NotSupported -> AuditResultType.NOT_SUPPORTED
+    }
+
+    /**
+     * Read-only/local commands never dispatch a device side effect. For commands
+     * that can have one, this records entry into the executor dispatch path, not
+     * proof of a downstream effect. Pre-dispatch outcomes stay false.
+     */
+    private fun sideEffectDispatch(command: AssistantCommand, result: ExecutionResult): Boolean {
+        if (!mayHaveSideEffect(command)) return false
+        return when (result) {
+            is ExecutionResult.NeedsConfirmation,
+            is ExecutionResult.NeedsChoice,
+            is ExecutionResult.RequiresPermission,
+            is ExecutionResult.NotUnderstood,
+            is ExecutionResult.Rejected,
+            is ExecutionResult.NotSupported -> false
+            is ExecutionResult.Failure -> when (result.reason) {
+                FailureReason.APP_NOT_FOUND,
+                FailureReason.PERMISSION_DENIED,
+                FailureReason.INVALID_PARAMETER,
+                FailureReason.NOT_SUPPORTED -> false
+                else -> true
+            }
+            else -> true
+        }
+    }
+
+    private fun mayHaveSideEffect(command: AssistantCommand): Boolean = when (command) {
+        AssistantCommand.BatteryLevel,
+        AssistantCommand.NetworkStatus,
+        AssistantCommand.CurrentTime,
+        AssistantCommand.CurrentDate,
+        AssistantCommand.ReadNotes,
+        is AssistantCommand.ConvertUnit,
+        is AssistantCommand.Unknown,
+        is AssistantCommand.Rejected -> false
+        else -> true
+    }
+
     /**
      * PHASE 6 — the in-flight execution, so a new utterance (or the app going to
      * the background) can cancel work that would otherwise land on a stale card.
      */
     private var executionJob: Job? = null
+
+    /** Prevents duplicate audit-only records if cleanup is invoked more than once. */
+    private var pendingDecisionsRecordedOnClear = false
 
     /**
      * PHASE 6 — duplicate-suppression memory: the last executed command and when.
@@ -252,6 +497,12 @@ class AssistantViewModel(
      * superseded reply can no longer flip the status of a newer result.
      */
     private var awaitingUtteranceId: String? = null
+
+    /** Synchronous TTS failure events and a null speak return describe one failure. */
+    private var ttsCallInProgress = false
+    private var ttsFailureRecordedDuringCall = false
+    /** A null-return fallback may be followed by the engine's id-less event. */
+    private var nullSpeakFailureAtMillis: Long? = null
 
     /**
      * How many *acknowledgements* have been spoken; drives the rotating reply.
@@ -385,14 +636,25 @@ class AssistantViewModel(
             // interaction replaces a pending gate with one truthful cancelled
             // row, and the error row lands on top of it.
             _uiState.value.pendingConfirmation?.let { gate ->
-                dismissPendingGate(gate, gate.cancelMessage(), speakReply = false)
+                dismissPendingGate(
+                    gate,
+                    gate.cancelMessage(),
+                    speakReply = false,
+                    auditEvent = AuditEvent.GATE_SUPERSEDED
+                )
             }
             // PHASE A-09: with no recogniser there is no way to answer out loud,
             // so the question is dismissed rather than left open on a device that
             // cannot take the answer.
             _uiState.value.pendingAppChoice?.let { choice ->
-                dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
+                dismissPendingAppChoice(
+                    choice,
+                    choice.cancelledMessage(),
+                    speakReply = false,
+                    auditEvent = AuditEvent.CHOICE_SUPERSEDED
+                )
             }
+            recordSpeechFailure(SpeechError.SERVICE_UNAVAILABLE)
             val record = failureRecord(SpeechError.SERVICE_UNAVAILABLE)
             _uiState.update {
                 it.copy(
@@ -557,7 +819,7 @@ class AssistantViewModel(
 
             is SpeechEvent.FinalResult -> onFinalResult(event.text)
 
-            is SpeechEvent.Failure -> onFailure(event.error)
+            is SpeechEvent.Failure -> onFailure(event.error, event.boundaryContained)
         }
     }
 
@@ -647,14 +909,16 @@ class AssistantViewModel(
             if (pendingChoice != null) {
                 when (val answer = AppChoiceAnswers.of(text, pendingChoice.options)) {
                     is AppChoiceAnswers.Answer.Selected -> {
-                        selectPendingAppChoice(pendingChoice, answer.index)
+                        selectPendingAppChoice(pendingChoice, answer.index, decisionText = text)
                         return@launch
                     }
                     AppChoiceAnswers.Answer.Cancel -> {
                         dismissPendingAppChoice(
                             pendingChoice,
                             pendingChoice.cancelledMessage(),
-                            speakReply = true
+                            speakReply = true,
+                            auditEvent = AuditEvent.CHOICE_CANCELLED,
+                            decisionText = text
                         )
                         return@launch
                     }
@@ -664,7 +928,9 @@ class AssistantViewModel(
                         dismissPendingAppChoice(
                             pendingChoice,
                             pendingChoice.cancelledMessage(),
-                            speakReply = false
+                            speakReply = false,
+                            auditEvent = AuditEvent.CHOICE_SUPERSEDED,
+                            decisionText = text
                         )
                     }
                 }
@@ -682,14 +948,16 @@ class AssistantViewModel(
             if (pendingGate != null) {
                 when (ConfirmationAnswers.of(text)) {
                     ConfirmationAnswers.Answer.CONFIRM -> {
-                        confirmPendingGate(pendingGate)
+                        confirmPendingGate(pendingGate, decisionText = text)
                         return@launch
                     }
                     ConfirmationAnswers.Answer.CANCEL -> {
                         dismissPendingGate(
                             pendingGate,
                             pendingGate.cancelMessage(),
-                            speakReply = true
+                            speakReply = true,
+                            auditEvent = AuditEvent.GATE_CANCELLED,
+                            decisionText = text
                         )
                         return@launch
                     }
@@ -698,7 +966,9 @@ class AssistantViewModel(
                         dismissPendingGate(
                             pendingGate,
                             pendingGate.cancelMessage(),
-                            speakReply = false
+                            speakReply = false,
+                            auditEvent = AuditEvent.GATE_SUPERSEDED,
+                            decisionText = text
                         )
                     }
                 }
@@ -735,13 +1005,20 @@ class AssistantViewModel(
             // itself. Keeping it is what makes the two routes behave alike.
             stopCurrentUtterance()
 
+            val auditContext = auditContextFor(command, text, commandType, source)
+
             // Acknowledge now: the microphone is closed, so speech output no
             // longer overlaps the user's voice.
-            acknowledgeOutLoud()
+            withActiveAuditContext(auditContext) { acknowledgeOutLoud() }
 
-            val result = executeSafely(command)
-
-            publish(text, command, commandType, result, source)
+            executeAndPublish(
+                context = auditContext,
+                text = text,
+                command = command,
+                commandType = commandType,
+                source = source,
+                execute = { executeSafely(command, auditContext) }
+            )
         }
     }
 
@@ -754,28 +1031,92 @@ class AssistantViewModel(
      * not take the app down. [CancellationException] is rethrown so coroutine
      * cancellation keeps working.
      */
-    private suspend fun executeSafely(command: AssistantCommand): ExecutionResult =
-        try {
-            withContext(ioDispatcher) { actionExecutor.execute(command) }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: RuntimeException) {
-            ExecutionResult.Failure(ActionMessages.UNEXPECTED)
-        }
+    private suspend fun executeSafely(
+        command: AssistantCommand,
+        auditContext: AuditContext? = null
+    ): ExecutionResult = executeWithAudit(auditContext) { actionExecutor.execute(command) }
 
     /**
      * V1.4 — the consented dispatch, with the same safety net as
      * [executeSafely]: a boundary into `startActivity`/`SmsManager` must never
      * crash the app, and cancellation keeps working.
      */
-    private suspend fun executeConfirmedSafely(command: AssistantCommand): ExecutionResult =
-        try {
-            withContext(ioDispatcher) { actionExecutor.executeConfirmed(command) }
+    private suspend fun executeConfirmedSafely(
+        command: AssistantCommand,
+        auditContext: AuditContext? = null
+    ): ExecutionResult = executeWithAudit(auditContext) { actionExecutor.executeConfirmed(command) }
+
+    /** A-09 choice dispatch uses the same audit boundary as the other two paths. */
+    private suspend fun executeAppChoiceSafely(
+        choice: AppChoice,
+        auditContext: AuditContext? = null
+    ): ExecutionResult = executeWithAudit(auditContext) { actionExecutor.executeAppChoice(choice) }
+
+    /**
+     * The one execution boundary used by all three dispatch methods. The marker
+     * is set immediately before the delegate call, so cancellation before that
+     * call is distinguishable from cancellation after dispatch began.
+     */
+    private suspend fun executeWithAudit(
+        context: AuditContext?,
+        block: suspend () -> ExecutionResult
+    ): ExecutionResult {
+        val result = try {
+            withContext(ioDispatcher) {
+                if (context != null) context.dispatchStarted = true
+                block()
+            }
         } catch (cancellation: CancellationException) {
+            if (context != null) recordAuditCancellation(context)
             throw cancellation
         } catch (error: RuntimeException) {
             ExecutionResult.Failure(ActionMessages.UNEXPECTED)
         }
+
+        // The caller records a normal result after publish()/speak(), so a
+        // synchronous TTS failure belongs to the same entry and audit I/O never
+        // delays the card or reply. NeedsConfirmation/NeedsChoice are recorded
+        // by openGate/openAppChoice instead.
+        return result
+    }
+
+    /**
+     * Executes and publishes under one cancellation boundary. The inner executor
+     * guard covers cancellation while the delegate is suspended; this outer
+     * guard also covers the small window after it returns but before publish.
+     * Once-only markers prevent the two guards from writing duplicate entries.
+     */
+    private suspend fun executeAndPublish(
+        context: AuditContext,
+        text: String,
+        command: AssistantCommand,
+        commandType: String,
+        source: InputSource,
+        execute: suspend () -> ExecutionResult
+    ) {
+        try {
+            val result = execute()
+            // A confirmed/selected dispatch normally returns a final result.
+            // If a delegate instead opens another question, do not erase the
+            // confirmation/selection decision that has already happened.
+            if (context.event != AuditEvent.COMMAND &&
+                (result is ExecutionResult.NeedsConfirmation || result is ExecutionResult.NeedsChoice)
+            ) {
+                recordAuditResult(context, result)
+            }
+            val disposition = withActiveAuditContext(context) {
+                publish(text, command, commandType, result, source, context)
+            }
+            when (disposition) {
+                PublishDisposition.RESULT -> recordAuditResult(context, result)
+                PublishDisposition.GATE_OPENED,
+                PublishDisposition.CHOICE_OPENED -> context.resultRecorded = true
+            }
+        } catch (cancellation: CancellationException) {
+            recordAuditCancellation(context)
+            throw cancellation
+        }
+    }
 
     /**
      * Writes the outcome of [command] into the state and speaks it.
@@ -799,14 +1140,15 @@ class AssistantViewModel(
         command: AssistantCommand,
         commandType: String,
         result: ExecutionResult,
-        source: InputSource
-    ) {
+        source: InputSource,
+        auditContext: AuditContext? = null
+    ): PublishDisposition {
         // V1.4: a resolved-but-unconsented call/SMS is not a finished outcome —
         // no row, no settled card. It opens the gate instead; the ONE truthful
         // row is written when the gate leaves (dispatch or cancellation).
         if (result is ExecutionResult.NeedsConfirmation) {
-            openGate(text, command, commandType, result, source)
-            return
+            openGate(text, command, commandType, result, source, auditContext)
+            return PublishDisposition.GATE_OPENED
         }
 
         // PHASE A-09: two apps answer to the same words, so nothing may be
@@ -814,8 +1156,8 @@ class AssistantViewModel(
         // writes no row of its own — the ONE row is written when the question
         // leaves (selection, cancel, timeout, ON_STOP, supersede, speech failure).
         if (result is ExecutionResult.NeedsChoice) {
-            openAppChoice(text, command, commandType, result, source)
-            return
+            openAppChoice(text, command, commandType, result, source, auditContext)
+            return PublishDisposition.CHOICE_OPENED
         }
 
         val status = statusFor(result)
@@ -871,6 +1213,7 @@ class AssistantViewModel(
         // so being told what actually happened is the useful reply. The rotating
         // "I heard you" acknowledgements stay as the pre-execution sound.
         speak(result.message)
+        return PublishDisposition.RESULT
     }
 
     // ── V1.4 — call/SMS confirmation gate ────────────────────────────────────
@@ -888,8 +1231,20 @@ class AssistantViewModel(
         command: AssistantCommand,
         commandType: String,
         result: ExecutionResult.NeedsConfirmation,
-        source: InputSource
+        source: InputSource,
+        initialAuditContext: AuditContext? = null
     ) {
+        val auditContext = initialAuditContext?.copy(
+            event = AuditEvent.GATE_OPENED,
+            decisionText = null,
+            dispatchStarted = false
+        ) ?: auditContextFor(
+            command,
+            text,
+            commandType,
+            source,
+            event = AuditEvent.GATE_OPENED
+        )
         val gate = PendingConfirmation(
             id = nextConfirmationId.incrementAndGet(),
             kind = when (command) {
@@ -934,13 +1289,24 @@ class AssistantViewModel(
             confirmationWindow.waitForConfirmation(CONFIRMATION_TIMEOUT_MILLIS)
             val current = _uiState.value.pendingConfirmation
             if (current?.id == gate.id) {
-                dismissPendingGate(gate, gate.timeoutMessage(), speakReply = true)
+                dismissPendingGate(
+                    gate,
+                    gate.timeoutMessage(),
+                    speakReply = true,
+                    auditEvent = AuditEvent.GATE_TIMED_OUT
+                )
             }
         }
 
         // Ask out loud so a hands-free user hears the question. Speech must not
         // repaint the state: CONFIRMING is in the speak() keep-set.
-        speak(result.message)
+        withActiveAuditContext(auditContext) { speak(result.message) }
+        recordAuditDecision(
+            auditContext,
+            event = AuditEvent.GATE_OPENED,
+            resultType = AuditResultType.NEEDS_CONFIRMATION,
+            message = result.message
+        )
     }
 
     /**
@@ -951,16 +1317,30 @@ class AssistantViewModel(
      * racing voice answer, or a late callback finds no gate and is a no-op.
      * "Dispatch exactly once after consent" is structural, not a flag.
      */
-    private fun confirmPendingGate(gate: PendingConfirmation) {
+    private fun confirmPendingGate(gate: PendingConfirmation, decisionText: String? = null) {
         if (!consumeGate(gate)) return
         // The prompt may still be speaking; the result sentence replaces it.
         stopCurrentUtterance()
         // Single-flight: a parse still in flight must not publish over the
         // consented result (the same rule runCommand applies to itself).
         executionJob?.cancel()
+        val auditContext = auditContextFor(
+            gate.command,
+            gate.rawSpeech,
+            gate.commandType,
+            gate.source,
+            event = AuditEvent.GATE_CONFIRMED,
+            decisionText = decisionText
+        )
         executionJob = viewModelScope.launch {
-            val result = executeConfirmedSafely(gate.command)
-            publish(gate.rawSpeech, gate.command, gate.commandType, result, gate.source)
+            executeAndPublish(
+                context = auditContext,
+                text = gate.rawSpeech,
+                command = gate.command,
+                commandType = gate.commandType,
+                source = gate.source,
+                execute = { executeConfirmedSafely(gate.command, auditContext) }
+            )
         }
     }
 
@@ -976,7 +1356,9 @@ class AssistantViewModel(
     private fun dismissPendingGate(
         gate: PendingConfirmation,
         message: String,
-        speakReply: Boolean
+        speakReply: Boolean,
+        auditEvent: AuditEvent = AuditEvent.GATE_CANCELLED,
+        decisionText: String? = null
     ) {
         // Stale callback: this gate already left (confirmed, cancelled, timed
         // out). No second row, no second anything.
@@ -986,6 +1368,14 @@ class AssistantViewModel(
         // card changes meaning (a supersede's own acknowledgement comes next).
         stopCurrentUtterance()
 
+        val auditContext = auditContextFor(
+            gate.command,
+            gate.rawSpeech,
+            gate.commandType,
+            gate.source,
+            event = auditEvent,
+            decisionText = decisionText
+        )
         val record = CommandRecord(
             id = nextHistoryId(),
             timestampMillis = clockMillis(),
@@ -1017,7 +1407,15 @@ class AssistantViewModel(
 
         rememberSettledState(_uiState.value)
         persistHistory()
-        if (speakReply) speak(message)
+        withActiveAuditContext(auditContext) {
+            if (speakReply) speak(message)
+        }
+        recordAuditDecision(
+            auditContext,
+            event = auditEvent,
+            resultType = AuditResultType.CANCELLED,
+            message = message
+        )
     }
 
     /**
@@ -1079,8 +1477,20 @@ class AssistantViewModel(
         command: AssistantCommand,
         commandType: String,
         result: ExecutionResult.NeedsChoice,
-        source: InputSource
+        source: InputSource,
+        initialAuditContext: AuditContext? = null
     ) {
+        val auditContext = initialAuditContext?.copy(
+            event = AuditEvent.CHOICE_OPENED,
+            decisionText = null,
+            dispatchStarted = false
+        ) ?: auditContextFor(
+            command,
+            text,
+            commandType,
+            source,
+            event = AuditEvent.CHOICE_OPENED
+        )
         val choice = PendingAppChoice(
             id = nextAppChoiceId.incrementAndGet(),
             spokenName = result.spokenName,
@@ -1121,14 +1531,21 @@ class AssistantViewModel(
                 dismissPendingAppChoice(
                     choice,
                     choice.timedOutMessage(),
-                    speakReply = true
+                    speakReply = true,
+                    auditEvent = AuditEvent.CHOICE_TIMED_OUT
                 )
             }
         }
 
         // Ask out loud, so a hands-free user hears the options. Speech must not
         // repaint the state: CHOOSING_APP is in the speak() keep-set.
-        speak(choice.message)
+        withActiveAuditContext(auditContext) { speak(choice.message) }
+        recordAuditDecision(
+            auditContext,
+            event = AuditEvent.CHOICE_OPENED,
+            resultType = AuditResultType.NEEDS_CHOICE,
+            message = result.message
+        )
     }
 
     /**
@@ -1139,16 +1556,34 @@ class AssistantViewModel(
      * spoken answer or a late callback finds no question and is a no-op. "Launch
      * exactly once after a choice" is structural, not a flag.
      */
-    private fun selectPendingAppChoice(choice: PendingAppChoice, selectedIndex: Int) {
+    private fun selectPendingAppChoice(
+        choice: PendingAppChoice,
+        selectedIndex: Int,
+        decisionText: String? = null
+    ) {
         val selected = choice.options.getOrNull(selectedIndex) ?: return
         if (!consumeAppChoice(choice)) return
         stopCurrentUtterance()
         // Single-flight, exactly as the consent gate does: a parse still in flight
         // must not publish over the chosen result.
         executionJob?.cancel()
+        val auditContext = auditContextFor(
+            choice.command,
+            choice.rawSpeech,
+            choice.commandType,
+            choice.source,
+            event = AuditEvent.CHOICE_SELECTED,
+            decisionText = decisionText
+        )
         executionJob = viewModelScope.launch {
-            val result = executeAppChoiceSafely(selected)
-            publish(choice.rawSpeech, choice.command, choice.commandType, result, choice.source)
+            executeAndPublish(
+                context = auditContext,
+                text = choice.rawSpeech,
+                command = choice.command,
+                commandType = choice.commandType,
+                source = choice.source,
+                execute = { executeAppChoiceSafely(selected, auditContext) }
+            )
         }
     }
 
@@ -1165,13 +1600,23 @@ class AssistantViewModel(
     private fun dismissPendingAppChoice(
         choice: PendingAppChoice,
         message: String,
-        speakReply: Boolean
+        speakReply: Boolean,
+        auditEvent: AuditEvent = AuditEvent.CHOICE_CANCELLED,
+        decisionText: String? = null
     ) {
         // Stale callback: this question already left. No second row, no launch.
         if (!consumeAppChoice(choice)) return
 
         stopCurrentUtterance()
 
+        val auditContext = auditContextFor(
+            choice.command,
+            choice.rawSpeech,
+            choice.commandType,
+            choice.source,
+            event = auditEvent,
+            decisionText = decisionText
+        )
         val record = CommandRecord(
             id = nextHistoryId(),
             timestampMillis = clockMillis(),
@@ -1203,7 +1648,15 @@ class AssistantViewModel(
 
         rememberSettledState(_uiState.value)
         persistHistory()
-        if (speakReply) speak(message)
+        withActiveAuditContext(auditContext) {
+            if (speakReply) speak(message)
+        }
+        recordAuditDecision(
+            auditContext,
+            event = auditEvent,
+            resultType = AuditResultType.CANCELLED,
+            message = message
+        )
     }
 
     /**
@@ -1221,20 +1674,6 @@ class AssistantViewModel(
         _uiState.update { it.copy(pendingAppChoice = null) }
         return true
     }
-
-    /**
-     * PHASE A-09 — launches the chosen app, with the same error containment as
-     * [executeSafely]: this reaches `startActivity` on a background thread, and a
-     * vendor `PackageManager` must not take the app down.
-     */
-    private suspend fun executeAppChoiceSafely(choice: AppChoice): ExecutionResult =
-        try {
-            withContext(ioDispatcher) { actionExecutor.executeAppChoice(choice) }
-        } catch (cancellation: CancellationException) {
-            throw cancellation
-        } catch (error: RuntimeException) {
-            ExecutionResult.Failure(ActionMessages.UNEXPECTED)
-        }
 
     /**
      * PHASE A-09 — the tap on one offered option (0-based, as the card renders
@@ -1373,6 +1812,57 @@ class AssistantViewModel(
         lastCommandAtMillis = clockMillis()
     }
 
+    /** Records a TTS failure using only the current card's existing facts. */
+    private fun recordTtsFailure(error: TtsError) {
+        activeAuditContext?.let { context ->
+            context.ttsError = error
+            return
+        }
+        val state = _uiState.value
+        val context = AuditContext(
+            command = AssistantCommand.Unknown(state.rawSpeech.orEmpty()),
+            text = state.rawSpeech ?: SpeechMessages.NO_SPEECH_CAPTURED,
+            commandType = auditCommandType(state.commandType),
+            source = state.inputSource,
+            event = AuditEvent.SPEECH_FAILURE
+        )
+        recordAuditDecision(
+            context,
+            event = AuditEvent.SPEECH_FAILURE,
+            resultType = AuditResultType.FAILURE,
+            message = TtsMessages.forError(error),
+            ttsError = error
+        )
+    }
+
+    /**
+     * Some engines emit SpeakFailed synchronously before returning null. Record
+     * that event once, and use the null return as the fallback when no event was
+     * accepted; this avoids a duplicate audit entry without changing TTS calls.
+     */
+    private fun requestSpeech(reply: String, priority: SpeakPriority): String? {
+        val previousInProgress = ttsCallInProgress
+        val previousRecorded = ttsFailureRecordedDuringCall
+        ttsCallInProgress = true
+        ttsFailureRecordedDuringCall = false
+        try {
+            val utteranceId = textToSpeechManager.speak(reply, priority)
+            // A manager may report SpeakFailed synchronously and then return
+            // null. The event wins; the null return is only the fallback when
+            // no failure event was accepted during this call.
+            if (utteranceId == null && !ttsFailureRecordedDuringCall) {
+                nullSpeakFailureAtMillis = clockMillis()
+                recordTtsFailure(TtsError.SPEAK_FAILED)
+            } else {
+                nullSpeakFailureAtMillis = null
+            }
+            return utteranceId
+        } finally {
+            ttsCallInProgress = previousInProgress
+            ttsFailureRecordedDuringCall = previousRecorded
+        }
+    }
+
     /**
      * PHASE 6 — speaks one sentence (a command result) through the same rules as
      * [acknowledgeOutLoud]: mute wins, a dead engine still shows the text.
@@ -1391,6 +1881,7 @@ class AssistantViewModel(
         }
 
         if (!state.isTtsAvailable) {
+            recordTtsFailure(TtsError.ENGINE_INIT_FAILED)
             _uiState.update {
                 it.copy(
                     spokenReply = reply,
@@ -1402,7 +1893,7 @@ class AssistantViewModel(
 
         // PHASE 6.5 (D7): APPEND, so the result sentence queues behind the
         // acknowledgement instead of cutting it off mid-word.
-        val utteranceId = textToSpeechManager.speak(reply, SpeakPriority.APPEND)
+        val utteranceId = requestSpeech(reply, SpeakPriority.APPEND)
 
         if (utteranceId != null) {
             // NOTE: [spokenTurns] is deliberately NOT incremented here. It exists
@@ -1463,6 +1954,7 @@ class AssistantViewModel(
 
         if (!state.isTtsAvailable) {
             // The engine is dead. Still show the reply, and keep saying why.
+            recordTtsFailure(TtsError.ENGINE_INIT_FAILED)
             _uiState.update {
                 it.copy(
                     spokenReply = reply,
@@ -1472,7 +1964,7 @@ class AssistantViewModel(
             return
         }
 
-        val utteranceId = textToSpeechManager.speak(reply, SpeakPriority.REPLACE)
+        val utteranceId = requestSpeech(reply, SpeakPriority.REPLACE)
         if (utteranceId != null) {
             spokenTurns++
             currentUtteranceId = utteranceId
@@ -1517,17 +2009,21 @@ class AssistantViewModel(
                 it.copy(isTtsAvailable = true, ttsMessage = null)
             }
 
-            is TtsEvent.Unavailable -> _uiState.update { state ->
-                state.copy(
-                    isTtsAvailable = false,
-                    ttsMessage = TtsMessages.forError(event.error),
-                    // A dead engine must not leave the screen stuck on SPEAKING.
-                    status = if (state.status == AssistantStatus.SPEAKING) {
-                        AssistantStatus.SUCCESS
-                    } else {
-                        state.status
-                    }
-                )
+            is TtsEvent.Unavailable -> {
+                if (ttsCallInProgress) ttsFailureRecordedDuringCall = true
+                recordTtsFailure(event.error)
+                _uiState.update { state ->
+                    state.copy(
+                        isTtsAvailable = false,
+                        ttsMessage = TtsMessages.forError(event.error),
+                        // A dead engine must not leave the screen stuck on SPEAKING.
+                        status = if (state.status == AssistantStatus.SPEAKING) {
+                            AssistantStatus.SUCCESS
+                        } else {
+                            state.status
+                        }
+                    )
+                }
             }
 
             // PHASE 6.5 (D7) / V1.1 Phase 6: a start from a superseded
@@ -1562,7 +2058,18 @@ class AssistantViewModel(
 
             is TtsEvent.SpeakFailed -> {
                 val isOurs = isCurrentUtterance(event.utteranceId)
-                if (isOurs) awaitingUtteranceId = null
+                val duplicateNullFailure = event.utteranceId == null &&
+                    nullSpeakFailureAtMillis?.let { failedAt ->
+                        clockMillis() - failedAt in 0..DUPLICATE_WINDOW_MILLIS
+                    } == true
+                // Consume the marker once; a later independent id-less failure
+                // must not be hidden by the same fallback.
+                nullSpeakFailureAtMillis = null
+                if (isOurs) {
+                    awaitingUtteranceId = null
+                    if (ttsCallInProgress) ttsFailureRecordedDuringCall = true
+                    if (!duplicateNullFailure) recordTtsFailure(TtsError.SPEAK_FAILED)
+                }
                 _uiState.update { state ->
                     // R1 (C2a): mirror SpeakFinished. A failure belonging to a
                     // superseded utterance must leave the CURRENT card alone — the
@@ -1755,11 +2262,18 @@ class AssistantViewModel(
         // If the device still refuses, publish() re-arms the hint, so the button
         // reappears rather than silently disappearing.
         executionJob?.cancel()
+        val auditContext = auditContextFor(command, spokenText, commandTypeFor(command), source)
         executionJob = viewModelScope.launch {
             remember(command)
-            acknowledgeOutLoud()
-            val result = executeSafely(command)
-            publish(spokenText, command, commandTypeFor(command), result, source)
+            withActiveAuditContext(auditContext) { acknowledgeOutLoud() }
+            executeAndPublish(
+                context = auditContext,
+                text = spokenText,
+                command = command,
+                commandType = commandTypeFor(command),
+                source = source,
+                execute = { executeSafely(command, auditContext) }
+            )
         }
     }
 
@@ -1796,22 +2310,33 @@ class AssistantViewModel(
         }
     }
 
-    private fun onFailure(error: SpeechError) {
+    private fun onFailure(error: SpeechError, boundaryContained: Boolean = false) {
         // V1.4: a failed new interaction supersedes a pending gate (the user
         // tried to say something and the recogniser produced nothing usable).
         // One truthful cancelled row first, then the error row on top — both
         // happened, in that order.
         _uiState.value.pendingConfirmation?.let { gate ->
-            dismissPendingGate(gate, gate.cancelMessage(), speakReply = false)
+            dismissPendingGate(
+                gate,
+                gate.cancelMessage(),
+                speakReply = false,
+                auditEvent = AuditEvent.GATE_SUPERSEDED
+            )
         }
         // PHASE A-09: the same rule for an open app question — one truthful row
         // saying nothing was opened, then the error row on top.
         _uiState.value.pendingAppChoice?.let { choice ->
-            dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
+            dismissPendingAppChoice(
+                choice,
+                choice.cancelledMessage(),
+                speakReply = false,
+                auditEvent = AuditEvent.CHOICE_SUPERSEDED
+            )
         }
         // Cancellations never reach this point: the manager invalidates the
         // cancelled session before platform cancel(), so any late callback from
         // that session is filtered and cannot create an error card.
+        recordSpeechFailure(error, boundaryContained)
         val record = failureRecord(error)
         _uiState.update {
             it.copy(
@@ -2035,11 +2560,49 @@ class AssistantViewModel(
         }
     }
 
+    /** Audit-only cleanup; deliberately does not create history rows or repaint the card. */
+    private fun recordPendingDecisionsOnClear() {
+        if (pendingDecisionsRecordedOnClear) return
+        pendingDecisionsRecordedOnClear = true
+        val state = _uiState.value
+        state.pendingConfirmation?.let { gate ->
+            val context = auditContextFor(
+                gate.command,
+                gate.rawSpeech,
+                gate.commandType,
+                gate.source,
+                event = AuditEvent.GATE_CANCELLED
+            )
+            recordAuditDecision(
+                context,
+                event = AuditEvent.GATE_CANCELLED,
+                resultType = AuditResultType.CANCELLED,
+                message = gate.cancelMessage()
+            )
+        }
+        state.pendingAppChoice?.let { choice ->
+            val context = auditContextFor(
+                choice.command,
+                choice.rawSpeech,
+                choice.commandType,
+                choice.source,
+                event = AuditEvent.CHOICE_CANCELLED
+            )
+            recordAuditDecision(
+                context,
+                event = AuditEvent.CHOICE_CANCELLED,
+                resultType = AuditResultType.CANCELLED,
+                message = choice.cancelledMessage()
+            )
+        }
+    }
+
     override fun onCleared() {
         // Both audio engines are Application-scoped. Stop this ViewModel's active
         // speech session and silence TTS, but leave their shared instances usable
         // for the next ViewModel created in this process.
         executionJob?.cancel()
+        recordPendingDecisionsOnClear()
         speechRecognizerManager.cancel()
         textToSpeechManager.stop()
         super.onCleared()

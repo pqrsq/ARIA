@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import com.example.aria.AriaApplication
 import com.example.aria.actions.ActionExecutor
+import com.example.aria.audit.AuditLog
 import com.example.aria.command.CommandParser
 import com.example.aria.history.HistoryStore
 import com.example.aria.permissions.AndroidPermissionChecker
@@ -48,7 +49,9 @@ private fun AriaApplication.assistantViewModelFactory() = createAssistantViewMod
     // PHASE 12: the real file-backed store. Not defaulted in the ViewModel on
     // purpose — production must wire this explicitly, or a no-op default would
     // make persistence quietly false everywhere while tests stayed green with a fake.
-    historyStore = historyStore
+    historyStore = historyStore,
+    // PHASE AUDIT LOG: production must use the application-owned file adapter.
+    auditLog = auditLog
 )
 
 /**
@@ -65,7 +68,8 @@ internal fun createAssistantViewModelFactory(
     actionExecutor: ActionExecutor,
     policyAccessChecker: PolicyAccessChecker = PolicyAccessChecker { false },
     writeSettingsChecker: WriteSettingsChecker = WriteSettingsChecker { false },
-    historyStore: HistoryStore
+    historyStore: HistoryStore,
+    auditLog: AuditLog = AuditLog.NO_OP
 ): AssistantViewModelFactory = AssistantViewModelFactory(
     speechRecognizerManager = speechRecognizerManager,
     permissionChecker = permissionChecker,
@@ -74,7 +78,8 @@ internal fun createAssistantViewModelFactory(
     actionExecutor = actionExecutor,
     policyAccessChecker = policyAccessChecker,
     writeSettingsChecker = writeSettingsChecker,
-    historyStore = historyStore
+    historyStore = historyStore,
+    auditLog = auditLog
 )
 
 /**
@@ -93,7 +98,9 @@ class AssistantViewModelFactory(
      * PHASE 12 — required, so there is no production default that could silently
      * no-op. Tests pass an in-memory fake.
      */
-    private val historyStore: HistoryStore
+    private val historyStore: HistoryStore,
+    /** Defaults to no-op only for old JVM fixtures; production passes the real adapter. */
+    private val auditLog: AuditLog = AuditLog.NO_OP
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -108,7 +115,8 @@ class AssistantViewModelFactory(
             actionExecutor = actionExecutor,
             policyAccessChecker = policyAccessChecker,
             writeSettingsChecker = writeSettingsChecker,
-            historyStore = historyStore
+            historyStore = historyStore,
+            auditLog = auditLog
         ) as T
     }
 }
