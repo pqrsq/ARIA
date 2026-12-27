@@ -40,6 +40,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -83,8 +84,9 @@ import java.util.concurrent.atomic.AtomicLong
  *  - `ioDispatcher` — where the executor runs (system services, `startActivity`),
  *  - `policyAccessChecker` — whether Do Not Disturb access was granted while away,
  *  - `writeSettingsChecker` — whether WRITE_SETTINGS was granted while away,
- *  - `clockMillis` — so the one-second duplicate window can be asserted exactly
- *    instead of by sleeping (a timing-dependent test is worse than no test).
+ *  - `clockMillis` — so the one-second duplicate window and cold-start history
+ *    ids can be asserted exactly instead of by sleeping (a timing-dependent
+ *    test is worse than no test).
  * ─────────────────────────────────────────────────────────────────────────────
  */
 class AssistantViewModel(
@@ -137,8 +139,52 @@ class AssistantViewModel(
     ))
     val uiState: StateFlow<AssistantUiState> = _uiState.asStateFlow()
 
-    /** Monotonic id source for history entries. */
-    private val nextId = AtomicLong(1L)
+    /**
+     * A-12 — history ids never depend on the load winning a race. The lock is
+     * only for in-memory allocation/observation; it never waits for disk I/O.
+     * Once a valid load has finished, even an empty one, the legacy sequential
+     * ids are safe to keep. While it is unresolved, allocate from a separate
+     * high, clock-derived range so a restored 1-based counter cannot collide.
+     */
+    private val historyIdLock = Any()
+    private var historyIdsKnown = false
+    private var lastHistoryId = 0L
+
+    private fun nextHistoryId(): Long = synchronized(historyIdLock) {
+        val next = if (historyIdsKnown) {
+            followingHistoryId(lastHistoryId)
+        } else {
+            val clockOffset = clockMillis().coerceIn(0L, OPTIMISTIC_HISTORY_ID_FLOOR - 2L)
+            maxOf(
+                followingHistoryId(lastHistoryId),
+                OPTIMISTIC_HISTORY_ID_FLOOR + clockOffset,
+                followingHistoryId(optimisticHistoryIdHighWater.get())
+            )
+        }
+        lastHistoryId = next
+        // Same-process ViewModel recreation (including a JVM-simulated restart)
+        // must not reuse an optimistic id when the injected clock is unchanged.
+        optimisticHistoryIdHighWater.updateAndGet { current -> maxOf(current, next) }
+        synchronized(historyIdHighWaterByStore) {
+            historyIdHighWaterByStore[historyStore] =
+                maxOf(historyIdHighWaterByStore[historyStore] ?: 0L, next)
+        }
+        next
+    }
+
+    private fun observeHistoryIds(stored: List<CommandRecord>) = synchronized(historyIdLock) {
+        val restoredMaximum = stored.maxOfOrNull { it.id } ?: 0L
+        val processMaximum = synchronized(historyIdHighWaterByStore) {
+            historyIdHighWaterByStore[historyStore] ?: 0L
+        }
+        lastHistoryId = maxOf(lastHistoryId, restoredMaximum, processMaximum)
+        historyIdsKnown = true
+    }
+
+    private fun followingHistoryId(current: Long): Long {
+        check(current < Long.MAX_VALUE) { "History record ID space exhausted" }
+        return current + 1L
+    }
 
     /**
      * PHASE 6 — the in-flight execution, so a new utterance (or the app going to
@@ -278,28 +324,20 @@ class AssistantViewModel(
             // throw, so this is second-line defence for a buggy implementation —
             // and it is what makes "load failure → empty history, no crash" true
             // rather than merely intended.
-            val stored = guardHistory { historyStore.load() } ?: emptyList()
-            if (stored.isEmpty()) return@launch
+            val stored = guardHistory { historyStore.load() } ?: return@launch
             // R1 (C1b): the history was cleared while `load()` was suspended. The
             // rows in `stored` were read from a file that no longer exists, so
             // merging them would resurrect exactly what the user deleted. Discard
-            // the whole result — including the id counter — and leave the empty
-            // state the clear produced.
+            // the whole result — including its id observation — and leave the
+            // empty state the clear produced. The allocator stays in optimistic
+            // mode so subsequent ids cannot reuse a discarded legacy id.
             if (historyGeneration.get() != loadGeneration) return@launch
-            // Continue numbering after the restored rows, so a new record can
-            // never collide with a stored id (the ids are only used for list
-            // identity in Compose).
-            //
-            // R1 — SCOPE NOTE, STATED RATHER THAN HIDDEN: a command that completed
-            // WHILE this load was in flight was already given an id from 1, so it
-            // can carry the same id as a restored row. That is not caused by the
-            // persistence fix and is unchanged by it — it is visible only when the
-            // user commands ARIA before the first read returns. [HistoryList] does
-            // not supply a `key()`, so Compose is affected at most as a list
-            // identity, never as a crash; renumbering rows here would mean mutating
-            // history in a coroutine that a clear() may have already invalidated.
-            // Left as an observation for the audit rather than silently "fixed".
-            nextId.updateAndGet { current -> maxOf(current, stored.maxOf { it.id } + 1) }
+            // Observe, never rewrite: an in-flight command already has a stable
+            // id in the separate optimistic range. Restored rows are appended
+            // verbatim; advancing only the allocator also covers a restart whose
+            // restored ids are ahead of the current clock.
+            observeHistoryIds(stored)
+            if (stored.isEmpty()) return@launch
             _uiState.update { state ->
                 state.copy(history = capHistory(state.history + stored))
             }
@@ -355,11 +393,12 @@ class AssistantViewModel(
             _uiState.value.pendingAppChoice?.let { choice ->
                 dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
             }
+            val record = failureRecord(SpeechError.SERVICE_UNAVAILABLE)
             _uiState.update {
                 it.copy(
                     status = AssistantStatus.ERROR,
                     message = SpeechMessages.forError(SpeechError.SERVICE_UNAVAILABLE),
-                    history = it.withFailureRow(SpeechError.SERVICE_UNAVAILABLE)
+                    history = listOf(record) + it.history
                 )
             }
             persistHistory()
@@ -781,7 +820,7 @@ class AssistantViewModel(
 
         val status = statusFor(result)
         val record = CommandRecord(
-            id = nextId.getAndIncrement(),
+            id = nextHistoryId(),
             timestampMillis = clockMillis(),
             rawSpeech = text,
             normalizedText = text.lowercase().trim(),
@@ -948,7 +987,7 @@ class AssistantViewModel(
         stopCurrentUtterance()
 
         val record = CommandRecord(
-            id = nextId.getAndIncrement(),
+            id = nextHistoryId(),
             timestampMillis = clockMillis(),
             rawSpeech = gate.rawSpeech,
             normalizedText = gate.normalizedText,
@@ -1134,7 +1173,7 @@ class AssistantViewModel(
         stopCurrentUtterance()
 
         val record = CommandRecord(
-            id = nextId.getAndIncrement(),
+            id = nextHistoryId(),
             timestampMillis = clockMillis(),
             rawSpeech = choice.rawSpeech,
             normalizedText = choice.normalizedText,
@@ -1773,6 +1812,7 @@ class AssistantViewModel(
         // Cancellations never reach this point: the manager invalidates the
         // cancelled session before platform cancel(), so any late callback from
         // that session is filtered and cannot create an error card.
+        val record = failureRecord(error)
         _uiState.update {
             it.copy(
                 status = AssistantStatus.ERROR,
@@ -1782,7 +1822,7 @@ class AssistantViewModel(
                 commandLabel = null,
                 handler = NO_HANDLER_YET,
                 message = SpeechMessages.forError(error),
-                history = it.withFailureRow(error),
+                history = listOf(record) + it.history,
                 isAwaitingPermission = false
             )
         }
@@ -1793,7 +1833,7 @@ class AssistantViewModel(
     }
 
     /**
-     * Prepends a FAIL history row for an attempt that produced no transcript.
+     * Builds a FAIL history row for an attempt that produced no transcript.
      *
      * PHASE P1.6: the row is VOICE, unconditionally, because EVERY caller of this
      * is a speech failure (no match, no speech service, a recogniser error) — the
@@ -1803,21 +1843,19 @@ class AssistantViewModel(
      *
      * WHY NOT READ THE CARD'S SOURCE: an earlier version did, and it was wrong —
      * after a typed command the card still said TEXT, so the next *spoken*
-     * failure was recorded against the wrong input.
+     * failure was recorded against the wrong input. Allocate outside StateFlow's
+     * update lambda so a retry cannot consume a second id for the same row.
      */
-    private fun AssistantUiState.withFailureRow(error: SpeechError): List<CommandRecord> =
-        listOf(
-            CommandRecord(
-                id = nextId.getAndIncrement(),
-                timestampMillis = System.currentTimeMillis(),
-                rawSpeech = SpeechMessages.NO_SPEECH_CAPTURED,
-                commandType = NO_COMMAND_YET,
-                handler = NO_HANDLER_YET,
-                status = AssistantStatus.ERROR,
-                message = SpeechMessages.forError(error),
-                source = InputSource.VOICE
-            )
-        ) + history
+    private fun failureRecord(error: SpeechError): CommandRecord = CommandRecord(
+        id = nextHistoryId(),
+        timestampMillis = clockMillis(),
+        rawSpeech = SpeechMessages.NO_SPEECH_CAPTURED,
+        commandType = NO_COMMAND_YET,
+        handler = NO_HANDLER_YET,
+        status = AssistantStatus.ERROR,
+        message = SpeechMessages.forError(error),
+        source = InputSource.VOICE
+    )
 
     /** Debug mode is a developer aid; it is persisted in memory only for now. */
     fun onDebugModeChanged(enabled: Boolean) {
@@ -2033,5 +2071,18 @@ class AssistantViewModel(
          * row, never in a dispatch.
          */
         const val CONFIRMATION_TIMEOUT_MILLIS = 20_000L
+
+        /**
+         * A-12 — above the legacy 1-based counter range, below Long.MAX_VALUE.
+         * The clock offset preserves ordering across process restarts; the
+         * process high-water covers same-ms ViewModel recreation in one process.
+         * The field and JSON schema remain a positive signed Long.
+         */
+        private const val OPTIMISTIC_HISTORY_ID_FLOOR = 1L shl 62
+        private val optimisticHistoryIdHighWater = AtomicLong(0L)
+        // The application owns one store per process. Weak keys keep independent
+        // fake stores (and their fresh-id=1 contract) isolated, while preserving
+        // a same-store high-water across clear/recreation without persisting it.
+        private val historyIdHighWaterByStore = WeakHashMap<HistoryStore, Long>()
     }
 }
