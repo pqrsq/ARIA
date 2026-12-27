@@ -162,10 +162,10 @@ write. Audit writes are fire-and-forget with respect to the UI.
 | Gate opened/confirmed/cancelled/timed-out/superseded | `AssistantViewModelAuditLogTest` |
 | App choice opened/selected/cancelled/timed-out/superseded | `AssistantViewModelAuditLogTest` |
 | A-08 boundary and ordinary speech failure | `AssistantViewModelAuditLogTest` |
-| TTS failure and synchronous/null deduplication | `AssistantViewModelAuditLogTest` |
+| TTS failure propagation | `AssistantViewModelAuditLogTest` |
 | Throwing audit write; cancellation rethrow | `AssistantViewModelAuditLogTest` |
 | Slow append does not delay card/TTS | `AssistantViewModelAuditLogTest` |
-| Settings retry and lifecycle/mute exits | `AssistantViewModelAuditLogTest` |
+| Settings retry and background/mute exits | `AssistantViewModelAuditLogTest` |
 | A-12 history id/row regression | `AssistantViewModelAuditLogTest` |
 | Escaped JSON, truncated tail, UTF-8 tail, missing newline | `FileAuditLogTest` |
 | Cap/rotation ordering and id continuity | `FileAuditLogTest` |
