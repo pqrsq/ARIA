@@ -377,7 +377,7 @@ class AssistantViewModelAuditLogTest {
     }
 
     @Test
-    fun `backgrounding and muting record the existing choice/gate exits`() = runTest(dispatcher) {
+    fun `backgrounding and muting record the existing choice and gate exits`() = runTest(dispatcher) {
         val gateVm = viewModel()
         gateVm.openCallGate()
         gateVm.onAppBackgrounded()
