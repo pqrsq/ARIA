@@ -1,8 +1,11 @@
 # PHASE AUDIT LOG — ARIA's own decision record (v1)
 
-**Verification: PENDING — owner run.** This phase was authored in an environment with
-no JDK, Android SDK, device, or Gradle execution. No build, lint, JVM test, instrumented
-test, or device result is claimed here. See `PROJECT_STATUS.md` for the owner-run record.
+**Verification: COMPLETE — owner, 2026-12-28, JDK 17, Samsung SM-A566B / Android 17.**
+Owner verification at `b48a71a869ed6789cd54881e3412b0fee20542eb` records **771 JVM executed /
+0 failures / 0 errors / 0 skipped** from JUnit XML (timestamps **00:08:51**, same run),
+instrumented **56/56**, and `lintDebug` / `assembleRelease` **BUILD SUCCESSFUL**. The count rose
+from **743 to 771**, exactly the **28 new Audit Log tests**. The device script in §8 has
+**not been run**.
 
 ## 1. Purpose and security boundary
 
@@ -153,7 +156,7 @@ write. Audit writes are fire-and-forget with respect to the UI.
 - No dependency/version/applicationId/mirror change, UI redesign, new permission, background
   work, or release/tag operation is part of this phase.
 
-## 7. Test matrix — authored, not executed here
+## 7. Test matrix — owner-verified at `b48a71a`
 
 | Required coverage | New test source |
 |---|---|
@@ -172,12 +175,11 @@ write. Audit writes are fire-and-forget with respect to the UI.
 | Backup/device-transfer XML assertions | `AuditBackupRulesTest` |
 
 There are **28 new `@Test` annotations**: 20 ViewModel, 7 file-adapter, and 1 XML test.
-The current source inventory is **771 JVM / 56 instrumented annotations**, not executed
-counts. The A-12 section of `PROJECT_STATUS.md` calls **730 JVM / 56 instrumented** the
-owner-verified baseline and **743 / 56** source annotations while marking A-12 itself
-pending; no newer owner-verified JUnit result is present. The owner must establish the
-baseline for this head and compare the actual JUnit XML counts rather than treating these
-annotations as a pass.
+The current source inventory is **771 JVM / 56 instrumented annotations**. The owner run at
+`b48a71a869ed6789cd54881e3412b0fee20542eb` executed **771 JVM / 0 failures / 0 errors / 0
+skipped** from JUnit XML (timestamps **00:08:51**, same run), with instrumented **56/56**.
+The count rose from **743 to 771**, exactly these 28 tests; nothing dropped and no existing
+test was edited.
 
 Attempted command:
 
@@ -191,9 +193,8 @@ It stopped before Gradle with:
 ERROR: JAVA_HOME is not set and no 'java' command could be found in your PATH.
 ```
 
-No JUnit XML was produced. The owner should run the full JVM suite with
-`--rerun-tasks`, sum `app/build/test-results/testDebugUnitTest/*.xml`, and stop/report on
-any failure or count drop. Instrumented and device checks remain owner-run work.
+No local JUnit XML was produced in the authoring environment. The owner-reported JUnit XML
+above is the result of record; the device script in §8 has **not been run**.
 
 ## 8. Owner device script
 

@@ -1,7 +1,12 @@
 # PHASE A-12 — collision-free history record IDs
 
-**Verification: PENDING — owner run.** Authored without a JDK or Android SDK; no
-build, JVM result, instrumented result or device smoke is claimed here.
+**Verification: COMPLETE — owner, 2026-12-28, JDK 17, Samsung SM-A566B / Android 17.**
+A-12 is included in owner-verified head `b48a71a869ed6789cd54881e3412b0fee20542eb`.
+The combined A-12 + Audit Log run records **771 JVM executed / 0 failures / 0 errors / 0
+skipped** from JUnit XML (timestamps **00:08:51**, same run), instrumented **56/56**, and
+`lintDebug` / `assembleRelease` **BUILD SUCCESSFUL**. The preceding A-12 count was **743
+JVM**; the increase to **771** is exactly the **28 new Audit Log tests**. The device script
+in §5 has **not been run**.
 
 ## 1. Collision window and the red-before-fix test
 
@@ -29,8 +34,8 @@ fixture also catches a naive `clockMillis()` allocation when the fake clock is
 `1000`. The test is in the first commit so it is separate from the production
 fix. It was **not executed here** because the wrapper stops before Gradle when
 no JDK is present; the red outcome is established by the base code and fixture,
-not represented as an observed JUnit run. The owner should run it on the base
-and the fixed head to record the red/green evidence.
+not represented as an observed JUnit run. The owner-reported fixed-head run is
+recorded in §5; no new red/green base run is claimed here.
 
 ## 2. Design and argument
 
@@ -90,10 +95,11 @@ change.
 
 All new tests are in
 `app/src/test/java/com/example/aria/ui/AssistantViewModelHistoryIdTest.kt` and use
-the existing fakes plus the injected clock. The baseline owner-verified count is
-**730 JVM / 56 instrumented**; this change adds **13 JVM** tests and **no**
-instrumented tests. Source annotations are **743 JVM / 56 instrumented** (not a
-run result). No pre-existing test was edited or relaxed.
+the existing fakes plus the injected clock. The baseline owner-verified count was
+**730 JVM / 56 instrumented**; A-12 adds **13 JVM** tests and **no** instrumented
+tests, bringing the preceding count to **743 JVM**. Audit Log then adds **28 JVM**
+tests, bringing the combined source inventory and owner-run count to **771 JVM /
+56 instrumented**. No pre-existing test was edited or relaxed.
 
 | Test | Requirement / assertion |
 |---|---|
@@ -125,14 +131,17 @@ Run on JDK 17 with the Android SDK/device:
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-Sum `tests`, `failures`, `errors` and `skipped` from
-`app/build/test-results/testDebugUnitTest/*.xml`; expected **743 JVM / 0 failures
-/ 0 errors / 0 skipped** and **56 instrumented unchanged**. The authoring
-attempts stopped immediately with `JAVA_HOME is not set and no 'java' command
-could be found in your PATH`; no JUnit XML was produced, so exact executed
-counts are unavailable here.
+The owner run at `b48a71a869ed6789cd54881e3412b0fee20542eb` on 2026-12-28
+(JDK 17, Samsung SM-A566B / Android 17) recorded **771 JVM / 0 failures / 0 errors /
+0 skipped** from `app/build/test-results/testDebugUnitTest/*.xml` (timestamps
+**00:08:51**, same run), **56/56 instrumented**, and `lintDebug` /
+`assembleRelease` **BUILD SUCCESSFUL**. The preceding A-12 count was **743 JVM**;
+the increase to **771** is exactly Audit Log's 28 tests. The authoring attempts
+stopped immediately with `JAVA_HOME is not set and no 'java' command could be found
+in your PATH`; no local JUnit XML was produced, so the owner-reported XML above is
+the result of record.
 
-Short debug-build device script:
+Short debug-build device script — **not run**:
 
 1. Start with at least one older history row. Force-stop ARIA, reopen it and
    immediately type `turn the volume up` in the debug text box before waiting
@@ -147,5 +156,6 @@ Short debug-build device script:
 4. Optional clear check: clear history, force-stop, reopen, and confirm it stays
    empty; then issue a distinct command and confirm its id is not reused.
 
-The owner should record the exact JUnit XML counts and device outcome in
-`PROJECT_STATUS.md`; this phase stays pending until then.
+The owner-reported JUnit XML, instrumented, lint, and release-build results are
+recorded in `PROJECT_STATUS.md`. This device script **has not been run**, so no
+device-script outcome is claimed.
