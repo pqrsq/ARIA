@@ -27,7 +27,15 @@ data class ProbeAttempt(
     val errorCode: Int? = null,
     val errorName: String? = null,
     /** What the system said was capturing when the session started. */
-    val capturing: String = "unknown"
+    val capturing: String = "unknown",
+    /** BCP-47 tag captured at the start of this attempt; null for older probe callers. */
+    val languageTag: String? = null,
+    /** Selected creation path: system-default, explicit-service, or on-device. */
+    val recognizerPath: String? = null,
+    /** "success" or "failed" for SpeechRecognizer creation; null for older callers. */
+    val creationStatus: String? = null,
+    /** Untrimmed first final hypothesis, when the platform supplied one. */
+    val rawFinal: String? = null
 ) {
     /**
      * How this attempt ended, for the comparison table.
@@ -68,6 +76,13 @@ data class ProbeAttempt(
             if (errorName != null || errorCode != null) {
                 append(" | error=").append(errorCode ?: "-")
                 append(" (").append(errorName ?: "?").append(")")
+            }
+            // Optional fields keep the older DiagnosticActivity trace unchanged.
+            languageTag?.let { append(" | language=").append(it) }
+            recognizerPath?.let { append(" | path=").append(it) }
+            creationStatus?.let { append(" | creation=").append(it) }
+            rawFinal?.let {
+                append(" | raw_final=\"").append(it).append("\"")
             }
         }
     }
