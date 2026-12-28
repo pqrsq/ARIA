@@ -181,12 +181,17 @@ interface SpeechRecognizerManager {
  * @param preferOfflineRecognition when true, adds the platform's optional
  *   `EXTRA_PREFER_OFFLINE` hint. It does not select the recognizer instance:
  *   explicit on-device selection is based on API level and availability.
- * @param languageTag BCP-47 tag for recognition; V1.1 defaults explicitly to en-US.
+ * @param languageTag fixed-language compatibility seam; V1.1 defaults explicitly to en-US.
+ * @param languageTagProvider reads the active language for each new session. The
+ *   application supplies this so a debug selector can change language without
+ *   recreating the process-scoped manager. The provider is captured once per
+ *   start and reused by any same-session system fallback.
  */
 class AndroidSpeechRecognizerManager(
     context: Context,
     private val preferOfflineRecognition: Boolean = false,
-    private val languageTag: String = V1_1_RECOGNITION_LANGUAGE_TAG
+    private val languageTag: String = V1_1_RECOGNITION_LANGUAGE_TAG,
+    private val languageTagProvider: () -> String = { languageTag }
 ) : SpeechRecognizerManager {
 
     private val appContext: Context = context.applicationContext
@@ -224,6 +229,12 @@ class AndroidSpeechRecognizerManager(
 
     /** Current diagnostic id; allocated on every start in every build type. */
     private var currentSession = 0L
+
+    /** Language captured for this user session, including its fallback attempt. */
+    private val sessionLanguage = RecognitionSessionLanguage(
+        fixedLanguageTag = languageTag,
+        provider = languageTagProvider
+    )
 
     /** [SystemClock.elapsedRealtime] captured immediately before startListening. */
     private var sessionStartElapsed = 0L
@@ -481,6 +492,10 @@ class AndroidSpeechRecognizerManager(
     override fun startListening() {
         runOnMain {
             if (isReleased || isListening) return@runOnMain
+
+            // Capture the active language once per explicit user start. The
+            // same-session system fallback must not silently change languages.
+            sessionLanguage.captureForStart()
 
             // Session identity advances in every build, not only when diagnostic
             // logging is enabled. A pending recovery is consumed here, on this
@@ -753,7 +768,7 @@ class AndroidSpeechRecognizerManager(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putSpeechLanguageExtra(languageTag) { key, value -> putExtra(key, value) }
+            putSpeechLanguageExtra(sessionLanguage.current) { key, value -> putExtra(key, value) }
             // Live "you said …" feedback while the user is still speaking.
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
@@ -1195,6 +1210,25 @@ private fun Bundle?.firstTranscript(): String? =
         ?.firstOrNull()
         ?.trim()
         ?.takeIf { it.isNotEmpty() }
+
+/**
+ * The language value for one explicit recognition session.
+ *
+ * The fixed value is the compatibility default. A provider is sampled only when
+ * a new session starts; subsequent reads, including the system fallback attempt,
+ * reuse that value instead of silently changing languages mid-session.
+ */
+internal class RecognitionSessionLanguage(
+    fixedLanguageTag: String,
+    private val provider: () -> String
+) {
+    var current: String = fixedLanguageTag
+        private set
+
+    fun captureForStart() {
+        current = provider()
+    }
+}
 
 /** Writes the recognition-language extra through a captureable Android-free seam. */
 internal fun putSpeechLanguageExtra(

@@ -1,5 +1,7 @@
 package com.example.aria.ui
 
+import com.example.aria.DEFAULT_LANGUAGE_TAG
+import com.example.aria.actions.PersianActionMessages
 import com.example.aria.command.AssistantCommand
 
 /**
@@ -285,8 +287,53 @@ data class AssistantUiState(
      * field. Defaults to VOICE so a state built before any interaction is
      * honest: voice is the primary path.
      */
-    val inputSource: InputSource = InputSource.VOICE
+    val inputSource: InputSource = InputSource.VOICE,
+    /** Active debug language; defaults to the unchanged English behavior. */
+    val languageTag: String = DEFAULT_LANGUAGE_TAG,
+    /**
+     * The outcome belonging to the current card, kept separate from transient
+     * LISTENING/PROCESSING/SPEAKING labels. It is deliberately not persisted in
+     * [CommandRecord]; history remains the English, durable record.
+     */
+    val outcomeStatus: AssistantStatus? = null
 ) {
+    /**
+     * Persian card presentation only. [message] remains the original English
+     * result for history, audit, and the existing English TTS path.
+     *
+     * A pending question keeps its own language and outcome even while a
+     * microphone session briefly changes [status]. For an ordinary result, the
+     * explicit [outcomeStatus] prevents an older history row from translating or
+     * settling the wrong card. The history fallback is only for state objects
+     * constructed by older callers that do not populate [outcomeStatus].
+     */
+    val presentationMessage: String?
+        get() {
+            val pendingLanguageTag = pendingConfirmation?.languageTag
+                ?: pendingAppChoice?.languageTag
+                ?: languageTag
+            val cardOutcomeStatus = if (pendingConfirmation != null) {
+                AssistantStatus.CONFIRMING
+            } else if (pendingAppChoice != null) {
+                AssistantStatus.CHOOSING_APP
+            } else {
+                outcomeStatus ?: when {
+                    status != AssistantStatus.SPEAKING -> status
+                    else -> history.firstOrNull { record ->
+                        record.message == message &&
+                            record.commandType == commandType &&
+                            record.rawSpeech == rawSpeech
+                    }?.status ?: AssistantStatus.SUCCESS
+                }
+            }
+            return PersianActionMessages.cardMessage(
+                languageTag = pendingLanguageTag,
+                commandType = commandType,
+                status = cardOutcomeStatus.name,
+                englishMessage = message
+            )
+        }
+
     /**
      * True when there is at least one recognisable field worth showing.
      *

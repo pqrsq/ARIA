@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import com.example.aria.AriaApplication
+import com.example.aria.LanguageSettings
 import com.example.aria.actions.ActionExecutor
 import com.example.aria.audit.AuditLog
 import com.example.aria.command.CommandParser
@@ -51,7 +52,8 @@ private fun AriaApplication.assistantViewModelFactory() = createAssistantViewMod
     // make persistence quietly false everywhere while tests stayed green with a fake.
     historyStore = historyStore,
     // PHASE AUDIT LOG: production must use the application-owned file adapter.
-    auditLog = auditLog
+    auditLog = auditLog,
+    languageSettings = languageSettings
 )
 
 /**
@@ -69,7 +71,8 @@ internal fun createAssistantViewModelFactory(
     policyAccessChecker: PolicyAccessChecker = PolicyAccessChecker { false },
     writeSettingsChecker: WriteSettingsChecker = WriteSettingsChecker { false },
     historyStore: HistoryStore,
-    auditLog: AuditLog = AuditLog.NO_OP
+    auditLog: AuditLog = AuditLog.NO_OP,
+    languageSettings: LanguageSettings = LanguageSettings()
 ): AssistantViewModelFactory = AssistantViewModelFactory(
     speechRecognizerManager = speechRecognizerManager,
     permissionChecker = permissionChecker,
@@ -79,7 +82,8 @@ internal fun createAssistantViewModelFactory(
     policyAccessChecker = policyAccessChecker,
     writeSettingsChecker = writeSettingsChecker,
     historyStore = historyStore,
-    auditLog = auditLog
+    auditLog = auditLog,
+    languageSettings = languageSettings
 )
 
 /**
@@ -100,7 +104,8 @@ class AssistantViewModelFactory(
      */
     private val historyStore: HistoryStore,
     /** Defaults to no-op only for old JVM fixtures; production passes the real adapter. */
-    private val auditLog: AuditLog = AuditLog.NO_OP
+    private val auditLog: AuditLog = AuditLog.NO_OP,
+    private val languageSettings: LanguageSettings = LanguageSettings()
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -116,7 +121,8 @@ class AssistantViewModelFactory(
             policyAccessChecker = policyAccessChecker,
             writeSettingsChecker = writeSettingsChecker,
             historyStore = historyStore,
-            auditLog = auditLog
+            auditLog = auditLog,
+            languageSettings = languageSettings
         ) as T
     }
 }

@@ -2,6 +2,8 @@ package com.example.aria.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.aria.LanguageSettings
+import com.example.aria.SUPPORTED_LANGUAGE_TAGS
 import com.example.aria.actions.ActionExecutor
 import com.example.aria.actions.AppChoice
 import com.example.aria.audit.AuditEntry
@@ -140,7 +142,9 @@ class AssistantViewModel(
      * keeps older JVM fixtures source-compatible; production factory wiring
      * supplies the application-owned `FileAuditLog`.
      */
-    private val auditLog: AuditLog = AuditLog.NO_OP
+    private val auditLog: AuditLog = AuditLog.NO_OP,
+    /** Process-local language selection; defaults preserve all JVM fixtures. */
+    private val languageSettings: LanguageSettings = LanguageSettings()
 ) : ViewModel() {
 
     /** A-10: decision state/context stays here; entry construction and guarded writes move. */
@@ -152,6 +156,7 @@ class AssistantViewModel(
     )
 
     private val _uiState = MutableStateFlow(AssistantUiState(
+        languageTag = languageSettings.current(),
         // Tell the truth immediately: an engine that is still binding, or that
         // will never work, must not leave the switch promising sound.
         isTtsAvailable = textToSpeechManager.isReady
@@ -591,6 +596,7 @@ class AssistantViewModel(
             _uiState.update {
                 it.copy(
                     status = AssistantStatus.ERROR,
+                    outcomeStatus = AssistantStatus.ERROR,
                     message = SpeechMessages.forError(SpeechError.SERVICE_UNAVAILABLE),
                     history = listOf(record) + it.history
                 )
@@ -606,6 +612,11 @@ class AssistantViewModel(
                 it.copy(
                     isAwaitingPermission = true,
                     status = AssistantStatus.LISTENING,
+                    outcomeStatus = when {
+                        it.pendingConfirmation != null -> AssistantStatus.CONFIRMING
+                        it.pendingAppChoice != null -> AssistantStatus.CHOOSING_APP
+                        else -> null
+                    },
                     message = null
                 )
             }
@@ -655,6 +666,7 @@ class AssistantViewModel(
                     isAwaitingPermission = false,
                     isPermissionBlocked = permanentlyDenied,
                     status = AssistantStatus.ERROR,
+                    outcomeStatus = AssistantStatus.ERROR,
                     message = if (permanentlyDenied) SpeechMessages.PERMISSION_BLOCKED
                     else SpeechMessages.PERMISSION_DENIED
                 )
@@ -706,10 +718,18 @@ class AssistantViewModel(
         _uiState.update {
             it.copy(
                 status = AssistantStatus.LISTENING,
+                // A microphone tap may leave a gate/choice answerable. Preserve
+                // that question's outcome; otherwise this is a new transient card.
+                outcomeStatus = when {
+                    it.pendingConfirmation != null -> AssistantStatus.CONFIRMING
+                    it.pendingAppChoice != null -> AssistantStatus.CHOOSING_APP
+                    else -> null
+                },
                 // PHASE P1.6: the current interaction is voice again. Without
                 // this, a card left behind by a typed command would keep claiming
                 // TEXT while the microphone is open.
                 inputSource = InputSource.VOICE,
+                languageTag = languageSettings.current(),
                 rawSpeech = null,
                 normalizedText = null,
                 commandType = null,
@@ -738,15 +758,26 @@ class AssistantViewModel(
     private fun onSpeechEvent(event: SpeechEvent) {
         when (event) {
             SpeechEvent.ReadyForSpeech -> _uiState.update {
-                it.copy(status = AssistantStatus.LISTENING, message = null)
+                it.copy(
+                    status = AssistantStatus.LISTENING,
+                    outcomeStatus = it.transientOutcomeStatus(),
+                    message = null
+                )
             }
 
             is SpeechEvent.PartialResult -> _uiState.update {
-                it.copy(status = AssistantStatus.LISTENING, rawSpeech = event.text)
+                it.copy(
+                    status = AssistantStatus.LISTENING,
+                    outcomeStatus = it.transientOutcomeStatus(),
+                    rawSpeech = event.text
+                )
             }
 
             SpeechEvent.EndOfSpeech -> _uiState.update {
-                it.copy(status = AssistantStatus.PROCESSING)
+                it.copy(
+                    status = AssistantStatus.PROCESSING,
+                    outcomeStatus = it.transientOutcomeStatus()
+                )
             }
 
             is SpeechEvent.FinalResult -> onFinalResult(event.text)
@@ -841,7 +872,11 @@ class AssistantViewModel(
             // selection, no launch).
             val pendingChoice = _uiState.value.pendingAppChoice
             if (pendingChoice != null) {
-                when (val answer = AppChoiceAnswers.of(text, pendingChoice.options)) {
+                when (val answer = AppChoiceAnswers.of(
+                    text,
+                    pendingChoice.options,
+                    languageTag = pendingChoice.languageTag
+                )) {
                     is AppChoiceAnswers.Answer.Selected -> {
                         selectPendingAppChoice(pendingChoice, answer.index, decisionText = text)
                         return@launch
@@ -880,7 +915,10 @@ class AssistantViewModel(
             // reset below: there is no new interaction to reset.
             val pendingGate = _uiState.value.pendingConfirmation
             if (pendingGate != null) {
-                when (ConfirmationAnswers.of(text)) {
+                when (ConfirmationAnswers.of(
+                    text,
+                    languageTag = pendingGate.languageTag
+                )) {
                     ConfirmationAnswers.Answer.CONFIRM -> {
                         confirmPendingGate(pendingGate, decisionText = text)
                         return@launch
@@ -912,6 +950,7 @@ class AssistantViewModel(
             _uiState.update {
                 it.copy(
                     status = AssistantStatus.PROCESSING,
+                    outcomeStatus = null,
                     inputSource = source,
                     rawSpeech = text,
                     normalizedText = text.lowercase().trim(),
@@ -1110,6 +1149,7 @@ class AssistantViewModel(
         _uiState.update {
             it.copy(
                 status = status,
+                outcomeStatus = status,
                 inputSource = source,
                 rawSpeech = record.rawSpeech,
                 normalizedText = record.normalizedText,
@@ -1194,12 +1234,14 @@ class AssistantViewModel(
             rawSpeech = text,
             normalizedText = text.lowercase().trim(),
             commandType = commandType,
-            source = source
+            source = source,
+            languageTag = languageSettings.current()
         )
 
         _uiState.update {
             it.copy(
                 status = AssistantStatus.CONFIRMING,
+                outcomeStatus = AssistantStatus.CONFIRMING,
                 inputSource = source,
                 rawSpeech = text,
                 normalizedText = text.lowercase().trim(),
@@ -1325,6 +1367,7 @@ class AssistantViewModel(
         _uiState.update {
             it.copy(
                 status = AssistantStatus.REJECTED,
+                outcomeStatus = AssistantStatus.REJECTED,
                 inputSource = gate.source,
                 rawSpeech = gate.rawSpeech,
                 normalizedText = gate.normalizedText,
@@ -1434,12 +1477,14 @@ class AssistantViewModel(
             rawSpeech = text,
             normalizedText = text.lowercase().trim(),
             commandType = commandType,
-            source = source
+            source = source,
+            languageTag = languageSettings.current()
         )
 
         _uiState.update {
             it.copy(
                 status = AssistantStatus.CHOOSING_APP,
+                outcomeStatus = AssistantStatus.CHOOSING_APP,
                 inputSource = source,
                 rawSpeech = text,
                 normalizedText = text.lowercase().trim(),
@@ -1566,6 +1611,7 @@ class AssistantViewModel(
         _uiState.update {
             it.copy(
                 status = AssistantStatus.REJECTED,
+                outcomeStatus = AssistantStatus.REJECTED,
                 inputSource = choice.source,
                 rawSpeech = choice.rawSpeech,
                 normalizedText = choice.normalizedText,
@@ -1719,6 +1765,8 @@ class AssistantViewModel(
         val settled = settledState ?: return this
         return copy(
             status = settled.status,
+            outcomeStatus = settled.outcomeStatus,
+            languageTag = settled.languageTag,
             inputSource = settled.inputSource,
             rawSpeech = settled.rawSpeech,
             normalizedText = settled.normalizedText,
@@ -1916,6 +1964,9 @@ class AssistantViewModel(
             _uiState.update {
                 it.copy(
                     status = AssistantStatus.SPEAKING,
+                    // This is the pre-execution acknowledgement, not the result
+                    // card. Do not carry an older outcome into its completion.
+                    outcomeStatus = null,
                     lastSpokenText = reply,
                     spokenReply = reply
                 )
@@ -1947,14 +1998,21 @@ class AssistantViewModel(
                 if (ttsCallInProgress) ttsFailureRecordedDuringCall = true
                 recordTtsFailure(event.error)
                 _uiState.update { state ->
+                    val settled = settledStatusFor(state)
                     state.copy(
                         isTtsAvailable = false,
                         ttsMessage = TtsMessages.forError(event.error),
-                        // A dead engine must not leave the screen stuck on SPEAKING.
+                        // A dead engine must not leave the screen stuck on SPEAKING,
+                        // but it must not invent SUCCESS for an older/other outcome.
                         status = if (state.status == AssistantStatus.SPEAKING) {
-                            AssistantStatus.SUCCESS
+                            settled
                         } else {
                             state.status
+                        },
+                        outcomeStatus = if (state.status == AssistantStatus.SPEAKING) {
+                            settled
+                        } else {
+                            state.outcomeStatus
                         }
                     )
                 }
@@ -1983,7 +2041,8 @@ class AssistantViewModel(
                     } else if (state.status == AssistantStatus.SPEAKING) {
                         // Settle to the status the RESULT deserves; the history
                         // row preserves error, rejection, and not-understood outcomes.
-                        state.copy(status = settledStatusFor(state))
+                        val settled = settledStatusFor(state)
+                        state.copy(status = settled, outcomeStatus = settled)
                     } else {
                         state
                     }
@@ -2015,11 +2074,17 @@ class AssistantViewModel(
                     if (!isOurs) {
                         state
                     } else {
+                        val settled = settledStatusFor(state)
                         state.copy(
                             status = if (state.status == AssistantStatus.SPEAKING) {
-                                settledStatusFor(state)
+                                settled
                             } else {
                                 state.status
+                            },
+                            outcomeStatus = if (state.status == AssistantStatus.SPEAKING) {
+                                settled
+                            } else {
+                                state.outcomeStatus
                             },
                             ttsMessage = TtsMessages.forError(TtsError.SPEAK_FAILED)
                         )
@@ -2114,28 +2179,24 @@ class AssistantViewModel(
      * PHASE 6.5 (D7) — the status to settle on when audio for the current result
      * ends.
      *
-     * Derived from the newest history row, which already records the *result's*
-     * own status: that keeps the card telling one story instead of inventing a
-     * second source of truth for "did it work?".
+     * [AssistantUiState.outcomeStatus] belongs to the card, not to whichever row
+     * happens to be newest in history. This matters when history was cleared or
+     * restored while speech was playing. The matching-row fallback keeps older
+     * state fixtures useful; an unrelated newest row must never repaint the card.
      */
     private fun settledStatusFor(state: AssistantUiState): AssistantStatus =
-        when (state.history.firstOrNull()?.status) {
-            AssistantStatus.ERROR -> AssistantStatus.ERROR
-            AssistantStatus.REJECTED -> AssistantStatus.REJECTED
-            AssistantStatus.NOT_UNDERSTOOD -> AssistantStatus.NOT_UNDERSTOOD
-            // PHASE A-05: an unverified request or a hand-off settles to its OWN
-            // status. Falling through to SUCCESS here was the second half of the
-            // defect — the row stayed honest while the card drifted to
-            // "COMPLETED" the moment the reply finished being spoken.
-            AssistantStatus.REQUESTED -> AssistantStatus.REQUESTED
-            AssistantStatus.HANDED_OFF -> AssistantStatus.HANDED_OFF
-            AssistantStatus.SUCCESS -> AssistantStatus.SUCCESS
-            // Everything else is a transient state (IDLE, LISTENING,
-            // PROCESSING, SPEAKING) or a gate (CONFIRMING), none of which is
-            // written as a history row; SUCCESS stays the historical fallback so
-            // this branch behaves exactly as it did before A-05.
-            else -> AssistantStatus.SUCCESS
-        }
+        state.outcomeStatus ?: state.history.firstOrNull { record ->
+            record.message == state.message &&
+                record.commandType == state.commandType &&
+                record.rawSpeech == state.rawSpeech
+        }?.status ?: AssistantStatus.SUCCESS
+
+    /** A listening/processing card has no result of its own; keep only a live question. */
+    private fun AssistantUiState.transientOutcomeStatus(): AssistantStatus? = when {
+        pendingConfirmation != null -> AssistantStatus.CONFIRMING
+        pendingAppChoice != null -> AssistantStatus.CHOOSING_APP
+        else -> null
+    }
 
     /**
      * PHASE 6.5 (D2) — called by the UI when the app returns to the foreground.
@@ -2232,14 +2293,13 @@ class AssistantViewModel(
                 dismissPendingAppChoice(choice, choice.cancelledMessage(), speakReply = false)
             }
         }
-        _uiState.update {
-            it.copy(
+        _uiState.update { state ->
+            val settling = !enabled && state.status == AssistantStatus.SPEAKING
+            val settled = settledStatusFor(state)
+            state.copy(
                 ttsEnabled = enabled,
-                status = if (!enabled && it.status == AssistantStatus.SPEAKING) {
-                    AssistantStatus.SUCCESS
-                } else {
-                    it.status
-                }
+                status = if (settling) settled else state.status,
+                outcomeStatus = if (settling) settled else state.outcomeStatus
             )
         }
     }
@@ -2275,6 +2335,7 @@ class AssistantViewModel(
         _uiState.update {
             it.copy(
                 status = AssistantStatus.ERROR,
+                outcomeStatus = AssistantStatus.ERROR,
                 rawSpeech = null,
                 normalizedText = null,
                 commandType = NO_COMMAND_YET,
@@ -2316,6 +2377,27 @@ class AssistantViewModel(
         source = InputSource.VOICE
     )
 
+    /**
+     * Changes the process-local language used by the next recognition start and
+     * by subsequent gate/choice answers. An active recognition is not switched
+     * underneath its user; the selector is disabled while listening/processing.
+     */
+    fun onLanguageChanged(languageTag: String) {
+        if (languageTag !in SUPPORTED_LANGUAGE_TAGS) return
+        val state = _uiState.value
+        if (state.status == AssistantStatus.LISTENING ||
+            state.status == AssistantStatus.PROCESSING ||
+            state.status == AssistantStatus.SPEAKING
+        ) return
+        // SPEAKING can cover an acknowledgement while IO execution is still in
+        // flight. The job, not just the visible label, is the activity boundary.
+        if (executionJob?.isActive == true) return
+        if (state.pendingConfirmation != null || state.pendingAppChoice != null) return
+
+        languageSettings.setLanguageTag(languageTag)
+        _uiState.update { it.copy(languageTag = languageSettings.current()) }
+    }
+
     /** Debug mode is a developer aid; it is persisted in memory only for now. */
     fun onDebugModeChanged(enabled: Boolean) {
         _uiState.update { it.copy(debugMode = enabled) }
@@ -2332,6 +2414,7 @@ class AssistantViewModel(
         _uiState.update {
             it.copy(
                 status = AssistantStatus.IDLE,
+                outcomeStatus = null,
                 rawSpeech = null,
                 normalizedText = null,
                 commandType = null,
@@ -2487,7 +2570,17 @@ class AssistantViewModel(
                 it.status == AssistantStatus.PROCESSING ||
                 it.status == AssistantStatus.SPEAKING
             ) {
-                it.copy(status = AssistantStatus.IDLE, isAwaitingPermission = false)
+                it.copy(
+                    status = AssistantStatus.IDLE,
+                    isAwaitingPermission = false,
+                    // A speaking result card remains visible after backgrounding;
+                    // a transient recognition/processing card has no outcome yet.
+                    outcomeStatus = if (it.status == AssistantStatus.SPEAKING) {
+                        it.outcomeStatus
+                    } else {
+                        null
+                    }
+                )
             } else {
                 it.copy(isAwaitingPermission = false)
             }
