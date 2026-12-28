@@ -6,10 +6,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
 import android.util.Log
 import android.view.Gravity
 import android.view.ViewGroup
@@ -20,6 +23,8 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import com.example.aria.voice.RecordingDiagnostics
+import com.example.aria.voice.putSpeechLanguageExtra
+import java.util.Locale
 
 /**
  * PHASE 1-PROBE — a measuring instrument, not a fix.
@@ -33,14 +38,17 @@ import com.example.aria.voice.RecordingDiagnostics
  * Activity ran in ARIA's main process it could not distinguish "the platform is
  * misbehaving" from "something ARIA started in its process is misbehaving".
  *
- * WHY IT USES NONE OF ARIA'S CODE: no SpeechRecognizerManager, no
- * AssistantViewModel, no AriaTheme, no history, no TTS. It owns its own
- * recogniser. That is what makes it a control condition.
+ * WHY IT USES NO ARIA PIPELINE: no SpeechRecognizerManager, no
+ * AssistantViewModel, no AriaTheme, and no history. It owns its own recogniser.
+ * The only ARIA helper is putSpeechLanguageExtra, required so the language extra
+ * is identical to production; no production default is changed.
  *
  * WHAT IT DOES NOT DO: no audio is written, retained or transmitted. The only
  * audio-derived value is the maximum of onRmsChanged, one number per attempt.
  * It sets the same extras as ARIA and nothing else; in particular it does NOT set
- * EXTRA_PREFER_OFFLINE, because that would be a second variable.
+ * EXTRA_PREFER_OFFLINE, because that would be a second variable. TTS is queried
+ * only for availability; no speech is synthesized, and the temporary engine is
+ * shut down after the raw status line is captured.
  *
  * UI IS DELIBERATELY CRUDE — plain Views, not Compose. A measuring instrument
  * should not depend on the theme, the icon set or any Compose machinery whose
@@ -49,14 +57,18 @@ import com.example.aria.voice.RecordingDiagnostics
 class SttProbeActivity : Activity() {
 
     private lateinit var modeGroup: RadioGroup
+    private lateinit var languageGroup: RadioGroup
     private lateinit var serviceGroup: RadioGroup
     private lateinit var serviceLabel: TextView
     private lateinit var statusView: TextView
     private lateinit var resultsView: TextView
+    private lateinit var ttsStatusView: TextView
     private lateinit var startButton: Button
 
     private var services: List<RecognizerTargets.Service> = emptyList()
     private var recognizer: SpeechRecognizer? = null
+    private var ttsEngine: TextToSpeech? = null
+    private val ttsHandler = Handler(Looper.getMainLooper())
 
     /** The attempt currently being measured; null when idle. */
     private var pending: ProbeAttempt? = null
@@ -74,6 +86,7 @@ class SttProbeActivity : Activity() {
         super.onCreate(savedInstanceState)
         buildUi()
         loadRecognisers()
+        queryTtsAvailability()
     }
 
     // ── UI ────────────────────────────────────────────────────────────────────
@@ -87,8 +100,9 @@ class SttProbeActivity : Activity() {
 
         root.addView(header("ARIA STT Probe (debug only)"))
         root.addView(note(
-            "Separate process: :sttprobe. No TTS, no ARIA code, no audio stored.\n" +
-                "Say each utterance once, per mode. rms_max is a single scalar."
+            "Separate process: :sttprobe. No TTS speech, no ARIA pipeline, no audio stored.\n" +
+                "Select en-US or fa-IR, then say each listed utterance once. rms_max is one scalar.\n" +
+                "TTS availability is queried without speaking; wait for its raw status line."
         ))
 
         val permText = if (hasMicPermission()) {
@@ -97,6 +111,18 @@ class SttProbeActivity : Activity() {
             "microphone permission: MISSING — grant it in ARIA first, then reopen this screen."
         }
         statusView = note(permText).also { root.addView(it) }
+
+        ttsStatusView = note("TTS availability: querying…").also {
+            it.setTextIsSelectable(true)
+            root.addView(it)
+        }
+
+        root.addView(header("Recognition language (debug measurement only)"))
+        languageGroup = RadioGroup(this).apply { orientation = LinearLayout.HORIZONTAL }
+        addLanguage("en-US", "en-US (current default)")
+        addLanguage("fa-IR", "fa-IR (measurement only)")
+        (languageGroup.getChildAt(0) as RadioButton).isChecked = true
+        root.addView(languageGroup)
 
         root.addView(header("Mode"))
         modeGroup = RadioGroup(this).apply { orientation = RadioGroup.VERTICAL }
@@ -117,11 +143,13 @@ class SttProbeActivity : Activity() {
         }
         root.addView(startButton)
 
+        root.addView(header("Fixed utterances and attempts (copyable)"))
         resultsView = TextView(this).apply {
             setTextColor(Color.WHITE)
             textSize = 11f
             typeface = android.graphics.Typeface.MONOSPACE
-            text = "no attempts yet"
+            setTextIsSelectable(true)
+            text = utteranceListText() + "\n\nno attempts yet"
         }
         root.addView(
             ScrollView(this).apply {
@@ -156,10 +184,24 @@ class SttProbeActivity : Activity() {
         })
     }
 
+    private fun addLanguage(tag: String, label: String) {
+        languageGroup.addView(RadioButton(this).apply {
+            text = label
+            this.tag = tag
+            setTextColor(Color.WHITE)
+        })
+    }
+
     private fun selectedMode(): String {
         val checked = modeGroup.checkedRadioButtonId
         val button = modeGroup.findViewById<RadioButton>(checked)
         return (button?.tag as? String) ?: "A"
+    }
+
+    private fun selectedLanguageTag(): String {
+        val checked = languageGroup.checkedRadioButtonId
+        val button = languageGroup.findViewById<RadioButton>(checked)
+        return (button?.tag as? String) ?: "en-US"
     }
 
     private fun selectedService(): RecognizerTargets.Service? {
@@ -208,6 +250,12 @@ class SttProbeActivity : Activity() {
         val mode = selectedMode()
         val service = selectedService()
         val component = RecognizerTargets.describe(mode, service)
+        val languageTag = selectedLanguageTag()
+        val recognizerPath = when (mode) {
+            "C" -> "on-device"
+            "B" -> "explicit-service"
+            else -> "system-default"
+        }
 
         if (mode == "B" && service == null) {
             statusView.text = "mode B needs a service selected"
@@ -224,42 +272,48 @@ class SttProbeActivity : Activity() {
         pending = ProbeAttempt(
             mode = mode,
             component = component,
-            capturing = currentCaptureDescription()
+            capturing = currentCaptureDescription(),
+            languageTag = languageTag,
+            recognizerPath = recognizerPath,
+            creationStatus = "pending"
         )
 
         // Report, never crash: an unavailable on-device recogniser is an expected
         // outcome on many devices, and "it is not there" is itself a finding.
         val created = RecognizerTargets.create(this, mode, service)
         if (created.isFailure) {
+            pending = pending?.copy(creationStatus = "failed")
             val message = created.exceptionOrNull()?.message ?: "unknown"
             finishAttempt(errorCode = null, errorName = "UNAVAILABLE: $message")
             return
         }
+        pending = pending?.copy(creationStatus = "success")
         val speech = created.getOrThrow()
         speech.setRecognitionListener(listener)
         recognizer = speech
 
-        runCatching { speech.startListening(buildIntent()) }
+        runCatching { speech.startListening(buildIntent(languageTag)) }
             .onFailure { finishAttempt(null, "START FAILED: ${it.message}") }
 
-        statusView.text = "listening — mode $mode ($component)"
+        statusView.text = "listening — mode $mode ($component), language $languageTag, path $recognizerPath"
     }
 
     /**
      * The SAME extras for every mode, so the only variable is the recogniser.
      *
-     * en-US is pinned so a device-locale change cannot become an accidental
-     * second variable between runs. EXTRA_PREFER_OFFLINE is deliberately absent:
-     * forcing offline would confound the very path comparison this probe exists
-     * to measure.
+     * en-US remains the default. fa-IR is available only as a debug measurement
+     * choice; production's V1_1_RECOGNITION_LANGUAGE_TAG is not changed.
+     * EXTRA_PREFER_OFFLINE is deliberately absent: forcing offline would confound
+     * the very path comparison this probe exists to measure.
      */
-    private fun buildIntent(): Intent =
+    private fun buildIntent(languageTag: String): Intent =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            // Same intent-extra seam as AndroidSpeechRecognizerManager.
+            putSpeechLanguageExtra(languageTag) { key, value -> putExtra(key, value) }
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         }
 
@@ -323,11 +377,16 @@ class SttProbeActivity : Activity() {
         }
 
         override fun onResults(results: Bundle?) {
-            finishAttempt(null, null, final = firstTranscript(results))
+            finishAttempt(
+                errorCode = null,
+                errorName = null,
+                final = firstTranscript(results),
+                rawFinal = firstRawTranscript(results)
+            )
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            val text = firstTranscript(partialResults)
+            val text = firstRawTranscript(partialResults)
             if (text != null) partials.add(text)
         }
 
@@ -335,10 +394,14 @@ class SttProbeActivity : Activity() {
     }
 
     private fun firstTranscript(bundle: Bundle?): String? =
-        bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-            ?.firstOrNull()
+        firstRawTranscript(bundle)
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
+
+    /** The first hypothesis without trimming or dropping an empty string. */
+    private fun firstRawTranscript(bundle: Bundle?): String? =
+        bundle?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+            ?.firstOrNull()
 
     private fun errorName(code: Int): String = when (code) {
         SpeechRecognizer.ERROR_AUDIO -> "ERROR_AUDIO"
@@ -360,7 +423,12 @@ class SttProbeActivity : Activity() {
      * destroy-triggered ERROR_CLIENT cannot overwrite a real result with a
      * spurious error.
      */
-    private fun finishAttempt(errorCode: Int?, errorName: String?, final: String? = null) {
+    private fun finishAttempt(
+        errorCode: Int?,
+        errorName: String?,
+        final: String? = null,
+        rawFinal: String? = null
+    ) {
         val base = pending ?: return
         pending = null
 
@@ -370,6 +438,7 @@ class SttProbeActivity : Activity() {
             endMs = endAt,
             partials = partials.toList(),
             final = final,
+            rawFinal = rawFinal,
             rmsMax = rmsMax,
             errorCode = errorCode,
             errorName = errorName
@@ -387,24 +456,94 @@ class SttProbeActivity : Activity() {
         statusView.text = "idle — last: ${attempt.outcome}"
     }
 
+    private fun utteranceListText(): String = UTTERANCES.joinToString("\n")
+
     private fun render() {
-        if (history.isEmpty()) {
-            resultsView.text = "no attempts yet"
-            return
+        val attempts = if (history.isEmpty()) {
+            "no attempts yet"
+        } else {
+            history.joinToString("\n\n") { it.logLine() }
         }
-        resultsView.text = history.joinToString("\n\n") { it.logLine() }
+        resultsView.text = utteranceListText() + "\n\n" + attempts
     }
+
+    /** Queries TTS availability without synthesizing speech or changing production TTS. */
+    private fun queryTtsAvailability() {
+        try {
+            ttsEngine = TextToSpeech(applicationContext) { status ->
+                // The constructor may call back before the assignment above finishes.
+                ttsHandler.post { reportTtsAvailability(status) }
+            }
+        } catch (error: Exception) {
+            ttsStatusView.text = "TTS availability: init_error=${errorDescription(error)}"
+        }
+    }
+
+    private fun reportTtsAvailability(status: Int) {
+        val engine = ttsEngine ?: return
+        val fa = ttsLanguageStatus(engine, Locale.forLanguageTag("fa"))
+        val faIr = ttsLanguageStatus(engine, Locale.forLanguageTag("fa-IR"))
+        val voiceResult = runCatching { engine.voice }
+        val voice = voiceResult.getOrNull()
+        val currentVoice = when {
+            voiceResult.isFailure -> "error:${errorDescription(voiceResult.exceptionOrNull())}"
+            voice == null -> "none"
+            else -> "${voice.name} (${voice.locale})"
+        }
+        val currentStatus = when {
+            voiceResult.isFailure -> "error:${errorDescription(voiceResult.exceptionOrNull())}"
+            voice == null -> "n/a"
+            else -> ttsLanguageStatus(engine, voice.locale)
+        }
+        ttsStatusView.text = "TTS isLanguageAvailable raw ints: init_status=$status | " +
+            "fa=$fa | fa-IR=$faIr | current_voice=$currentVoice | " +
+            "current_voice_status=$currentStatus"
+
+        // Do not leave a second TTS engine bound while recognition is measured.
+        ttsEngine = null
+        runCatching { engine.shutdown() }
+    }
+
+    /** Raw Android return value; an exception is reported rather than guessed. */
+    private fun ttsLanguageStatus(engine: TextToSpeech, locale: Locale): String =
+        try {
+            engine.isLanguageAvailable(locale).toString()
+        } catch (error: Exception) {
+            "error:${errorDescription(error)}"
+        }
+
+    private fun errorDescription(error: Throwable?): String =
+        error?.let { "${it.javaClass.simpleName}:${it.message}" } ?: "unknown"
 
     override fun onDestroy() {
         recognizer?.let { runCatching { it.destroy() } }
         recognizer = null
+        ttsEngine?.let { runCatching { it.shutdown() } }
+        ttsEngine = null
         super.onDestroy()
     }
 
     private companion object {
         const val TAG = "ARIA_PROBE"
 
-        /** Enough for three modes x five utterances to be on one screen. */
+        /** Enough for repeated attempts; the fixed list remains at the top of the view. */
         const val MAX_HISTORY = 20
+
+        /** One line per utterance, in the same order used by docs/PHASE-FA-PHASE-A.md. */
+        val UTTERANCES = listOf(
+            "Volume: «صدا رو زیاد کن»",
+            "Volume: «صدا رو کم کن»",
+            "Silent: «گوشی رو سایلنت کن»",
+            "Flashlight: «چراغ قوه رو روشن کن»",
+            "Flashlight: «چراغ قوه رو خاموش کن»",
+            "App: «کروم رو باز کن»",
+            "Status: «ساعت چنده»",
+            "Status: «باتری چقدره»",
+            "Media: «آهنگ رو پخش کن»",
+            "Media: «آهنگ بعدی»",
+            "Consent: «بله»",
+            "Consent: «لغو»",
+            "Numbers: «صدا رو سی و پنج درصد کن»"
+        )
     }
 }

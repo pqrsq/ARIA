@@ -20,6 +20,7 @@ import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import com.example.aria.voice.RecordingDiagnostics
+import com.example.aria.voice.putSpeechLanguageExtra
 
 /**
  * PHASE 1-DIAGNOSIS — compare two devices, not two hypotheses.
@@ -370,7 +371,7 @@ class DiagnosticActivity : Activity() {
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
             )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+            putSpeechLanguageExtra("en-US") { key, value -> putExtra(key, value) }
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
         }
 
