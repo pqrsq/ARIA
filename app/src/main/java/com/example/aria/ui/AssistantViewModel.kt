@@ -314,6 +314,28 @@ class AssistantViewModel(
         )
     }
 
+    /**
+     * Records the capability transition without treating it as a terminal speech
+     * failure. The manager keeps the same user session alive for one system try.
+     */
+    private fun onRecognizerFallback(event: SpeechEvent.RecognizerFallback) {
+        val context = AuditContext(
+            command = AssistantCommand.Unknown(event.error.name),
+            text = SpeechMessages.NO_SPEECH_CAPTURED,
+            commandType = AuditEntry.NO_COMMAND,
+            source = InputSource.VOICE,
+            event = AuditEvent.SPEECH_RECOGNIZER_FALLBACK
+        )
+        recordAuditDecision(
+            context,
+            event = AuditEvent.SPEECH_RECOGNIZER_FALLBACK,
+            resultType = null,
+            message = "${event.from.diagnosticPath} -> ${event.to.diagnosticPath}; " +
+                "one same-session retry requested after ${event.error.name}",
+            speechError = event.error
+        )
+    }
+
     /** Records a recogniser failure without changing its existing history row. */
     private fun recordSpeechFailure(error: SpeechError, boundaryContained: Boolean = false) {
         val event = if (boundaryContained) AuditEvent.BOUNDARY_FAILURE else AuditEvent.SPEECH_FAILURE
@@ -730,6 +752,8 @@ class AssistantViewModel(
             is SpeechEvent.FinalResult -> onFinalResult(event.text)
 
             is SpeechEvent.Failure -> onFailure(event.error, event.boundaryContained)
+
+            is SpeechEvent.RecognizerFallback -> onRecognizerFallback(event)
         }
     }
 

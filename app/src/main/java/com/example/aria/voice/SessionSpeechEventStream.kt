@@ -19,22 +19,75 @@ internal class SessionSpeechEventStream(
     extraBufferCapacity: Int
 ) {
 
-    private data class QueuedEvent(val sessionId: Long, val event: SpeechEvent)
+    private data class QueuedEvent(
+        val sessionId: Long,
+        val attemptId: Long?,
+        val event: SpeechEvent,
+        val terminalReport: Boolean = false
+    )
 
     private val mutableEvents = MutableSharedFlow<QueuedEvent>(
         extraBufferCapacity = extraBufferCapacity,
         onBufferOverflow = BufferOverflow.DROP_OLDEST
     )
 
+    /*
+     * A fallback keeps the user session id but replaces the recognizer attempt.
+     * These two ids let the collection-time filter reject events that were
+     * queued before that replacement, not just callbacks arriving afterwards.
+     */
+    private var attemptSessionId: Long? = null
+    private var currentAttemptId: Long? = null
+    private var deliverableAttemptId: Long? = null
+
     val events: Flow<SpeechEvent> = mutableEvents.asSharedFlow()
-        .filter { lifecycle.isDeliverable(it.sessionId) }
+        .filter { queued ->
+            if (queued.terminalReport) {
+                // A-08 freezes callbacks before queuing its one report. The
+                // report generation, not the consumed callback slot, gates it.
+                lifecycle.isTerminalReportDeliverable(queued.sessionId)
+            } else {
+                val attemptId = queued.attemptId
+                lifecycle.isDeliverable(queued.sessionId) &&
+                    (attemptId == null || isAttemptDeliverable(queued.sessionId, attemptId))
+            }
+        }
         .map { it.event }
+
+    /**
+     * Starts the recognizer-attempt generation for a current user session.
+     * Existing callers that do not use attempts retain the original behavior.
+     */
+    fun beginAttempt(sessionId: Long, attemptId: Long): Boolean {
+        if (!lifecycle.isCurrent(sessionId)) return false
+        if (attemptSessionId != sessionId) {
+            attemptSessionId = sessionId
+            currentAttemptId = null
+            deliverableAttemptId = null
+        }
+        currentAttemptId = attemptId
+        deliverableAttemptId = attemptId
+        return true
+    }
+
+    /** Dispatches only current-session, current-attempt callbacks. */
+    fun dispatchAttempt(sessionId: Long, attemptId: Long, event: SpeechEvent): Boolean {
+        if (!lifecycle.isCurrent(sessionId)) return false
+        if (attemptSessionId != sessionId || currentAttemptId != attemptId) return false
+        return dispatch(sessionId, attemptId, event)
+    }
 
     /** Dispatches only current-session callbacks while preserving identity in the queue. */
     fun dispatch(sessionId: Long, event: SpeechEvent): Boolean =
+        dispatch(sessionId, attemptId = null, event = event)
+
+    private fun dispatch(sessionId: Long, attemptId: Long?, event: SpeechEvent): Boolean =
         lifecycle.dispatch(sessionId, event) { accepted ->
-            mutableEvents.tryEmit(QueuedEvent(sessionId, accepted))
+            mutableEvents.tryEmit(QueuedEvent(sessionId, attemptId, accepted))
         }
+
+    private fun isAttemptDeliverable(sessionId: Long, attemptId: Long): Boolean =
+        attemptSessionId == sessionId && deliverableAttemptId == attemptId
 
     /**
      * PHASE A-08 — dispatches a terminal report for a session that has just been
@@ -63,7 +116,14 @@ internal class SessionSpeechEventStream(
      */
     fun dispatchDeliverable(sessionId: Long, event: SpeechEvent): Boolean {
         if (!lifecycle.consumeDeliverable(sessionId)) return false
-        mutableEvents.tryEmit(QueuedEvent(sessionId, event))
+        mutableEvents.tryEmit(
+            QueuedEvent(
+                sessionId = sessionId,
+                attemptId = null,
+                event = event,
+                terminalReport = true
+            )
+        )
         return true
     }
 }

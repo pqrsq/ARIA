@@ -413,6 +413,9 @@ class SttProbeActivity : Activity() {
         SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "ERROR_RECOGNIZER_BUSY"
         SpeechRecognizer.ERROR_SERVER -> "ERROR_SERVER"
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "ERROR_SPEECH_TIMEOUT"
+        // Numeric values avoid API-33 field references on minSdk 26 devices.
+        12 -> "ERROR_LANGUAGE_NOT_SUPPORTED"
+        13 -> "ERROR_LANGUAGE_UNAVAILABLE"
         else -> "ERROR_$code"
     }
 

@@ -1,10 +1,10 @@
 package com.example.aria.voice
 
 /**
- * The creation-time recognizer path. This policy is kept Android-free so API
- * gating can be verified by ordinary JVM tests.
+ * The recognizer path for a creation or runtime attempt. This policy is kept
+ * Android-free so API gating can be verified by ordinary JVM tests.
  */
-internal enum class RecognizerChoice(val diagnosticPath: String) {
+enum class RecognizerChoice(val diagnosticPath: String) {
     ON_DEVICE("on-device"),
     SYSTEM("system")
 }

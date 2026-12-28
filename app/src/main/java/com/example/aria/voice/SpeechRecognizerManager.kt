@@ -85,13 +85,21 @@ enum class SpeechError {
     RECOGNIZER_START_FAILED,
 
     /** Anything the platform does not describe more precisely. */
-    UNKNOWN
+    UNKNOWN,
+
+    /** The selected recognizer does not support the requested language (platform error 12). */
+    LANGUAGE_NOT_SUPPORTED,
+
+    /** The requested language is unavailable on the selected recognizer (platform error 13). */
+    LANGUAGE_UNAVAILABLE
 }
 
 /**
  * Everything the ViewModel is allowed to know about one interaction with the
  * microphone. Ordered the way a real session happens:
  * [ReadyForSpeech] → [PartialResult]* → [EndOfSpeech] → [FinalResult] | [Failure].
+ * [RecognizerFallback] can occur between two attempts without ending the user
+ * session; it is not a terminal outcome.
  */
 sealed interface SpeechEvent {
     /** The recogniser is open and waiting for the user to speak. */
@@ -115,6 +123,19 @@ sealed interface SpeechEvent {
     data class Failure(
         val error: SpeechError,
         val boundaryContained: Boolean = false
+    ) : SpeechEvent
+
+    /**
+     * A non-terminal capability fallback within the same user session.
+     *
+     * This is not [Failure]: the on-device attempt has ended, but the user's
+     * session remains open for exactly one system-recognizer attempt. The
+     * ViewModel can audit the transition without creating an error/history row.
+     */
+    data class RecognizerFallback(
+        val error: SpeechError,
+        val from: RecognizerChoice,
+        val to: RecognizerChoice
     ) : SpeechEvent
 }
 
@@ -395,9 +416,21 @@ class AndroidSpeechRecognizerManager(
     /** Path of the created recognizer, included in debuggable session diagnostics. */
     private var recognizerPath: RecognizerChoice? = null
 
+    /** Per-user-session, one-retry capability policy; no automatic retry is scheduled here. */
+    private val capabilityFallback = RecognizerCapabilityFallback()
+
     private val recognizerSlot = ReusableRecognizerSlot(
         create = ::createRecognizer,
-        destroy = { recognizer -> runCatching { recognizer.destroy() } }
+        destroy = { recognizer ->
+            try {
+                recognizer.destroy()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+                // Preserve the existing best-effort destroy behavior, but never
+                // swallow coroutine cancellation.
+            }
+        }
     )
     private val sessionLifecycle = SpeechSessionLifecycle(
         // PHASE A-08 — THE RECOVERY CREATE IS ALSO A CREATION, AND IT WAS UPSTREAM
@@ -491,7 +524,11 @@ class AndroidSpeechRecognizerManager(
                 recognizerSlot.getOrCreate()
             } ?: return@runOnMain
 
-            recognizer.setRecognitionListener(platformListener(session.id))
+            val attempt = prepareRecognizerAttempt(
+                sessionId = session.id,
+                path = recognizerPath ?: RecognizerChoice.SYSTEM
+            ) ?: return@runOnMain
+            recognizer.setRecognitionListener(platformListener(session.id, attempt))
             isListening = true
 
             // Timing/RMS are diagnostic-only. Session identity above is required
@@ -533,6 +570,93 @@ class AndroidSpeechRecognizerManager(
                 isListening = false
                 logLifecycle("START_FAILED", detail = "contained")
             }
+        }
+    }
+
+    /** Registers an attempt before any callback from its recognizer can be accepted. */
+    private fun prepareRecognizerAttempt(
+        sessionId: Long,
+        path: RecognizerChoice
+    ): RecognizerAttempt? {
+        val attempt = capabilityFallback.startAttempt(sessionId, path)
+        if (!sessionEvents.beginAttempt(sessionId, attempt.id)) return null
+        return attempt
+    }
+
+    /**
+     * The only runtime fallback in the manager: one system attempt for an active
+     * on-device 12/13 error, inside the existing user session. In particular this
+     * is not a general retry and never calls [startListening] recursively.
+     */
+    private fun fallbackToSystem(
+        sessionId: Long,
+        platformError: Int,
+        mappedError: SpeechError
+    ) {
+        isListening = false
+        val retryAttempt = prepareRecognizerAttempt(sessionId, RecognizerChoice.SYSTEM) ?: return
+
+        logLifecycle(
+            "ERROR",
+            detail = "code=$platformError | mapped=$mappedError | fallback=system"
+        )
+        logLifecycle(
+            "RECOGNIZER_FALLBACK",
+            detail = "from=on-device | to=system | retry=1 | sessionRetryUsed=true"
+        )
+        logRms("ERROR")
+        // The new attempt id makes already-queued events from the old handle
+        // ineligible before this non-terminal event is queued.
+        emitForSession(
+            sessionId,
+            SpeechEvent.RecognizerFallback(
+                error = mappedError,
+                from = RecognizerChoice.ON_DEVICE,
+                to = RecognizerChoice.SYSTEM
+            ),
+            attemptId = retryAttempt.id
+        )
+
+        val recognizer = containRecognizerBoundary(
+            call = RecognizerBoundaryCall.Create(detail = "capability-fallback session=$sessionId"),
+            sessionId = sessionId,
+            freezeSession = { sessionLifecycle.freezeForTerminalFailureReport(it) },
+            emitFailure = { id, error -> emitBoundaryFailure(id, error) },
+            logContained = ::logContainedBoundaryFailure
+        ) {
+            recognizerSlot.recreateWith(::createSystemRecognizer)
+        } ?: return
+
+        recognizer.setRecognitionListener(platformListener(sessionId, retryAttempt))
+        if (!isCurrentAttempt(sessionId, retryAttempt)) {
+            // A synchronous terminal callback during listener installation has
+            // already closed the session; do not start a third recognizer call.
+            isListening = false
+            return
+        }
+        isListening = true
+        if (diagnosticsEnabled) {
+            logLifecycle(
+                "START_LISTENING",
+                detail = "recognizer=CREATED | path=system | capabilityRetry=1"
+            )
+            logInputRoute("PRE_START")
+        }
+
+        val started = containRecognizerBoundary(
+            call = RecognizerBoundaryCall.Start(detail = "capability-fallback session=$sessionId"),
+            sessionId = sessionId,
+            freezeSession = { sessionLifecycle.freezeForTerminalFailureReport(it) },
+            emitFailure = { id, error -> emitBoundaryFailure(id, error) },
+            logContained = ::logContainedBoundaryFailure,
+            shouldReport = { sessionLifecycle.isCurrent(sessionId) }
+        ) {
+            recognizer.startListening(buildRecognizerIntent())
+            true
+        }
+        if (started == null) {
+            isListening = false
+            logLifecycle("START_FAILED", detail = "capability-fallback contained")
         }
     }
 
@@ -599,7 +723,9 @@ class AndroidSpeechRecognizerManager(
                 return SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext).also {
                     recognizerPath = RecognizerChoice.ON_DEVICE
                 }
-            } catch (creationFailure: Exception) {
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (creationFailure: RuntimeException) {
                 if (diagnosticsEnabled) {
                     val reason = creationFailure.message
                         ?.let { "${creationFailure.javaClass.simpleName}: $it" }
@@ -612,10 +738,14 @@ class AndroidSpeechRecognizerManager(
             }
         }
 
-        return SpeechRecognizer.createSpeechRecognizer(appContext).also {
+        return createSystemRecognizer()
+    }
+
+    /** Creates only the system path, including for the bounded runtime fallback. */
+    private fun createSystemRecognizer(): SpeechRecognizer =
+        SpeechRecognizer.createSpeechRecognizer(appContext).also {
             recognizerPath = RecognizerChoice.SYSTEM
         }
-    }
 
     private fun buildRecognizerIntent(): Intent =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -632,11 +762,15 @@ class AndroidSpeechRecognizerManager(
             }
         }
 
-    /** A fresh listener per start captures the session id at the platform boundary. */
-    private fun platformListener(sessionId: Long): RecognitionListener = object : RecognitionListener {
+    private fun isCurrentAttempt(sessionId: Long, attempt: RecognizerAttempt): Boolean =
+        sessionLifecycle.isCurrent(sessionId) && capabilityFallback.isCurrentAttempt(sessionId, attempt)
+
+    /** A fresh listener per attempt captures both identities at the platform boundary. */
+    private fun platformListener(sessionId: Long, attempt: RecognizerAttempt): RecognitionListener =
+        object : RecognitionListener {
 
         override fun onReadyForSpeech(params: Bundle?) {
-            if (!sessionLifecycle.isCurrent(sessionId)) return
+            if (!isCurrentAttempt(sessionId, attempt)) return
             // PHASE 1A: the gap between START_LISTENING and this line is the
             // prime suspect. If the user starts talking during that gap, the
             // opening word is not in the audio the service ever receives.
@@ -645,11 +779,11 @@ class AndroidSpeechRecognizerManager(
             // the instant startListening() returns. This line is the one that should
             // name the capture device actually in use.
             logInputRoute("READY_FOR_SPEECH")
-            emitForSession(sessionId, SpeechEvent.ReadyForSpeech)
+            emitForSession(sessionId, SpeechEvent.ReadyForSpeech, attemptId = attempt.id)
         }
 
         override fun onBeginningOfSpeech() {
-            if (!sessionLifecycle.isCurrent(sessionId)) return
+            if (!isCurrentAttempt(sessionId, attempt)) return
             // Nothing to report: [SpeechEvent.ReadyForSpeech] already told the
             // UI that the microphone is open.
             //
@@ -662,7 +796,7 @@ class AndroidSpeechRecognizerManager(
         }
 
         override fun onRmsChanged(rmsdB: Float) {
-            if (!sessionLifecycle.isCurrent(sessionId)) return
+            if (!isCurrentAttempt(sessionId, attempt)) return
             // VERSION 1 BEHAVIOUR IS UNCHANGED: no audio level meter, nothing shown
             // to the user, nothing emitted as a SpeechEvent. Adding a meter is a UI
             // decision for Phase 15, not a speech concern.
@@ -679,7 +813,7 @@ class AndroidSpeechRecognizerManager(
         }
 
         override fun onEndOfSpeech() {
-            if (!sessionLifecycle.isCurrent(sessionId)) return
+            if (!isCurrentAttempt(sessionId, attempt)) return
             logLifecycle("END_OF_SPEECH")
             if (diagnosticsEnabled) rmsTrace.markEnd()
             // PHASE 1B — EXPERIMENT (b): ask the service what its endpointing was.
@@ -687,22 +821,29 @@ class AndroidSpeechRecognizerManager(
             // but services vary; reading them here as well costs one line and
             // catches the ones that only attach them at end-of-speech.
             logEndpointConfig("END_OF_SPEECH", null)
-            emitForSession(sessionId, SpeechEvent.EndOfSpeech)
+            emitForSession(sessionId, SpeechEvent.EndOfSpeech, attemptId = attempt.id)
         }
 
         override fun onError(error: Int) {
-            if (!sessionLifecycle.isCurrent(sessionId)) return
+            if (!isCurrentAttempt(sessionId, attempt)) return
+            val mapped = speechErrorFromPlatformCode(error)
+            // A stop request keeps the session current for its final result, but
+            // is not permission to start another recognizer attempt. All other
+            // errors retain the original single terminal Failure behavior.
+            if (isListening && capabilityFallback.shouldRetrySystem(sessionId, attempt, error)) {
+                fallbackToSystem(sessionId, error, mapped)
+                return
+            }
             isListening = false
             // Mapped exactly once, by the SAME function the pipeline uses, so the
             // log can never disagree with what the user is told.
-            val mapped = speechErrorFromPlatformCode(error)
             logLifecycle("ERROR", detail = "code=$error | mapped=$mapped")
             logRms("ERROR")
-            emitForSession(sessionId, SpeechEvent.Failure(mapped))
+            emitForSession(sessionId, SpeechEvent.Failure(mapped), attemptId = attempt.id)
         }
 
         override fun onResults(results: Bundle?) {
-            if (!sessionLifecycle.isCurrent(sessionId)) return
+            if (!isCurrentAttempt(sessionId, attempt)) return
             isListening = false
             // firstTranscript() is called ONCE and its result reused, so the log
             // shows literally the string that is about to be emitted. A blank
@@ -731,11 +872,11 @@ class AndroidSpeechRecognizerManager(
                 detail = if (text.isBlank()) "BLANK_RESULT" else null
             )
             logRms("FINAL")
-            emitForSession(sessionId, SpeechEvent.FinalResult(text))
+            emitForSession(sessionId, SpeechEvent.FinalResult(text), attemptId = attempt.id)
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            if (!sessionLifecycle.isCurrent(sessionId)) return
+            if (!isCurrentAttempt(sessionId, attempt)) return
             // PHASE 1A: partialResults.firstTranscript() — first (best) only, as
             // before. The log is per-callback: no merging, no longest-wins, and
             // the final result is never substituted with a partial. The sequence
@@ -744,7 +885,7 @@ class AndroidSpeechRecognizerManager(
             val text = partialResults.firstTranscript()
             logLifecycle("PARTIAL", transcript = text ?: "")
             if (!text.isNullOrBlank()) {
-                emitForSession(sessionId, SpeechEvent.PartialResult(text))
+                emitForSession(sessionId, SpeechEvent.PartialResult(text), attemptId = attempt.id)
             }
         }
 
@@ -754,8 +895,13 @@ class AndroidSpeechRecognizerManager(
     }
 
     /** Routes only events that still belong to the current recognition generation. */
-    private fun emitForSession(sessionId: Long, event: SpeechEvent) {
-        sessionEvents.dispatch(sessionId, event)
+    private fun emitForSession(
+        sessionId: Long,
+        event: SpeechEvent,
+        attemptId: Long? = null
+    ) {
+        if (attemptId == null) sessionEvents.dispatch(sessionId, event)
+        else sessionEvents.dispatchAttempt(sessionId, attemptId, event)
     }
 
     /**
@@ -1070,6 +1216,10 @@ internal fun speechErrorFromPlatformCode(errorCode: Int): SpeechError = when (er
     SpeechRecognizer.ERROR_NETWORK,
     SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> SpeechError.NETWORK
     SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> SpeechError.RECOGNIZER_BUSY
+    // Numeric values keep this mapping executable on API 26+, including before
+    // the API-33 constants existed on the running platform.
+    PLATFORM_ERROR_LANGUAGE_NOT_SUPPORTED -> SpeechError.LANGUAGE_NOT_SUPPORTED
+    PLATFORM_ERROR_LANGUAGE_UNAVAILABLE -> SpeechError.LANGUAGE_UNAVAILABLE
     // ERROR_CLIENT covers multiple client-side conditions; it does not prove
     // that the device has no recognition service. Use the generic recovery copy.
     SpeechRecognizer.ERROR_CLIENT -> SpeechError.UNKNOWN
