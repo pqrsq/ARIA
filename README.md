@@ -19,6 +19,7 @@ A personal Android voice assistant: speak a supported command, ARIA parses it, c
 | **V1.4 · 1.4.0** | **Fail-closed confirmation gate for calls and SMS.** A call or message is resolved first (permission checks and contact ambiguity stay before the gate), then `ExecutionResult.NeedsConfirmation` opens a `CONFIRMING` card showing the resolved contact name, the exact phone number, and — for SMS — the verbatim message text. Nothing is dispatched at that point. Dispatch happens only through `executeConfirmed` after explicit consent (Confirm button, or a spoken/typed "yes" through the same `runCommand` pipeline), exactly once; the gate is consumed before dispatch so a double tap or racing answer cannot send twice. Cancel, a 20-second timeout, backgrounding (`ON_STOP`), a superseding command, or a speech failure each write one truthful cancelled row and never dispatch. Also in this release: the lint fixes from PR #51 (optional telephony hardware feature; narrow `Instantiatable` suppression) and exclusion of `history.json.tmp` from cloud backup and device transfer. |
 | **Phase A-05 (implemented in V1.5)** | **Status truth for unverified outcomes.** `ExecutionResult.Success` now carries an `Assurance` (`VERIFIED` / `REQUESTED` / `HANDED_OFF`), and the UI maps it to three different statuses: a verified change is `COMPLETED` / green `OK`, an accepted-but-unobserved request (torch callback timeout) is `REQUESTED` / `REQ`, and a hand-off to another app or system UI (app launch, media key, maps, alarm, connectivity/settings screen, consented call or SMS) is `SENT` / `SENT` — both neutral. `SPEAKING` no longer renders a green `OK`. History status names stay verbatim, and an unknown name now decodes to the neutral `NOT_UNDERSTOOD` instead of `SUCCESS`. See [`docs/PHASE-A05-ASSURANCE.md`](docs/PHASE-A05-ASSURANCE.md). |
 | **Phase A-09 (implemented in V1.5)** | **No silent pick between installed apps.** A non-exact app name (`startsWith` / `contains`) that matches two or more apps no longer launches the shortest-labelled one: `AppNameMatcher.resolve()` returns an ambiguity outcome, the handler returns `ExecutionResult.NeedsChoice` (never a `Success`), and the card asks which app was meant — up to three numbered options plus a count of the rest. An exact label still launches unchanged, as does a non-exact name with exactly one candidate; no match is still `Could not find an app named "…"`. The question is answered by tapping an option, or by saying/typing its number ("2", "two", "the second one") or its exact label; anything else — including the ambiguous partial label itself, a bare "yes", or an unrelated sentence — cancels it. A 20-second timeout, `ON_STOP`, muting, a superseding command and a speech failure each write exactly one truthful `REJECTED` row ("nothing was opened") and launch nothing. A selection launches exactly once and reports the existing `Opening {label}.` wording as `SENT` (A-05's `HANDED_OFF`). Call/SMS consent is untouched: picking an app is not consenting to an irreversible action, so the two questions are separate states. See [`docs/PHASE-A09-APP-CHOICE.md`](docs/PHASE-A09-APP-CHOICE.md). |
+| **Persian Phase 1 (unreleased; verification pending — owner run)** | Adds a debug-only, process-local `en-US`/`fa-IR` selector shared by recognition, parsing, and presentation-only Persian result cards. The deterministic parser covers the eleven measured ordinary command cases; `بله` and `لغو` are resolved only by a pending gate/choice pinned to its own language. English remains the default, handler/history/audit/TTS text remains English, and Persian TTS plus Persian app-choice numbers/labels remain follow-up work. See [`docs/PHASE-PERSIAN-PHASE-1.md`](docs/PHASE-PERSIAN-PHASE-1.md). |
 | **V1.5 · 1.5.0** | **A-05 — result assurance:** every outcome now says how much was actually observed. `ExecutionResult.Success` carries an `Assurance` (`VERIFIED` / `REQUESTED` / `HANDED_OFF`) and the UI maps it to `COMPLETED` / `REQUESTED` / `SENT`, so a torch-request timeout or a hand-off to another app no longer reports "COMPLETED". **A-09 — never a silent pick between installed apps:** a non-exact app name matching two or more apps opens a `CHOOSING` card with up to three numbered options instead of launching the shortest-labelled one; the choice launches exactly once, and every other exit (cancel word, unrelated utterance, 20-second timeout, backgrounding, mute, superseding command, speech failure) writes one truthful "nothing was opened" row. Exact matches and single candidates launch unchanged. **Also in V1.5:** `isClientSilenced()` is read only on API 29+ (the value reports `unknown` on 26–28 rather than a fabricated `false`), which clears the four `[NewApi]` lint errors. Current Android metadata is `versionCode = 6`, `versionName = "1.5.0"`. After v1.5.0 (unreleased): A-11 — barge-in at listening start: the previous reply is silenced when the microphone opens, not after the transcript. Owner-verified: 660 JVM / 56 instrumented, 0 failures. |
 
 The names in this table describe the product milestones; the historical owner-run build/test record and earlier corrections remain in `PROJECT_STATUS.md`. V1.3 adds the four packages above; it does not replace the architectural boundary or honesty contract established earlier.
@@ -312,25 +313,29 @@ The counts below are the number of source `@Test` annotations under the two curr
 
 | Source set | `@Test` annotations | Main coverage |
 |---|---:|---|
-| `app/src/test` (JVM) | **771** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, A-12 history IDs, Audit Log decision/dispatch coverage, and deterministic concurrency/regression cases. |
+| `app/src/test` (JVM) | **817** | Command/parser contracts, view-model state and speech flow, execution handlers, ports/fakes, local persistence logic, app-name resolution and the A-09 choice question, A-11 barge-in ordering and gate survival, A-12 history IDs, Audit Log decision/dispatch coverage, deterministic concurrency/regression cases, and the Persian Phase 1 debug-language slice. |
 | `app/src/androidTest` (instrumented) | **56** | Compose screens/debug input/status cards, the A-09 choice card, the A-11 listening-card case, history and notes file adapters, and Android launcher behavior. |
-| **Total source annotations** | **827** | Source inventory only; not a test-run result. |
+| **Total source annotations** | **873** | Source inventory only; not a test-run result. |
 
 The exact file-level inventory is included so these counts can be checked against the tree. A file not named `*Test.kt` is included if it contains an actual `@Test` annotation.
 
 Run results are separate from this inventory and are recorded in [`PROJECT_STATUS.md`](PROJECT_STATUS.md). Latest owner run, at `b48a71a869ed6789cd54881e3412b0fee20542eb` on **2026-12-28**, JDK 17, Samsung SM-A566B (Android 17), covering the merged A-12 + Audit Log tree: JVM **771 executed / 0 failures / 0 errors / 0 skipped** from JUnit XML (timestamps **00:08:51**, same run), instrumented **56/56**, `lintDebug` **BUILD SUCCESSFUL**, and `assembleRelease` **BUILD SUCCESSFUL**. The count rose from **743 to 771**, exactly the **28 new Audit Log tests**; nothing dropped and no existing test was edited. The Audit Log device script in [`docs/PHASE-AUDIT-LOG.md`](docs/PHASE-AUDIT-LOG.md) has **not been run**.
 
+**Persian Phase 1 is `verification pending — owner run`.** The current working tree has **817 JVM / 56 instrumented source annotations**, not an executed total. No full Gradle build, lint, or device run has occurred for this integration. The owner commands, stop rule, and spoken A56/A51 checklist are in [`docs/PHASE-PERSIAN-PHASE-1.md`](docs/PHASE-PERSIAN-PHASE-1.md); `PROJECT_STATUS.md` remains authoritative.
+
 The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: owner run at `efb8c6c` on a Samsung SM-A566B (Android 17) reported **660 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented**, with `lintDebug` and `assembleRelease` successful. A-11 is complete; the A56 recognition-quality device script in [`docs/PHASE-A11-BARGE-IN.md`](docs/PHASE-A11-BARGE-IN.md) §8 is a separate observation and has not been run.
 
 **A-08** adds **29 JVM** tests and no instrumented ones, and **has been run and passes**: owner run at `decc470` on a Samsung SM-A566B (Android 17) reported **689 JVM executed / 0 failures** from the JUnit XML and **56/56 instrumented** — both exactly the predicted counts, so nothing dropped and no existing test was edited. Lint is clean and the release build assembles. **A-06** adds **21 JVM** tests and no instrumented ones (expect **710 JVM / 56 instrumented**). It is `verification pending — owner run`; the decision and device script are in [`docs/PHASE-A06-BRIGHTNESS.md`](docs/PHASE-A06-BRIGHTNESS.md). A-08 is complete; the containment contract is in [`docs/PHASE-A08-BOUNDARY.md`](docs/PHASE-A08-BOUNDARY.md). A manual permission-deny check passed on the same device (deny mic → tap → usable error card, no crash → re-grant → next command worked), but that exercises the ViewModel's existing permission guard, **not** this containment — Logcat was not checked and the platform call is almost certainly never reached. Note also that `adb shell pm revoke … RECORD_AUDIO` is **not** a valid test for it — the system kills the process, which is correct behaviour and proves nothing about the in-process race that the 29 JVM boundary tests cover.
 
-### Source inventory (771 JVM + 56 instrumented = 827 annotations)
+### Source inventory (817 JVM + 56 instrumented = 873 annotations)
 
 | Source file under `app/src/test/java/com/example/aria/` (or `app/src/androidTest/...` for instrumented) | `@Test` |
 |---|---:|
+| `LanguageSettingsTest.kt` | 2 |
 | `actions/AndroidActionExecutorTest.kt` | 22 |
-| `actions/AppChoiceTest.kt` | 21 |
 | `actions/AppActionHandlerTest.kt` | 16 |
+| `actions/AppChoiceTest.kt` | 21 |
+| `actions/BrightnessTruthTest.kt` | 21 |
 | `actions/CallActionHandlerTest.kt` | 10 |
 | `actions/ContactNameMatcherTest.kt` | 4 |
 | `actions/DeviceStatusActionHandlerTest.kt` | 11 |
@@ -339,8 +344,8 @@ The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: ow
 | `actions/MapsActionHandlerTest.kt` | 11 |
 | `actions/MediaActionHandlerTest.kt` | 15 |
 | `actions/NoteActionHandlerTest.kt` | 7 |
-| `actions/BrightnessTruthTest.kt` | 21 |
 | `actions/Package2ActionHandlersTest.kt` | 11 |
+| `actions/PersianActionMessagesTest.kt` | 8 |
 | `actions/ResultAssuranceTest.kt` | 15 |
 | `actions/SettingsActionHandlerTest.kt` | 4 |
 | `actions/SmsActionHandlerTest.kt` | 7 |
@@ -351,33 +356,37 @@ The 20 JVM and 1 instrumented tests added by **A-11 have been run and pass**: ow
 | `audit/AuditBackupRulesTest.kt` | 1 |
 | `audit/FileAuditLogTest.kt` | 7 |
 | `command/AssistantCommandTest.kt` | 24 |
+| `command/LanguageAwareCommandParserTest.kt` | 2 |
 | `command/ParserCoverageTest.kt` | 34 |
 | `command/ParserHardeningTest.kt` | 31 |
+| `command/PersianCommandParserTest.kt` | 6 |
 | `command/Phase3ParserDecisionTest.kt` | 10 |
 | `command/RuleBasedCommandParserTest.kt` | 84 |
 | `history/HistoryCapTest.kt` | 8 |
 | `ui/AppChoiceAnswersTest.kt` | 15 |
 | `ui/AssistantUiStateTest.kt` | 6 |
 | `ui/AssistantViewModelAppChoiceTest.kt` | 24 |
-| `ui/AssistantViewModelBargeInTest.kt` | 20 |
 | `ui/AssistantViewModelAssuranceTest.kt` | 10 |
-| `ui/AssistantViewModelAuditLogTest.kt` | 20 |
+| `ui/AssistantViewModelAuditLogTest.kt` | 21 |
+| `ui/AssistantViewModelBargeInTest.kt` | 20 |
 | `ui/AssistantViewModelBoundaryFailureTest.kt` | 7 |
 | `ui/AssistantViewModelConfirmationGateTest.kt` | 22 |
-| `ui/AssistantViewModelHistoryTest.kt` | 18 |
 | `ui/AssistantViewModelHistoryIdTest.kt` | 13 |
+| `ui/AssistantViewModelHistoryTest.kt` | 18 |
 | `ui/AssistantViewModelPhase5ContractTest.kt` | 4 |
 | `ui/AssistantViewModelPhase6Test.kt` | 37 |
 | `ui/AssistantViewModelTest.kt` | 35 |
 | `ui/AssistantViewModelTextInputTest.kt` | 15 |
-| `ui/components/StatusCardStyleTest.kt` | 7 |
 | `ui/PermissionSettingsIntentTest.kt` | 8 |
 | `ui/PermissionSettingsLaunchTest.kt` | 12 |
+| `ui/PersianPhase1ViewModelTest.kt` | 13 |
+| `ui/components/StatusCardStyleTest.kt` | 7 |
 | `voice/RecognizerBoundaryTest.kt` | 22 |
-| `voice/ReusableRecognizerSlotTest.kt` | 1 |
-| `voice/SessionSpeechEventStreamTest.kt` | 1 |
+| `voice/RecognizerCapabilityFallbackTest.kt` | 7 |
+| `voice/ReusableRecognizerSlotTest.kt` | 2 |
+| `voice/SessionSpeechEventStreamTest.kt` | 4 |
 | `voice/SpeechMessagesTest.kt` | 2 |
-| `voice/SpeechRecognizerManagerPolicyTest.kt` | 3 |
+| `voice/SpeechRecognizerManagerPolicyTest.kt` | 6 |
 | `voice/SpeechSessionLifecycleTest.kt` | 6 |
 | `voice/TtsAcknowledgementsTest.kt` | 7 |
 
@@ -471,7 +480,7 @@ network client). **Implemented since V1.3:** the fail-closed call/SMS confirmati
 following are recorded as deferred work, not defects silently waiting to be “fixed”:
 
 - **On-device language-model preflight:** Android's recognizer-availability check does not prove the `en-US` model is installed. A missing model can fail recognition, and the selected on-device path does not retry through the system recognizer after a recognition error.
-- **Persian / multilingual parsing and TTS:** current parser rules and the selected TTS language are English-oriented; language support needs a coherent recognition/parser/response policy.
+- **Persian / multilingual parsing and TTS:** the unreleased Persian Phase 1 debug slice supports the eleven measured ordinary command cases and pending-gate/choice `بله`/`لغو` with presentation-only Persian cards. English remains the default and TTS remains English; Persian TTS, broader call/SMS parsing, Persian app-choice numbers/labels, persisted preferences, and release-language UI remain follow-up scope. See [`docs/PHASE-PERSIAN-PHASE-1.md`](docs/PHASE-PERSIAN-PHASE-1.md).
 - **Capability registry:** handlers currently discover device support through their own ports. A shared “can this device do this?” registry would be a separate design change.
 - **Risk and confirmation model:** calls and SMS now pass through the V1.4 fail-closed gate, and app launching asks instead of guessing (A-09), but there is still no *general* confirmation model covering every higher-impact action. Reassess before adding further irreversible actions.
 - **Conversation memory:** each utterance is parsed independently; no “turn it down a little more” context is retained.
@@ -518,6 +527,8 @@ Before introducing any LLM-backed `CommandParser`, add and run a table-driven en
 | [`docs/PHASE-V13-P2-CONVERT.md`](docs/PHASE-V13-P2-CONVERT.md) | V1.3 P2 unit dimensions/aliases, rounding, exact output, and smoke check. |
 | [`docs/PHASE-V13-P3-NOTES.md`](docs/PHASE-V13-P3-NOTES.md) | V1.3 P3 private note schema, parsing, ordering, wording, and smoke check. |
 | [`docs/PHASE-V13-P4-CALLS-SMS.md`](docs/PHASE-V13-P4-CALLS-SMS.md) | V1.3 P4 whole-utterance call/SMS forms, permission order, ambiguity policy, dispatch limit, and device smoke test. |
+| [`docs/PHASE-PERSIAN-PHASE-1.md`](docs/PHASE-PERSIAN-PHASE-1.md) | Persian Phase 1: debug-only language selection, the eleven-command parser slice, presentation-only cards, gate/choice language pinning, focused-check limits, and the owner verification/device protocol. |
+| [`docs/PHASE-LANG-CAPABILITY.md`](docs/PHASE-LANG-CAPABILITY.md) | Earlier recognizer capability fallback and its owner-measured A56/A51 evidence; separate from the current Phase 1 tree. |
 | [`docs/PHASE-A09-APP-CHOICE.md`](docs/PHASE-A09-APP-CHOICE.md) | Phase A-09: the three-outcome app resolution policy, the choice question and its answer vocabulary, why it is separate from the call/SMS gate, and what it does not promise. |
 | [`docs/PHASE-A11-BARGE-IN.md`](docs/PHASE-A11-BARGE-IN.md) | Phase A-11: why TTS is stopped when listening begins rather than when the command ends, the exact ordering, why a pending gate survives the tap, the stale-callback contract, the test matrix, and the A56/A51 device script. |
 | [`docs/DEVICE-DIAGNOSIS.md`](docs/DEVICE-DIAGNOSIS.md) | Debug-only two-device speech-recognition measurement/report procedure. |
@@ -533,6 +544,6 @@ Before introducing any LLM-backed `CommandParser`, add and run a table-driven en
 
 ## A note on the record
 
-A source annotation count is not a green test run, and a package smoke script is not an owner result. The historical V1.0.0 baseline preserved in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) remains dated 2026-11-16 and does not verify the V1.3 source tree; the latest A-12/Audit Log owner run is recorded there at `b48a71a869ed6789cd54881e3412b0fee20542eb` on 2026-12-28. That V1.3 documentation/release-prep change was **not compiled and no tests or device smoke checks were executed as part of that delivery**. The current source inventory is **771 JVM and 56 instrumented `@Test` annotations** (source counts, not run results). The four V1.3 package documents describe their smoke procedures but no owner outcome for those four checks is present in the authoritative record, so none is claimed here. Keeping the code's history, owner-verification record, and a change's execution status separate is the honesty culture this README is meant to protect.
+A source annotation count is not a green test run, and a package smoke script is not an owner result. The historical V1.0.0 baseline preserved in [`PROJECT_STATUS.md`](PROJECT_STATUS.md) remains dated 2026-11-16 and does not verify the V1.3 source tree; the latest A-12/Audit Log owner run is recorded there at `b48a71a869ed6789cd54881e3412b0fee20542eb` on 2026-12-28. That V1.3 documentation/release-prep change was **not compiled and no tests or device smoke checks were executed as part of that delivery**. The current source inventory is **817 JVM and 56 instrumented `@Test` annotations** (source counts, not run results). The four V1.3 package documents describe their smoke procedures but no owner outcome for those four checks is present in the authoritative record, so none is claimed here. Keeping the code's history, owner-verification record, and a change's execution status separate is the honesty culture this README is meant to protect.
 
 **Historical V1.5 owner-run results (JDK 17 / Windows, Samsung SM-A566B Android 17):** `testDebugUnitTest` 640 executed / 0 failures / 0 errors / 0 skipped; `connectedDebugAndroidTest` 55/55; `assembleRelease` BUILD SUCCESSFUL (unsigned). `lintDebug --rerun-tasks` found 4 `[NewApi]` errors on this tree (`isClientSilenced` requires API 29 against `minSdk = 26`); they are fixed in the V1.5 branch and **the lint re-run was pending at that time**.
