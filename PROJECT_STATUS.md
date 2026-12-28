@@ -5,6 +5,58 @@ If any other document disagrees with it — including `docs/PROJECT_GUIDE.md`, w
 keeps the phase table purely as a summary — **this file wins.** Update it at the end
 of every phase, before anything else.
 
+## LANGUAGE CAPABILITY FALLBACK — PENDING — owner run
+
+**Verification: PENDING — owner run.**
+
+- **Base:** `0cca75f227b66ce0c5f8ac6735a477262c628d9a` (`origin/master`, containing
+  merged PR #65). The branch was aligned to that hash after verifying that all
+  pre-existing modified/untracked workspace files matched it; no unique workspace
+  edit was discarded.
+- **Scope:** only the narrow runtime fallback for on-device platform errors 12
+  (`ERROR_LANGUAGE_NOT_SUPPORTED`, API 33+) and 13 (`ERROR_LANGUAGE_UNAVAILABLE`).
+  One system-recognizer retry is allowed in the same user-initiated session. All
+  other error codes retain their existing no-retry behavior. This is deliberately
+  not a general retry mechanism and is not Persian support.
+- **Preserved behavior:** English recognition and the `en-US` default, session
+  identity and stale-callback filtering, A-08 containment, A-11 ordering,
+  gate/choice semantics, history/A-12 allocation, parser, and TTS are unchanged.
+  No Persian parser, production messages, TTS selection, consent vocabulary,
+  language-setting UI, permission, network, or production language-default change
+  is included.
+- **Typed evidence:** non-terminal `SpeechEvent.RecognizerFallback` is handled by
+  the ViewModel and recorded as `AuditEvent.SPEECH_RECOGNIZER_FALLBACK` without a
+  failure history row. Terminal capability failures use `LANGUAGE_NOT_SUPPORTED`
+  or `LANGUAGE_UNAVAILABLE` rather than `UNKNOWN`. A-08 terminal reports use a
+  separate report generation so they remain deliverable after callback freezing,
+  while cancellation or a newer session still filters them.
+- **Probe cleanup:** `SttProbeActivity` names errors 12/13 with API-safe numeric
+  mappings. The dead hardcoded `EXTRA_LANGUAGE = "en-US"` line was already absent
+  in the base and was verified absent, not newly removed.
+- **Last owner-verified baseline:** head `b48a71a869ed6789cd54881e3412b0fee20542eb`
+  recorded **771 JVM executed / 0 failures / 0 errors / 0 skipped** from JUnit XML
+  and **56 instrumented / 0 failures**, plus successful lint/release builds on
+  JDK 17. That run does not verify this change.
+- **Current source inventory:** **784 JVM / 56 instrumented `@Test` annotations**
+  (13 new JVM tests). These are annotations, not execution results.
+- **Authoring execution:** none. No JDK, Android SDK, Gradle, or ADB is available
+  here; no compilation, lint, test, or device pass is claimed.
+- **Owner commands (JDK 17 + Android SDK):**
+  `.\gradlew :app:testDebugUnitTest --rerun-tasks`,
+  `.\gradlew :app:connectedDebugAndroidTest`,
+  `.\gradlew :app:lintDebug --rerun-tasks`, and
+  `.\gradlew :app:assembleRelease`.
+- **Required result and stop rule:** read exact totals from
+  `app/build/test-results/testDebugUnitTest/*.xml`; expected comparison is
+  **784 JVM executed / 0 failures / 0 errors / 0 skipped** and **56 instrumented /
+  0 failures** if nothing was dropped or added. Any different count, failure, or
+  dropped test requires STOP and a report. The owner must also run the fixed
+  13-utterance A56/A51 probe protocol in `docs/PHASE-LANG-CAPABILITY.md` before
+  claiming device verification.
+- **Documentation:** `docs/PHASE-LANG-CAPABILITY.md` contains the measured
+  evidence table, why 12/13 are capability errors, the exact narrowed policy,
+  non-retried errors, test matrix, XML procedure, and re-measurement script.
+
 ## CURRENT RELEASE RECORD — V1.5 / 1.5.0
 - **Version metadata (source):** `versionName = "1.5.0"`, `versionCode = 6` in
   `app/build.gradle.kts`. This is the declared identity in the tree; no tag has been

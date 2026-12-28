@@ -57,6 +57,16 @@ class SpeechRecognizerManagerPolicyTest {
     }
 
     @Test
+    fun `language capability errors have truthful typed mappings on every API level`() {
+        assertEquals(SpeechError.LANGUAGE_NOT_SUPPORTED, speechErrorFromPlatformCode(12))
+        assertEquals(SpeechError.LANGUAGE_UNAVAILABLE, speechErrorFromPlatformCode(13))
+        assertEquals(SpeechError.NO_MATCH, speechErrorFromPlatformCode(SpeechRecognizer.ERROR_NO_MATCH))
+        assertEquals(SpeechError.SPEECH_TIMEOUT, speechErrorFromPlatformCode(SpeechRecognizer.ERROR_SPEECH_TIMEOUT))
+        assertEquals(SpeechError.AUDIO, speechErrorFromPlatformCode(SpeechRecognizer.ERROR_AUDIO))
+        assertEquals(SpeechError.NETWORK, speechErrorFromPlatformCode(SpeechRecognizer.ERROR_NETWORK))
+    }
+
+    @Test
     fun `captured recognition intent language remains en-US for English and non-English locales`() {
         val originalLocale = Locale.getDefault()
         try {

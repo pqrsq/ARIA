@@ -21,6 +21,7 @@ import com.example.aria.permissions.MicrophonePermissionChecker
 import com.example.aria.permissions.PolicyAccessChecker
 import com.example.aria.voice.FakeSpeechRecognizerManager
 import com.example.aria.voice.FakeTextToSpeechManager
+import com.example.aria.voice.RecognizerChoice
 import com.example.aria.voice.SpeechError
 import com.example.aria.voice.SpeechEvent
 import com.example.aria.voice.SpeechMessages
@@ -265,6 +266,28 @@ class AssistantViewModelAuditLogTest {
         assertEquals(SpeechError.RECOGNIZER_START_FAILED, entry.speechError)
         assertEquals(1, vm.uiState.value.history.size)
     }
+
+    @Test
+    fun `capability fallback is audited without ending the session or adding a failure row`() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            vm.onMicrophoneTapped()
+            val sessionId = speech.currentSessionId
+
+            speech.emit(
+                SpeechEvent.RecognizerFallback(
+                    error = SpeechError.LANGUAGE_NOT_SUPPORTED,
+                    from = RecognizerChoice.ON_DEVICE,
+                    to = RecognizerChoice.SYSTEM
+                )
+            )
+
+            val entry = audit.entries.single()
+            assertEquals(AuditEvent.SPEECH_RECOGNIZER_FALLBACK, entry.event)
+            assertEquals(SpeechError.LANGUAGE_NOT_SUPPORTED, entry.speechError)
+            assertEquals(sessionId, speech.currentSessionId)
+            assertTrue(vm.uiState.value.history.isEmpty())
+        }
 
     @Test
     fun `ordinary speech failure produces a speech audit entry`() = runTest(dispatcher) {

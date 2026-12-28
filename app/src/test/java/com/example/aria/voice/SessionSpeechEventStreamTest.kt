@@ -3,6 +3,7 @@ package com.example.aria.voice
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -52,6 +53,84 @@ class SessionSpeechEventStreamTest {
             collected
         )
         assertEquals(0, lifecycle.consecutiveNonCancelErrors)
+        collector.cancel()
+    }
+
+    @Test
+    fun `a fallback attempt filters queued old callbacks without changing the user session`() = runTest {
+        val lifecycle = SpeechSessionLifecycle()
+        val stream = SessionSpeechEventStream(lifecycle, extraBufferCapacity = 8)
+        val session = lifecycle.startSession()
+        val collected = mutableListOf<SpeechEvent>()
+        val subscribed = CompletableDeferred<Unit>()
+        val collector = launch {
+            stream.events.onStart { subscribed.complete(Unit) }.collect { collected += it }
+        }
+        runCurrent()
+        assertTrue(subscribed.isCompleted)
+
+        assertTrue(stream.beginAttempt(session.id, attemptId = 1L))
+        assertTrue(stream.dispatchAttempt(session.id, 1L, SpeechEvent.PartialResult("old attempt")))
+        assertTrue(stream.beginAttempt(session.id, attemptId = 2L))
+        assertTrue("the fallback retains the user session id", lifecycle.isCurrent(session.id))
+        assertFalse(stream.dispatchAttempt(session.id, 1L, SpeechEvent.FinalResult("stale")))
+        assertTrue(stream.dispatchAttempt(session.id, 2L, SpeechEvent.FinalResult("current")))
+        runCurrent()
+
+        assertEquals(listOf(SpeechEvent.FinalResult("current")), collected)
+        collector.cancel()
+    }
+
+    @Test
+    fun `a frozen boundary report is delivered once after its callbacks are invalidated`() = runTest {
+        val lifecycle = SpeechSessionLifecycle()
+        val stream = SessionSpeechEventStream(lifecycle, extraBufferCapacity = 8)
+        val session = lifecycle.startSession()
+        val collected = mutableListOf<SpeechEvent>()
+        val subscribed = CompletableDeferred<Unit>()
+        val collector = launch {
+            stream.events.onStart { subscribed.complete(Unit) }.collect { collected += it }
+        }
+        runCurrent()
+        assertTrue(subscribed.isCompleted)
+        val failure = SpeechEvent.Failure(
+            SpeechError.RECOGNIZER_START_FAILED,
+            boundaryContained = true
+        )
+
+        assertTrue(lifecycle.freezeForTerminalFailureReport(session.id))
+        assertTrue(stream.dispatchDeliverable(session.id, failure))
+        runCurrent()
+
+        assertEquals(listOf(failure), collected)
+        assertFalse(stream.dispatchDeliverable(session.id, failure))
+        collector.cancel()
+    }
+
+    @Test
+    fun `a queued boundary report is filtered when its session is cancelled`() = runTest {
+        val lifecycle = SpeechSessionLifecycle()
+        val stream = SessionSpeechEventStream(lifecycle, extraBufferCapacity = 8)
+        val session = lifecycle.startSession()
+        val collected = mutableListOf<SpeechEvent>()
+        val subscribed = CompletableDeferred<Unit>()
+        val collector = launch {
+            stream.events.onStart { subscribed.complete(Unit) }.collect { collected += it }
+        }
+        runCurrent()
+        assertTrue(subscribed.isCompleted)
+        assertTrue(lifecycle.freezeForTerminalFailureReport(session.id))
+        assertTrue(
+            stream.dispatchDeliverable(
+                session.id,
+                SpeechEvent.Failure(SpeechError.RECOGNIZER_START_FAILED, boundaryContained = true)
+            )
+        )
+
+        assertTrue(lifecycle.cancel(session.id))
+        runCurrent()
+
+        assertTrue(collected.isEmpty())
         collector.cancel()
     }
 }

@@ -1,8 +1,11 @@
 package com.example.aria.voice
 
+import kotlin.coroutines.cancellation.CancellationException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
+import org.junit.Assert.fail
 import org.junit.Test
 
 class ReusableRecognizerSlotTest {
@@ -27,5 +30,30 @@ class ReusableRecognizerSlotTest {
         assertSame(afterRecovery, slot.getOrCreate())
         assertEquals(2, created)
         assertEquals(listOf(beforeRecovery.id), destroyed)
+    }
+
+    @Test
+    fun `fallback replacement rethrows cancellation and leaves no reusable handle`() {
+        var created = 0
+        val slot = ReusableRecognizerSlot(
+            create = { FakeRecognizer(++created) },
+            destroy = { throw CancellationException("cancelled") }
+        )
+        slot.getOrCreate()
+        var replacementCreated = false
+
+        try {
+            slot.recreateWith {
+                replacementCreated = true
+                FakeRecognizer(++created)
+            }
+            fail("CancellationException must escape")
+        } catch (expected: CancellationException) {
+            // Cancellation is control flow, not a recognizer failure to contain.
+        }
+
+        assertFalse(replacementCreated)
+        assertFalse(slot.hasInstance)
+        assertEquals(1, created)
     }
 }

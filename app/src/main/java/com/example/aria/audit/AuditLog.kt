@@ -71,7 +71,8 @@ enum class AuditEvent {
     CHOICE_TIMED_OUT,
     CHOICE_SUPERSEDED,
     SPEECH_FAILURE,
-    BOUNDARY_FAILURE
+    BOUNDARY_FAILURE,
+    SPEECH_RECOGNIZER_FALLBACK
 }
 
 /** The subset of gate/choice outcomes that the audit schema exposes. */

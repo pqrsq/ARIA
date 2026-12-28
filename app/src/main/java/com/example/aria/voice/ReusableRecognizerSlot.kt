@@ -26,9 +26,15 @@ internal class ReusableRecognizerSlot<T>(
         return current ?: create().also { current = it }
     }
 
-    fun recreate(): T {
+    fun recreate(): T = recreateWith(create)
+
+    /**
+     * Destroys the old handle and creates a replacement using the supplied path.
+     * This is used for the one system fallback; ordinary recovery keeps [create].
+     */
+    fun recreateWith(create: () -> T): T {
         destroyCurrent()
-        return getOrCreate()
+        return create().also { current = it }
     }
 
     fun release() {
@@ -36,7 +42,10 @@ internal class ReusableRecognizerSlot<T>(
     }
 
     private fun destroyCurrent() {
-        current?.let(destroy)
+        val previous = current
+        // Clear first: if a vendor destroy throws, a later explicit start must
+        // not reuse a handle whose destruction may have failed.
         current = null
+        previous?.let(destroy)
     }
 }

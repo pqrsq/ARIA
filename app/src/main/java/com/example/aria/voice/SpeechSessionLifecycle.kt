@@ -33,11 +33,21 @@ internal class SpeechSessionLifecycle(
     /** Session whose already-queued events are still eligible for collection. */
     private var deliverableSessionId: Long? = null
 
+    /**
+     * Session owed one A-08 terminal report after its callbacks were frozen.
+     * This is separate from [deliverableSessionId], which is consumed when the
+     * report is queued; the report must remain collectable without making any
+     * platform callback current again.
+     */
+    private var terminalReportSessionId: Long? = null
+
     var consecutiveNonCancelErrors: Int = 0
         private set
 
     /** Begins a new session and consumes a pending recovery exactly once. */
     fun startSession(): StartedSession {
+        // A newer user session supersedes any undelivered report from the old one.
+        terminalReportSessionId = null
         val recreate = consecutiveNonCancelErrors >= recoveryFailureThreshold
         if (recreate) consecutiveNonCancelErrors = 0
 
@@ -52,9 +62,16 @@ internal class SpeechSessionLifecycle(
 
     /** Invalidates callbacks before the platform cancel call can post a late error. */
     fun cancel(sessionId: Long): Boolean {
-        if (activeSessionId != sessionId && deliverableSessionId != sessionId) return false
+        if (
+            activeSessionId != sessionId &&
+            deliverableSessionId != sessionId &&
+            terminalReportSessionId != sessionId
+        ) {
+            return false
+        }
         if (activeSessionId == sessionId) activeSessionId = null
         if (deliverableSessionId == sessionId) deliverableSessionId = null
+        if (terminalReportSessionId == sessionId) terminalReportSessionId = null
         return true
     }
 
@@ -63,6 +80,9 @@ internal class SpeechSessionLifecycle(
 
     /** Filter point for values that were queued before cancellation or a newer start. */
     fun isDeliverable(sessionId: Long): Boolean = deliverableSessionId == sessionId
+
+    /** Whether one queued A-08 terminal report still belongs to a live report generation. */
+    fun isTerminalReportDeliverable(sessionId: Long): Boolean = terminalReportSessionId == sessionId
 
     /**
      * Routes a callback only if it belongs to the current session. Terminal events
@@ -120,6 +140,7 @@ internal class SpeechSessionLifecycle(
         if (activeSessionId != sessionId) return false
         activeSessionId = null
         deliverableSessionId = sessionId
+        terminalReportSessionId = sessionId
         consecutiveNonCancelErrors++
         return true
     }
@@ -141,6 +162,7 @@ internal class SpeechSessionLifecycle(
     fun invalidateCurrent() {
         activeSessionId = null
         deliverableSessionId = null
+        terminalReportSessionId = null
     }
 
     companion object {
