@@ -65,6 +65,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            End-to-end production-manager fallback probe. This is a separate
+            debug process and a separate owned manager instance, so it cannot
+            share a recognizer with the Phase A raw-recognizer probe. No new
+            permission is declared; RECORD_AUDIO remains app-wide.
+        -->
+        <activity
+            android:name=".probe.ManagerFallbackProbeActivity"
+            android:exported="true"
+            android:label="ARIA Manager Fallback Probe"
+            android:process=":managerfallbackprobe"
+            android:theme="@style/Theme.ARIA">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
     </application>
 
 </manifest>

@@ -91,6 +91,52 @@ the base containing PR #65; it was verified absent rather than claiming a new
 removal. The probe's language selector and `putSpeechLanguageExtra` path are
 unchanged.
 
+## Debug-only production-manager fallback harness
+
+**Harness base:** `4af9b2733e15d9b30de347f8b9207bb2109691a0` (`origin/master`
+after merged PR #66).
+
+`ManagerFallbackProbeActivity` is a new debug-only activity in a separate
+`:managerfallbackprobe` process. It does not alter `SttProbeActivity`, its A/B/C
+modes, or their traces. The older raw-recognizer probe can reproduce an on-device
+error 12, but it cannot prove the production manager's fallback; this harness is
+the end-to-end instrument for that question.
+
+- The radio group defaults to `en-US` and offers `fa-IR` as a debug override.
+  The selected tag is supplied as `languageTag` to the production
+  `AndroidSpeechRecognizerManager`; its existing intent builder uses the existing
+  `putSpeechLanguageExtra` seam. No production language selection is changed.
+- The activity owns its manager instance, subscribes to `manager.events` before
+  `startListening()`, and prints every public event and its fields. In particular
+  it shows `RecognizerFallback(error, from, to)` and terminal `Failure` values.
+- `LISTEN ONCE` starts one manager session and `CANCEL` calls `manager.cancel()`.
+  The owned manager is released on replacement/destruction. No permission is
+  requested, and no network, parser, production file, or test change is included.
+
+### Owner procedure on A56
+
+1. Install the **debug** build on A56 (Android 17) and ensure ARIA's existing
+   microphone permission is granted. Open **ARIA Manager Fallback Probe**.
+2. Select `fa-IR` (`en-US` is the default control), tap **LISTEN ONCE**, and speak
+   once. Do not use the older raw STT Probe for this end-to-end check.
+3. Record the activity's event list and the existing debuggable logcat trace:
+   `adb logcat -s ARIA_STT`. The expected successful sequence is a
+   `RecognizerFallback(error=LANGUAGE_NOT_SUPPORTED, from=ON_DEVICE, to=SYSTEM)`
+   UI event, followed by a system-path result. In `ARIA_STT`, look for
+   `START_LISTENING ... path=on-device`, the `RECOGNIZER_FALLBACK` line, and
+   `START_LISTENING ... path=system` with the same `session=` id. Then record the
+   UI's `FinalResult(text=...)` or one terminal `Failure(error=...)` event.
+4. Tap **CANCEL** if another attempt is needed. Repeat with Hey Google **OFF**
+   and **ON**, recording both complete traces and conditions exactly. A terminal
+   `LANGUAGE_NOT_SUPPORTED` or `LANGUAGE_UNAVAILABLE` failure from the system path
+   is a valid failed fallback, not a successful recognition result.
+
+The harness does not duplicate the raw probe's `creation=` field or manufacture
+an `ARIA_STT` event line. Creation/start containment is visible through the
+manager's existing boundary failure events and `ARIA_STT` diagnostics. This phase
+establishes nothing about Persian support; it only tests whether the real
+production fallback path can be observed.
+
 ## JVM test matrix
 
 The new tests use the existing JVM fakes/policy seams, not Robolectric:
