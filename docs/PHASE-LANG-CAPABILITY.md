@@ -7,6 +7,12 @@ merged PR #65). This document and the corresponding branch change do not claim a
 local build, test, lint, or device pass: the authoring environment has no JDK,
 Android SDK, Gradle, or ADB.
 
+> **Phase boundary:** this is the earlier recognizer-fallback record, not the
+> Persian Phase 1 integration record. The current working tree and its separate
+> verification procedure are in [`PHASE-PERSIAN-PHASE-1.md`](PHASE-PERSIAN-PHASE-1.md).
+> The **784 JVM / 56 instrumented** inventory below belongs to this phase's base,
+> not to the current 817/56 Phase 1 source inventory.
+
 ## Scope and deliberate narrowing
 
 This change implements only the owner-approved runtime capability-error fallback.

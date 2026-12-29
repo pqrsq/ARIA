@@ -100,7 +100,7 @@ fun StatusCard(
             )
         }
 
-        state.message?.let { message ->
+        state.presentationMessage?.let { message ->
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,

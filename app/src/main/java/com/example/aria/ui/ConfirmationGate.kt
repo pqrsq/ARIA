@@ -1,5 +1,7 @@
 package com.example.aria.ui
 
+import com.example.aria.DEFAULT_LANGUAGE_TAG
+import com.example.aria.PERSIAN_LANGUAGE_TAG
 import com.example.aria.command.AssistantCommand
 import com.example.aria.command.TextNormalizer
 
@@ -54,7 +56,9 @@ data class PendingConfirmation(
     val rawSpeech: String,
     val normalizedText: String,
     val commandType: String,
-    val source: InputSource
+    val source: InputSource,
+    /** Language in which this question was opened; answers stay pinned to it. */
+    val languageTag: String = DEFAULT_LANGUAGE_TAG
 )
 
 /**
@@ -98,15 +102,26 @@ object ConfirmationAnswers {
     private val CANCEL_WORDS = setOf(
         "no", "nope", "cancel", "no thanks", "no thank you"
     )
+    private val PERSIAN_CONFIRM_WORDS = setOf("بله")
+    private val PERSIAN_CANCEL_WORDS = setOf("لغو")
 
     /**
      * The explicit answer in [text], or null when it is not one.
      *
      * Normalisation matches the parser's: case, punctuation and leading
      * politeness fillers must not decide whether "Yes!" counts as consent.
+     * Persian Phase 1 accepts only the measured Persian vocabulary and only in
+     * an fa-IR session; cross-language answers are deliberately not accepted.
      */
-    fun of(text: String): Answer? {
+    fun of(text: String, languageTag: String = DEFAULT_LANGUAGE_TAG): Answer? {
         val normalized = TextNormalizer.normalize(text).normalized
+        if (languageTag == PERSIAN_LANGUAGE_TAG) {
+            return when {
+                normalized in PERSIAN_CONFIRM_WORDS -> Answer.CONFIRM
+                normalized in PERSIAN_CANCEL_WORDS -> Answer.CANCEL
+                else -> null
+            }
+        }
         return when {
             normalized in CONFIRM_WORDS -> Answer.CONFIRM
             normalized in CANCEL_WORDS -> Answer.CANCEL

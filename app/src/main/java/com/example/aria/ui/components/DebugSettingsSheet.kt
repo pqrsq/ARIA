@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -18,7 +19,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.example.aria.BuildConfig
+import com.example.aria.DEFAULT_LANGUAGE_TAG
 import com.example.aria.R
+import com.example.aria.SUPPORTED_LANGUAGE_TAGS
 import com.example.aria.ui.theme.AriaColors
 
 /**
@@ -37,7 +41,10 @@ fun DebugSettingsSheet(
     onDismiss: () -> Unit,
     ttsEnabled: Boolean = true,
     isTtsAvailable: Boolean = true,
-    onTtsEnabledChanged: (Boolean) -> Unit = {}
+    onTtsEnabledChanged: (Boolean) -> Unit = {},
+    languageTag: String = DEFAULT_LANGUAGE_TAG,
+    onLanguageTagChanged: (String) -> Unit = {},
+    languageSelectorEnabled: Boolean = true
 ) {
     val sheetState = rememberModalBottomSheetState()
 
@@ -118,6 +125,37 @@ fun DebugSettingsSheet(
                         checkedTrackColor = AriaColors.Accent
                     )
                 )
+            }
+
+            if (BuildConfig.DEBUG && debugMode) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Recognition language (debug)",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = AriaColors.TextPrimary
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SUPPORTED_LANGUAGE_TAGS.forEach { tag ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(
+                                    selected = languageTag == tag,
+                                    enabled = languageSelectorEnabled,
+                                    onClick = { onLanguageTagChanged(tag) }
+                                )
+                                Text(
+                                    text = tag,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = AriaColors.TextSecondary
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "Applies to the next recognition; TTS remains English.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = AriaColors.TextTertiary
+                    )
+                }
             }
 
             TextButton(

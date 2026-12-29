@@ -5,9 +5,46 @@ If any other document disagrees with it — including `docs/PROJECT_GUIDE.md`, w
 keeps the phase table purely as a summary — **this file wins.** Update it at the end
 of every phase, before anything else.
 
-## LANGUAGE CAPABILITY FALLBACK — PENDING — owner run
+## PERSIAN PHASE 1 — WORKING-TREE IMPLEMENTATION; verification pending — owner run
+
+**Verification: verification pending — owner run.**
+
+- **Base:** `5b66f809d185293c21f55d9f04f1315e0090c602`; the Phase 1 integration
+  edits are uncommitted working-tree changes at the time of this record.
+- **Scope:** debug-only, process-local `en-US`/`fa-IR` selection shared by the
+  recognizer, parser, ViewModel, and presentation-only Persian cards. English is
+  the default. Handler messages, history, audit, and TTS input remain English;
+  Persian TTS and Persian app-choice numbers/labels are not included.
+- **Current source inventory:** **817 JVM / 56 instrumented `@Test` annotations**
+  (873 total). HEAD had 794 JVM annotations; the working-tree delta is 23 JVM and
+  no instrumented change. These are annotations, not execution results.
+- **Verification boundary:** source inventory and focused authoring checks are not
+  project test results. See `docs/PHASE-PERSIAN-PHASE-1.md` for that distinction
+  and the owner procedure.
+- **Full authoring execution:** no successful Gradle build/test, Android lint, or
+  device run has occurred for this integration. The APKs under `artifacts/` do not
+  establish correspondence to this working tree.
+- **Owner commands (JDK 17 + Android SDK):** run `.\verify-persian-phase1.ps1`, or
+  run `.\gradlew :app:testDebugUnitTest --rerun-tasks`,
+  `.\gradlew :app:connectedDebugAndroidTest`, `.\gradlew :app:lintDebug --rerun-tasks`,
+  and `.\gradlew :app:assembleRelease` individually.
+- **Required result and stop rule:** read exact totals from
+  `app/build/test-results/testDebugUnitTest/*.xml`; for an unchanged tree expect
+  **817 JVM executed / 0 failures / 0 errors / 0 skipped** and **56 instrumented /
+  0 failures**. Any different count, failure, or dropped test is a STOP condition.
+  The spoken A56/A51 protocol in `docs/PHASE-PERSIAN-PHASE-1.md` is also required
+  before claiming device verification.
+- **Documentation:** `docs/PHASE-PERSIAN-PHASE-1.md` contains the scope, test
+  matrix, owner commands, and device checklist. `verify-persian-phase1.ps1` is an
+  owner helper, not an executed result.
+
+## PRIOR LANGUAGE CAPABILITY FALLBACK — PENDING — owner run
 
 **Verification: PENDING — owner run.**
+
+This is the earlier, separately based fallback-phase record. It does not verify
+the Persian Phase 1 working tree above; its source counts and commands describe
+that earlier change only.
 
 - **Base:** `0cca75f227b66ce0c5f8ac6735a477262c628d9a` (`origin/master`, containing
   merged PR #65). The branch was aligned to that hash after verifying that all
@@ -37,10 +74,12 @@ of every phase, before anything else.
   recorded **771 JVM executed / 0 failures / 0 errors / 0 skipped** from JUnit XML
   and **56 instrumented / 0 failures**, plus successful lint/release builds on
   JDK 17. That run does not verify this change.
-- **Current source inventory:** **784 JVM / 56 instrumented `@Test` annotations**
-  (13 new JVM tests). These are annotations, not execution results.
-- **Authoring execution:** none. No JDK, Android SDK, Gradle, or ADB is available
-  here; no compilation, lint, test, or device pass is claimed.
+- **Phase-base source inventory:** **784 JVM / 56 instrumented `@Test` annotations**
+  (13 new JVM tests at that phase's base). These are annotations, not execution
+  results; the current Phase 1 inventory is recorded in the section above.
+- **Phase-base authoring execution:** none for that earlier change. No JDK, Android
+  SDK, Gradle, or ADB was available here; no compilation, lint, test, or device
+  pass is claimed for that phase.
 - **Owner commands (JDK 17 + Android SDK):**
   `.\gradlew :app:testDebugUnitTest --rerun-tasks`,
   `.\gradlew :app:connectedDebugAndroidTest`,

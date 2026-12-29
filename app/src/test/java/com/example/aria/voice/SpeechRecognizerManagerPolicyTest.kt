@@ -1,5 +1,8 @@
 package com.example.aria.voice
 
+import com.example.aria.DEFAULT_LANGUAGE_TAG
+import com.example.aria.LanguageSettings
+import com.example.aria.PERSIAN_LANGUAGE_TAG
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import java.util.Locale
@@ -85,5 +88,42 @@ class SpeechRecognizerManagerPolicyTest {
         } finally {
             Locale.setDefault(originalLocale)
         }
+    }
+
+    @Test
+    fun `selected recognition language is written without changing the default`() {
+        val persianExtras = mutableMapOf<String, String>()
+        val defaultExtras = mutableMapOf<String, String>()
+
+        putSpeechLanguageExtra(PERSIAN_LANGUAGE_TAG) { key, value ->
+            persianExtras[key] = value
+        }
+        putSpeechLanguageExtra { key, value -> defaultExtras[key] = value }
+
+        assertEquals(PERSIAN_LANGUAGE_TAG, persianExtras[RecognizerIntent.EXTRA_LANGUAGE])
+        assertEquals(DEFAULT_LANGUAGE_TAG, defaultExtras[RecognizerIntent.EXTRA_LANGUAGE])
+    }
+
+    @Test
+    fun `session language is captured once per start and reused by fallback`() {
+        val settings = LanguageSettings()
+        val session = RecognitionSessionLanguage(
+            fixedLanguageTag = DEFAULT_LANGUAGE_TAG,
+            provider = settings::current
+        )
+
+        assertEquals(DEFAULT_LANGUAGE_TAG, session.current)
+        session.captureForStart()
+        assertEquals(DEFAULT_LANGUAGE_TAG, session.current)
+
+        settings.setLanguageTag(PERSIAN_LANGUAGE_TAG)
+        assertEquals(
+            "changing the provider must not change an active session",
+            DEFAULT_LANGUAGE_TAG,
+            session.current
+        )
+
+        session.captureForStart()
+        assertEquals(PERSIAN_LANGUAGE_TAG, session.current)
     }
 }

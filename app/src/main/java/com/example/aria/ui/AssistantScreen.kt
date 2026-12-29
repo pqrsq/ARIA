@@ -140,6 +140,7 @@ fun AssistantScreen(
             }
         },
         onDebugModeChanged = viewModel::onDebugModeChanged,
+        onLanguageTagChanged = viewModel::onLanguageChanged,
         // PHASE P1.6: typed input enters the pipeline through the same ViewModel
         // entry point the parser is driven by for speech — see onSubmitTextInput.
         onSubmitText = viewModel::onSubmitTextInput,
@@ -156,6 +157,7 @@ private fun AssistantContent(
     onOpenAppSettings: () -> Unit,
     onOpenPermissionSettings: () -> Unit,
     onDebugModeChanged: (Boolean) -> Unit,
+    onLanguageTagChanged: (String) -> Unit = {},
     onClearHistory: () -> Unit,
     onTtsEnabledChanged: (Boolean) -> Unit,
     onSubmitText: (String) -> Unit = {},
@@ -310,7 +312,12 @@ private fun AssistantContent(
                 onDismiss = { showSettings = false },
                 ttsEnabled = state.ttsEnabled,
                 isTtsAvailable = state.isTtsAvailable,
-                onTtsEnabledChanged = onTtsEnabledChanged
+                onTtsEnabledChanged = onTtsEnabledChanged,
+                languageTag = state.languageTag,
+                onLanguageTagChanged = onLanguageTagChanged,
+                languageSelectorEnabled = !isListening && !isProcessing &&
+                    state.status != AssistantStatus.SPEAKING &&
+                    state.pendingConfirmation == null && state.pendingAppChoice == null
             )
         }
     }

@@ -1,5 +1,7 @@
 package com.example.aria.ui
 
+import com.example.aria.DEFAULT_LANGUAGE_TAG
+import com.example.aria.PERSIAN_LANGUAGE_TAG
 import com.example.aria.actions.ActionMessages
 import com.example.aria.actions.AppChoice
 import com.example.aria.command.AssistantCommand
@@ -39,7 +41,9 @@ data class PendingAppChoice(
     val rawSpeech: String,
     val normalizedText: String,
     val commandType: String,
-    val source: InputSource
+    val source: InputSource,
+    /** Language in which this question was opened; answers stay pinned to it. */
+    val languageTag: String = DEFAULT_LANGUAGE_TAG
 ) {
     /** The prompt shown on the card and spoken out loud. */
     val message: String
@@ -95,10 +99,21 @@ object AppChoiceAnswers {
      * answer — the user is choosing from what is on the card, never from a
      * hypothetical longer list.
      */
-    fun of(text: String, options: List<AppChoice>): Answer? {
+    fun of(
+        text: String,
+        options: List<AppChoice>,
+        languageTag: String = DEFAULT_LANGUAGE_TAG
+    ): Answer? {
         if (options.isEmpty()) return null
         val normalized = TextNormalizer.normalize(text).normalized
         if (normalized.isEmpty()) return null
+
+        // Persian Phase 1 supports only the measured cancel word for an open
+        // choice. Persian numbers/labels and all cross-language answers remain
+        // unsupported and therefore fail closed rather than selecting an app.
+        if (languageTag == PERSIAN_LANGUAGE_TAG) {
+            return if (normalized == "لغو") Answer.Cancel else null
+        }
 
         // "no" only cancels when it is the WHOLE answer: it is also an ordinary
         // word, and an utterance like "no, the second one" is a selection, not a

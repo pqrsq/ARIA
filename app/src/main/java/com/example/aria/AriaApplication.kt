@@ -6,7 +6,7 @@ import com.example.aria.audit.AuditLog
 import com.example.aria.audit.FileAuditLog
 import com.example.aria.actions.createAndroidActionExecutor
 import com.example.aria.command.CommandParser
-import com.example.aria.command.RuleBasedCommandParser
+import com.example.aria.command.LanguageAwareCommandParser
 import com.example.aria.history.FileHistoryStore
 import com.example.aria.history.HistoryStore
 import com.example.aria.permissions.DndAccessChecker
@@ -33,9 +33,17 @@ import com.example.aria.voice.TextToSpeechManager
  */
 class AriaApplication : Application() {
 
+    /** Process-local debug language selection; never persisted. */
+    val languageSettings = LanguageSettings()
+
     // Held as explicit Lazy<T> delegates (not `by lazy` directly) so onTerminate
     // can ask isInitialized() — that API does not exist for plain delegated vals.
-    private val speechRecognizerLazy = lazy { AndroidSpeechRecognizerManager(applicationContext) }
+    private val speechRecognizerLazy = lazy {
+        AndroidSpeechRecognizerManager(
+            applicationContext,
+            languageTagProvider = languageSettings::current
+        )
+    }
 
     /** Lazily created so a cold start that never opens the mic pays nothing. */
     val speechRecognizerManager: SpeechRecognizerManager by speechRecognizerLazy
@@ -54,7 +62,9 @@ class AriaApplication : Application() {
      * PHASE 6 — the parser is stateless and pure, so one instance per process is
      * plenty; a stale instance cannot exist.
      */
-    val commandParser: CommandParser by lazy { RuleBasedCommandParser() }
+    val commandParser: CommandParser by lazy {
+        LanguageAwareCommandParser(languageTagProvider = languageSettings::current)
+    }
 
     /**
      * PHASE 6.5 (D2) — the permission seam the ViewModel re-checks when the app
